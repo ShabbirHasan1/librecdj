@@ -28,6 +28,7 @@ pub enum AudioEngineToGUIMessage {
     ElapsedTime(f32),
     BufferSizeChanged(usize),
     SampleRateChanged(usize),
+    Playheads([f32; 4]),
 }
 
 /// AudioEngine is the central entry point into the audio processing code.
@@ -53,7 +54,7 @@ impl AudioEngine {
         from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
     ) -> AudioEngine {
         let mut decks: Vec<AudioDeck> = Vec::with_capacity(8); 
-        for i in 0..8 {
+        for _ in 0..4 {
             decks.push(AudioDeck::new());
         }
 
@@ -102,7 +103,6 @@ impl AudioEngine {
                             .get_mut(deck_index)
                             .expect("Tried to load a clip to a deck that does not exist.");
                         deck.load_clip(clip);
-                        info!("Clip loaded");
                     }
                     GuiToAudioMessage::TempoChanged { deck_index, value } => {
                         let deck = self.decks
@@ -126,8 +126,14 @@ impl AudioEngine {
                 channel.fill(0f32);
             }
 
+            let mut playheads = [0.0 as f32; 4];
+
+            let mut i = 0;
             for deck in self.decks.iter_mut() {
-                deck.process(self.playhead_frames);
+                let playhead = deck.process(self.playhead_frames);
+                playheads[i] = playhead;
+                i = i + 1;
+
                 for (deck_channel, output_channel) in deck
                     .buffer_out
                     .iter()
@@ -145,6 +151,9 @@ impl AudioEngine {
             self.playhead_frames += self.buffer_out[0].len() as f32;
             let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
                 self.playhead_frames / self.sample_rate as f32,
+            ));
+            let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::Playheads(
+                playheads
             ));
         //})
     }

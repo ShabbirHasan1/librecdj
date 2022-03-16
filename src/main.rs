@@ -72,6 +72,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     tui_logger::init_logger(log::LevelFilter::Trace).unwrap();
     tui_logger::set_default_level(log::LevelFilter::Trace);
+    tui_logger::set_log_file("./log").unwrap();
 
     let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
     let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
@@ -79,7 +80,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let _jack_backend = JackBackend::new(audio_engine);
 
     // create app and run it
-    let tick_rate = Duration::from_secs_f64(1.0 / 60.0);
+    let tick_rate = Duration::from_secs_f64(1.0 / 30.0);
     let mut garbage_collector = basedrop::Collector::new();
     let app = App::new(to_audio_tx, from_audio_rx, garbage_collector.handle());
 

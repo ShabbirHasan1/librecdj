@@ -30,7 +30,10 @@ impl AudioClip {
     pub fn new(
         file_path: &Path,
         engine_sample_rate: usize,
-        buffer_size_frames: usize
+        buffer_size_frames: usize,
+        start_on_timeline_seconds: f32,
+        start_in_file_seconds: f32,
+        end_in_file_seconds: Option<f32>,
     ) -> Self {
         let opts = ReadStreamOptions {
             num_cache_blocks: 20,
@@ -53,10 +56,6 @@ impl AudioClip {
             engine_sample_rate as f64 / file_sample_rate as f64,
             buffer_size_frames,
         );
-
-        let start_on_timeline_seconds = 0.0;
-        let start_in_file_seconds = 0.0;
-        let end_in_file_seconds: Option<f32> = None;
 
         let start_on_timeline_frames = start_on_timeline_seconds * file_sample_rate;
         let start_in_file_frames = start_in_file_seconds * file_sample_rate;
@@ -86,6 +85,9 @@ impl AudioClip {
         }
     }
 
+    pub fn playhead(&mut self) -> f32 {
+        self.read_stream.playhead() as f32 / self.file_sample_rate as f32
+    }
 
     pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) {
         self.resampler
@@ -125,6 +127,7 @@ impl AudioClip {
         buffer: &mut Vec<Vec<f32>>,
         first_frame: f32,
     ) -> bool {
+        info!("audio_clip process {} {}", first_frame, self.start_on_timeline_frames);
         process_inner(
             self.start_on_timeline_frames,
             self.duration_frames * self.tempo_ratio,
@@ -132,7 +135,7 @@ impl AudioClip {
             buffer,
             &mut self.read_stream,
             &mut self.resampler,
-            first_frame,
+            first_frame + 600000.0,
         )
     }
 }
@@ -152,7 +155,10 @@ fn process_inner(
         return false;
     }
     let creek_channels = read_stream.info().num_channels as usize;
-    match read_stream.read(resampler.input_frames_next()) {
+    debug!("playhead: {}", read_stream.playhead());
+    let input_frames_next = resampler.input_frames_next();
+    debug!("input_frames_next: {}", input_frames_next);
+    match read_stream.read(input_frames_next) {
         Ok(read_data) => {
             // Usually, creek returns the number of frames requested and they can be
             // passed directly to rubato without a copy. However, at the end of the

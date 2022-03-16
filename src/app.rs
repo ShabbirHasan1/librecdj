@@ -37,19 +37,63 @@ pub struct App {
     from_audio_rx: Consumer<AudioEngineToGUIMessage>,
     garbage_collector: basedrop::Handle,
     sample_rate: usize,
-    buffer_size_frames: usize
+    buffer_size_frames: usize,
+    time_elapsed: f32,
+    decks: [Deck; 4]
 }
 
 impl App {
     pub fn new(to_audio_tx: Producer<GuiToAudioMessage>, from_audio_rx: Consumer<AudioEngineToGUIMessage>, garbage_collector: basedrop::Handle) -> App {
 
+        let deck_a = Deck {
+            deck_short: 'A',
+            artist: "Rene Wise".to_string(),
+            title: "Loud Colors".to_string(),
+            bpm: 128.0,
+            key: "b#".to_string(),
+            tempo: 0.0,
+            length: (5*60+50) as f32,
+            playhead: 0.0
+        };
+        let deck_b = Deck {
+            deck_short: 'B',
+            artist: "Setaoc Mass".to_string(),
+            title: "Test".to_string(),
+            bpm: 128.0,
+            key: "b#".to_string(),
+            tempo: 0.0,
+            length: (5*60+50) as f32,
+            playhead: 0.0
+        };
+        let deck_c = Deck {
+            deck_short: 'C',
+            artist: "Setaoc Mass".to_string(),
+            title: "Test".to_string(),
+            bpm: 128.0,
+            key: "b#".to_string(),
+            tempo: 0.0,
+            length: (5*60+50) as f32,
+            playhead: 0.0
+        };
+        let deck_d = Deck {
+            deck_short: 'D',
+            artist: "Setaoc Mass".to_string(),
+            title: "Test".to_string(),
+            bpm: 128.0,
+            key: "b#".to_string(),
+            tempo: 0.0,
+            length: (5*60+50) as f32,
+            playhead: 0.0
+        };
         App {
             show_log: false,
             to_audio_tx,
             from_audio_rx,
             garbage_collector,
             sample_rate: 0,
-            buffer_size_frames: 0
+            buffer_size_frames: 0,
+            time_elapsed: 0.0,
+            decks: [deck_a, deck_b, deck_c, deck_d]
         }
     }
 
@@ -75,7 +119,13 @@ pub fn run_app_loop<B: Backend>(
                     app.sample_rate = sample_rate;
                 },
                 AudioEngineToGUIMessage::ElapsedTime(time) => {
+                    app.time_elapsed = time;
                     //info!("ElapsedTime: {}", time);
+                },
+                AudioEngineToGUIMessage::Playheads(playheads) => {
+                    for i in 0..playheads.len() {
+                        app.decks[i].playhead = playheads[i];
+                    }
                 }
             }
 
@@ -98,10 +148,16 @@ pub fn run_app_loop<B: Backend>(
                         app.show_log = !app.show_log;
                     },
                     KeyCode::Char('k') => {
+
+                        let dialog_opened = std::time::Instant::now();
+                        let start_on_timeline_seconds = app.time_elapsed + dialog_opened.elapsed().as_secs_f32();
                         let audio_clip = AudioClip::new(
                            Path::new("/home/kerle/Musik/Techno/5th/Blenk - Dubjam.mp3".into()),
                            app.sample_rate,
-                           app.buffer_size_frames
+                           app.buffer_size_frames,
+                            start_on_timeline_seconds,
+                            0.0,
+                            None,
                         );
 
                         app.to_audio_tx.push(GuiToAudioMessage::LoadClip {
@@ -167,39 +223,23 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
             Constraint::Length(80)
         ])
         .split(f.size());
-    let deck_a = Deck {
-        deck_short: 'A',
-        artist: "Rene Wise".to_string(),
-        title: "Loud Colors".to_string(),
-        bpm: 128.0,
-        key: "b#".to_string(),
-        tempo: 0.0,
-        length: (5*60+50) as f64,
-        elapsed: 0.0
-    };
-    let deck_b = Deck {
-        deck_short: 'B',
-        artist: "Setaoc Mass".to_string(),
-        title: "Test".to_string(),
-        bpm: 128.0,
-        key: "b#".to_string(),
-        tempo: 0.0,
-        length: (5*60+50) as f64,
-        elapsed: 0.0
-    };
-    f.render_widget(deck_a, chunks[0]); 
-    f.render_widget(deck_b, chunks[1]); 
+    f.render_widget(app.decks[0].clone(), chunks[0]); 
+    f.render_widget(app.decks[1].clone(), chunks[1]); 
+    f.render_widget(app.decks[2].clone(), chunks[2]); 
+    f.render_widget(app.decks[3].clone(), chunks[3]); 
 }
 
+
+#[derive(Clone)]
 struct Deck {
     deck_short: char,
     artist: String,
     title: String,
-    bpm: f64,
+    bpm: f32,
     key: String,
-    tempo: f64,
-    length: f64,
-    elapsed: f64
+    tempo: f32,
+    length: f32,
+    playhead: f32
 }
 
 impl Widget for Deck {
@@ -214,7 +254,7 @@ impl Widget for Deck {
         block.render(area, &mut buf);
         buf.set_string(area.x, area.y + 2, self.deck_short.to_string(), Style::default());
 
-        buf.set_string(area.x + 2, area.y + 1, format!("{} / {}", format_time_elapsed(self.elapsed), format_time_length(self.length)), Style::default());
+        buf.set_string(area.x + 2, area.y + 1, format!("{} / {}", format_time_elapsed(self.playhead), format_time_length(self.length)), Style::default());
         buf.set_string(area.x + 2, area.y + 2, format!("{}{}% {} BPM ", if self.tempo < 0.0 { '-' } else { '+' }, self.tempo, self.bpm), Style::default());
 
 
@@ -226,13 +266,13 @@ impl Widget for Deck {
  *  61.0 => 01:01.0
  *
  */
-pub fn format_time_elapsed(time_sec: f64) -> String {
+pub fn format_time_elapsed(time_sec: f32) -> String {
     let minutes = (time_sec / 60.0) as i32;
     let seconds = (time_sec).rem_euclid(60.0) as i32;
     let miliseconds = (time_sec * 100.0).rem_euclid(100.0) as i32;
     format!("{:02}:{:02}.{:02}", minutes, seconds, miliseconds)
 }
-pub fn format_time_length(time_sec: f64) -> String {
+pub fn format_time_length(time_sec: f32) -> String {
     let minutes = (time_sec / 60.0) as i32;
     let seconds = (time_sec).rem_euclid(60.0) as i32;
     format!("{:02}:{:02}", minutes, seconds)

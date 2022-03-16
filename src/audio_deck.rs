@@ -1,5 +1,4 @@
 use crate::audio_clip::AudioClip;
-use basedrop::Owned;
 
 /// AudioDeck handles one audio track on the timeline. An AudioDeck
 /// can contain an arbitrary number of AudioClips.
@@ -26,7 +25,7 @@ impl AudioDeck {
         }
     }
 
-    pub fn process(&mut self, playhead_frames: f32) {
+    pub fn process(&mut self, playhead_frames: f32) -> f32 {
         let mut any_clips_processed = false;
         if let Some(clip) = &mut self.clip {
             let clip_processed = clip.process(
@@ -39,6 +38,11 @@ impl AudioDeck {
             for channel in self.buffer_out.iter_mut() {
                 channel.fill(0f32);
             }
+        }
+        if let Some(clip) = &mut self.clip {
+            clip.playhead()
+        } else {
+            0.0
         }
     }
 
