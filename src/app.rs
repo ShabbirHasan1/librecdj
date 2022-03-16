@@ -108,7 +108,7 @@ pub fn run_app_loop<B: Backend>(
 ) -> io::Result<()> {
     let mut last_tick = Instant::now();
     loop {
-        if let Ok(message) = app.from_audio_rx.pop() {
+        while let Ok(message) = app.from_audio_rx.pop() {
             match message {
                 AudioEngineToGUIMessage::BufferSizeChanged(buffer_size_frames) => {
                     debug!("BufferSizeChanged: {}", buffer_size_frames);

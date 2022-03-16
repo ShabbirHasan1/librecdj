@@ -130,7 +130,7 @@ impl AudioEngine {
 
             let mut i = 0;
             for deck in self.decks.iter_mut() {
-                let playhead = deck.process(self.playhead_frames);
+                let playhead = deck.process();
                 playheads[i] = playhead;
                 i = i + 1;
 
@@ -141,9 +141,6 @@ impl AudioEngine {
                 {
                     for (i, sample) in deck_channel.iter().enumerate() {
                         output_channel[i] += sample;
-                        if sample != &0.0 {
-                            debug!("sample: {}", sample);
-                        }
                     }
                 }
             }

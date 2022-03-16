@@ -14,9 +14,6 @@ fn make_resampler(base_ratio: f64, buffer_size_frames: usize) -> SincFixedOut<f3
 }
 
 pub struct AudioClip {
-    pub start_on_timeline_frames: f32,
-    pub start_in_file_frames: f32,
-    pub duration_frames: f32,
     pub file_sample_rate: usize,
     engine_sample_rate: usize,
     buffer_size_frames: usize,
@@ -39,16 +36,9 @@ impl AudioClip {
             num_cache_blocks: 20,
             ..Default::default()
         };
-        let mut read_stream_main =
-            ReadDiskStream::<SymphoniaDecoder>::new(file_path, 0, opts).unwrap();
-
-        let opts = ReadStreamOptions {
-            num_cache_blocks: 20,
-            ..Default::default()
-        };
         let mut read_stream =
             ReadDiskStream::<SymphoniaDecoder>::new(file_path, 0, opts).unwrap();
-        let file_info = read_stream_main.info();
+        let file_info = read_stream.info();
 
         let file_sample_rate = file_info.sample_rate.unwrap() as f32;
 
@@ -57,24 +47,15 @@ impl AudioClip {
             buffer_size_frames,
         );
 
-        let start_on_timeline_frames = start_on_timeline_seconds * file_sample_rate;
-        let start_in_file_frames = start_in_file_seconds * file_sample_rate;
-        let duration_frames = match end_in_file_seconds {
-            Some(duration_seconds) => duration_seconds * file_sample_rate,
-            None => file_info.num_frames as f32,
-        };
-
         // Cache the start of the file into cache with index `0`.
-        let _ = read_stream_main.cache(0, start_in_file_frames as usize);
-        read_stream_main
-            .seek(start_in_file_frames as usize, Default::default())
+        let cache_seek = 0;
+        let _ = read_stream.cache(0, cache_seek);
+        read_stream
+            .seek(cache_seek, Default::default())
             .unwrap();
-        read_stream_main.block_until_ready().unwrap();
+        read_stream.block_until_ready().unwrap();
                 
         AudioClip {
-            start_on_timeline_frames,
-            start_in_file_frames,
-            duration_frames,
             file_sample_rate: file_sample_rate as usize,
             engine_sample_rate,
             buffer_size_frames,
@@ -111,7 +92,6 @@ impl AudioClip {
     }
     pub fn seek(&mut self, diff_seconds: f32) {
         let diff_frames = diff_seconds * self.file_sample_rate as f32;
-        self.start_on_timeline_frames -= diff_frames;
 
         let playhead: usize = (self.read_stream.playhead() as isize
             + diff_frames as isize)
@@ -125,35 +105,22 @@ impl AudioClip {
     pub fn process(
         &mut self,
         buffer: &mut Vec<Vec<f32>>,
-        first_frame: f32,
     ) -> bool {
-        info!("audio_clip process {} {}", first_frame, self.start_on_timeline_frames);
         process_inner(
-            self.start_on_timeline_frames,
-            self.duration_frames * self.tempo_ratio,
             &mut self.resampler_input_buffer,
             buffer,
             &mut self.read_stream,
             &mut self.resampler,
-            first_frame + 600000.0,
         )
     }
 }
 
 fn process_inner(
-    start_on_timeline_frames: f32,
-    duration_frames: f32,
     resampler_input_buffer: &mut Vec<Vec<f32>>,
     buffer: &mut Vec<Vec<f32>>,
     read_stream: &mut ReadDiskStream<SymphoniaDecoder>,
     resampler: &mut SincFixedOut<f32>,
-    first_frame: f32,
 ) -> bool {
-    if first_frame < start_on_timeline_frames
-        || first_frame > start_on_timeline_frames + duration_frames
-    {
-        return false;
-    }
     let creek_channels = read_stream.info().num_channels as usize;
     debug!("playhead: {}", read_stream.playhead());
     let input_frames_next = resampler.input_frames_next();
@@ -165,7 +132,7 @@ fn process_inner(
             // file, creek returns less than the number of requested frames. In this case,
             // rubato still needs its specified amount of input frames, so copy the frames
             // from creek into an intermediate buffer.
-            if read_data.read_channel(0).len() >= resampler.input_frames_next() {
+            if read_data.num_frames() >= resampler.input_frames_next() {
                 let input;
                 if creek_channels == 1 {
                     input = [read_data.read_channel(0), read_data.read_channel(0)];
