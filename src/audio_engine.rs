@@ -1,0 +1,177 @@
+use crate::AudioClip;
+use crate::audio_deck::AudioDeck;
+use crate::jack_backend::JackNotification;
+use basedrop::Owned;
+use std::sync::mpsc;
+
+#[cfg(target_arch = "x86")]
+use std::arch::x86::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
+#[cfg(target_arch = "x86_64")]
+use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
+
+pub enum GuiToAudioMessage {
+    LoadClip {
+        deck_index: usize,
+        clip: AudioClip,
+        vec: Owned<Vec<AudioClip>>,
+    },
+    TempoChanged {
+        deck_index: usize,
+        value: f32,
+    },
+    ClipMoved {
+        deck_index: usize,
+        clip_index: usize,
+        diff_seconds: f32,
+    },
+}
+
+pub enum AudioEngineToGUIMessage {
+    ElapsedTime(f32),
+    BufferSizeChanged(usize),
+    SampleRateChanged(usize),
+}
+
+/// AudioEngine is the central entry point into the audio processing code.
+/// When the audio backend API (currently only JACK) requests new buffers
+/// of audio to pass to the audio interface, AudioEngine is responsible for
+/// telling everything that generates audio to do so, then mixing the signals
+/// into buffers that get passed to the audio backend (currently only
+/// JackProcessHandler).
+pub struct AudioEngine {
+    pub buffer_out: Vec<Vec<f32>>,
+    decks: Option<Owned<Vec<AudioDeck>>>,
+    sample_rate: usize,
+    jack_notification_rx: Option<mpsc::Receiver<JackNotification>>,
+
+    to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
+    from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+    playhead_frames: f32,
+}
+
+impl AudioEngine {
+    pub fn new(
+        to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
+        from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+    ) -> AudioEngine {
+        AudioEngine {
+            buffer_out: vec![Vec::<f32>::new(); 8],
+            decks: None,
+            sample_rate: 0,
+            jack_notification_rx: None,
+            to_gui_tx,
+            from_gui_rx,
+            playhead_frames: 0f32,
+        }
+    }
+
+    pub fn process(&mut self) {
+        assert_no_alloc::assert_no_alloc(|| {
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            unsafe {
+                _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+            }
+
+            if let Some(rx) = &self.jack_notification_rx {
+                if let Ok(message) = rx.try_recv() {
+                    match message {
+                        JackNotification::SampleRateChanged(sample_rate) => {
+                            self.sample_rate = sample_rate;
+                            if let Some(decks) = &mut self.decks {
+                                for deck in decks.iter_mut() {
+                                    deck.set_sample_rate(sample_rate);
+                                }
+                            }
+                            self.to_gui_tx
+                                .push(AudioEngineToGUIMessage::SampleRateChanged(sample_rate))
+                                .unwrap();
+                        }
+                    }
+                }
+            }
+
+            while self.from_gui_rx.slots() > 0 {
+                match self.from_gui_rx.pop().unwrap() {
+                    GuiToAudioMessage::LoadClip {
+                        deck_index,
+                        clip,
+                        vec,
+                    } => {
+                        if let Some(decks) = &mut self.decks {
+                            let deck = decks
+                                .get_mut(deck_index)
+                                .expect("Tried to load a clip to a deck that does not exist.");
+                            deck.load_clip(clip, vec);
+                        }
+                    }
+                    GuiToAudioMessage::TempoChanged { deck_index, value } => {
+                        if let Some(decks) = &mut self.decks {
+                            let deck = decks
+                                .get_mut(deck_index)
+                                .expect("Tried to set volume of a deck that does not exist.");
+                            deck.set_tempo_ratio(value);
+                        }
+                    }
+                    GuiToAudioMessage::ClipMoved {
+                        deck_index,
+                        clip_index,
+                        diff_seconds,
+                    } => {
+                        if let Some(decks) = &mut self.decks {
+                            let deck = decks
+                                .get_mut(deck_index)
+                                .expect("Tried to move a clip on a deck that does not exist.");
+                            deck.seek_clip(clip_index, diff_seconds);
+                        }
+                    }
+                }
+            }
+
+            for channel in self.buffer_out.iter_mut() {
+                channel.fill(0f32);
+            }
+
+            if let Some(decks) = &mut self.decks {
+                for deck in decks.iter_mut() {
+                    deck.process(self.playhead_frames);
+                    for (deck_channel, output_channel) in deck
+                        .buffer_out
+                        .iter()
+                        .zip(self.buffer_out.iter_mut())
+                    {
+                        for (i, sample) in deck_channel.iter().enumerate() {
+                            output_channel[i] += sample;
+                        }
+                    }
+                }
+            }
+
+            self.playhead_frames += self.buffer_out[0].len() as f32;
+            let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
+                self.playhead_frames / self.sample_rate as f32,
+            ));
+        })
+    }
+
+    pub fn set_buffer_size(&mut self, buffer_size_frames: usize) {
+        for channel in &mut self.buffer_out {
+            channel.resize(buffer_size_frames, 0f32);
+        }
+
+        if let Some(decks) = &mut self.decks {
+            for deck in decks.iter_mut() {
+                deck.set_buffer_size(buffer_size_frames);
+            }
+        }
+
+        let _ = self
+            .to_gui_tx
+            .push(AudioEngineToGUIMessage::BufferSizeChanged(
+                buffer_size_frames,
+            ));
+    }
+
+    pub fn set_jack_notification_rx(&mut self, rx: mpsc::Receiver<JackNotification>) {
+        self.jack_notification_rx = Some(rx);
+    }
+}
