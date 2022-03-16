@@ -75,7 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     tui_logger::set_log_file("./log").unwrap();
 
     let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
-    let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
+    let (to_audio_tx, from_gui_rx) = crossbeam::channel::bounded(2048);
     let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
     let _jack_backend = JackBackend::new(audio_engine);
 

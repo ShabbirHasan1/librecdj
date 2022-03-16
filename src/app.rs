@@ -33,7 +33,7 @@ use tui::{
 
 pub struct App {
     show_log: bool,
-    to_audio_tx: Producer<GuiToAudioMessage>,
+    to_audio_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
     from_audio_rx: Consumer<AudioEngineToGUIMessage>,
     garbage_collector: basedrop::Handle,
     sample_rate: usize,
@@ -43,7 +43,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(to_audio_tx: Producer<GuiToAudioMessage>, from_audio_rx: Consumer<AudioEngineToGUIMessage>, garbage_collector: basedrop::Handle) -> App {
+    pub fn new(to_audio_tx: crossbeam::channel::Sender<GuiToAudioMessage>, from_audio_rx: Consumer<AudioEngineToGUIMessage>, garbage_collector: basedrop::Handle) -> App {
 
         let deck_a = Deck {
             deck_short: 'A',
@@ -148,23 +148,26 @@ pub fn run_app_loop<B: Backend>(
                         app.show_log = !app.show_log;
                     },
                     KeyCode::Char('k') => {
+                        let to_audio_tx = app.to_audio_tx.clone();
+                        std::thread::spawn(move || {
+                            let dialog_opened = std::time::Instant::now();
+                            let start_on_timeline_seconds = app.time_elapsed + dialog_opened.elapsed().as_secs_f32();
+                            let audio_clip = AudioClip::new(
+                               Path::new("/home/kerle/Musik/Techno/5th/Blenk - Dubjam.mp3".into()),
+                               app.sample_rate,
+                               app.buffer_size_frames,
+                                start_on_timeline_seconds,
+                                0.0,
+                                None,
+                            );
 
-                        let dialog_opened = std::time::Instant::now();
-                        let start_on_timeline_seconds = app.time_elapsed + dialog_opened.elapsed().as_secs_f32();
-                        let audio_clip = AudioClip::new(
-                           Path::new("/home/kerle/Musik/Techno/5th/Blenk - Dubjam.mp3".into()),
-                           app.sample_rate,
-                           app.buffer_size_frames,
-                            start_on_timeline_seconds,
-                            0.0,
-                            None,
-                        );
+                            to_audio_tx.clone().send(GuiToAudioMessage::LoadClip {
+                                deck_index: 0,
+                                clip: audio_clip,
+                            })
+                            .expect("GUI to audio channel full!");
+                        });
 
-                        app.to_audio_tx.push(GuiToAudioMessage::LoadClip {
-                            deck_index: 0,
-                            clip: audio_clip,
-                        })
-                        .expect("GUI to audio channel full!");
                     },
                     _ => {}
                 }

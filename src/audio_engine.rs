@@ -44,14 +44,14 @@ pub struct AudioEngine {
     jack_notification_rx: Option<mpsc::Receiver<JackNotification>>,
 
     to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
-    from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+    from_gui_rx: crossbeam::channel::Receiver<GuiToAudioMessage>,
     playhead_frames: f32,
 }
 
 impl AudioEngine {
     pub fn new(
         to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
-        from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+        from_gui_rx: crossbeam::channel::Receiver<GuiToAudioMessage>,
     ) -> AudioEngine {
         let mut decks: Vec<AudioDeck> = Vec::with_capacity(8); 
         for _ in 0..4 {
@@ -93,8 +93,8 @@ impl AudioEngine {
                 }
             }
 
-            while self.from_gui_rx.slots() > 0 {
-                match self.from_gui_rx.pop().unwrap() {
+            while self.from_gui_rx.len() > 0 {
+                match self.from_gui_rx.try_recv().unwrap() {
                     GuiToAudioMessage::LoadClip {
                         deck_index,
                         clip,
