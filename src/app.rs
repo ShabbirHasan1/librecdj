@@ -104,11 +104,9 @@ pub fn run_app_loop<B: Backend>(
                            app.buffer_size_frames
                         );
 
-                        let vec = Vec::with_capacity(8);
                         app.to_audio_tx.push(GuiToAudioMessage::LoadClip {
                             deck_index: 0,
                             clip: audio_clip,
-                            vec: Owned::new(&app.garbage_collector, vec),
                         })
                         .expect("GUI to audio channel full!");
                     },

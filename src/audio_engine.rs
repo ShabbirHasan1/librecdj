@@ -13,7 +13,6 @@ pub enum GuiToAudioMessage {
     LoadClip {
         deck_index: usize,
         clip: AudioClip,
-        vec: Owned<Vec<AudioClip>>,
     },
     TempoChanged {
         deck_index: usize,
@@ -21,7 +20,6 @@ pub enum GuiToAudioMessage {
     },
     ClipMoved {
         deck_index: usize,
-        clip_index: usize,
         diff_seconds: f32,
     },
 }
@@ -40,7 +38,7 @@ pub enum AudioEngineToGUIMessage {
 /// JackProcessHandler).
 pub struct AudioEngine {
     pub buffer_out: Vec<Vec<f32>>,
-    decks: Option<Owned<Vec<AudioDeck>>>,
+    decks: Vec<AudioDeck>,
     sample_rate: usize,
     jack_notification_rx: Option<mpsc::Receiver<JackNotification>>,
 
@@ -54,9 +52,14 @@ impl AudioEngine {
         to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
         from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
     ) -> AudioEngine {
+        let mut decks: Vec<AudioDeck> = Vec::with_capacity(8); 
+        for i in 0..8 {
+            decks.push(AudioDeck::new());
+        }
+
         AudioEngine {
             buffer_out: vec![Vec::<f32>::new(); 8],
-            decks: None,
+            decks,
             sample_rate: 0,
             jack_notification_rx: None,
             to_gui_tx,
@@ -66,7 +69,8 @@ impl AudioEngine {
     }
 
     pub fn process(&mut self) {
-        assert_no_alloc::assert_no_alloc(|| {
+        //assert_no_alloc::assert_no_alloc(|| {
+            
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             unsafe {
                 _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
@@ -77,10 +81,8 @@ impl AudioEngine {
                     match message {
                         JackNotification::SampleRateChanged(sample_rate) => {
                             self.sample_rate = sample_rate;
-                            if let Some(decks) = &mut self.decks {
-                                for deck in decks.iter_mut() {
-                                    deck.set_sample_rate(sample_rate);
-                                }
+                            for deck in self.decks.iter_mut() {
+                                deck.set_sample_rate(sample_rate);
                             }
                             self.to_gui_tx
                                 .push(AudioEngineToGUIMessage::SampleRateChanged(sample_rate))
@@ -95,34 +97,27 @@ impl AudioEngine {
                     GuiToAudioMessage::LoadClip {
                         deck_index,
                         clip,
-                        vec,
                     } => {
-                        if let Some(decks) = &mut self.decks {
-                            let deck = decks
-                                .get_mut(deck_index)
-                                .expect("Tried to load a clip to a deck that does not exist.");
-                            deck.load_clip(clip, vec);
-                        }
+                        let deck = self.decks
+                            .get_mut(deck_index)
+                            .expect("Tried to load a clip to a deck that does not exist.");
+                        deck.load_clip(clip);
+                        info!("Clip loaded");
                     }
                     GuiToAudioMessage::TempoChanged { deck_index, value } => {
-                        if let Some(decks) = &mut self.decks {
-                            let deck = decks
-                                .get_mut(deck_index)
-                                .expect("Tried to set volume of a deck that does not exist.");
-                            deck.set_tempo_ratio(value);
-                        }
+                        let deck = self.decks
+                            .get_mut(deck_index)
+                            .expect("Tried to set volume of a deck that does not exist.");
+                        deck.set_tempo_ratio(value);
                     }
                     GuiToAudioMessage::ClipMoved {
                         deck_index,
-                        clip_index,
                         diff_seconds,
                     } => {
-                        if let Some(decks) = &mut self.decks {
-                            let deck = decks
-                                .get_mut(deck_index)
-                                .expect("Tried to move a clip on a deck that does not exist.");
-                            deck.seek_clip(clip_index, diff_seconds);
-                        }
+                        let deck = self.decks
+                            .get_mut(deck_index)
+                            .expect("Tried to move a clip on a deck that does not exist.");
+                        deck.seek_clip(diff_seconds);
                     }
                 }
             }
@@ -131,16 +126,17 @@ impl AudioEngine {
                 channel.fill(0f32);
             }
 
-            if let Some(decks) = &mut self.decks {
-                for deck in decks.iter_mut() {
-                    deck.process(self.playhead_frames);
-                    for (deck_channel, output_channel) in deck
-                        .buffer_out
-                        .iter()
-                        .zip(self.buffer_out.iter_mut())
-                    {
-                        for (i, sample) in deck_channel.iter().enumerate() {
-                            output_channel[i] += sample;
+            for deck in self.decks.iter_mut() {
+                deck.process(self.playhead_frames);
+                for (deck_channel, output_channel) in deck
+                    .buffer_out
+                    .iter()
+                    .zip(self.buffer_out.iter_mut())
+                {
+                    for (i, sample) in deck_channel.iter().enumerate() {
+                        output_channel[i] += sample;
+                        if sample != &0.0 {
+                            debug!("sample: {}", sample);
                         }
                     }
                 }
@@ -150,7 +146,7 @@ impl AudioEngine {
             let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
                 self.playhead_frames / self.sample_rate as f32,
             ));
-        })
+        //})
     }
 
     pub fn set_buffer_size(&mut self, buffer_size_frames: usize) {
@@ -158,10 +154,8 @@ impl AudioEngine {
             channel.resize(buffer_size_frames, 0f32);
         }
 
-        if let Some(decks) = &mut self.decks {
-            for deck in decks.iter_mut() {
-                deck.set_buffer_size(buffer_size_frames);
-            }
+        for deck in self.decks.iter_mut() {
+            deck.set_buffer_size(buffer_size_frames);
         }
 
         let _ = self

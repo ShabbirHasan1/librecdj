@@ -45,7 +45,7 @@ impl JackProcessHandler {
 
 impl jack::ProcessHandler for JackProcessHandler {
     fn process(&mut self, _client: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
-        assert_no_alloc::assert_no_alloc(|| {
+        //assert_no_alloc::assert_no_alloc(|| {
             self.audio_engine.process();
 
             self.out_deck_a_l.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[0]);
@@ -56,7 +56,7 @@ impl jack::ProcessHandler for JackProcessHandler {
             self.out_deck_c_r.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[5]);
             self.out_deck_d_l.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[6]);
             self.out_deck_d_r.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[7]);
-        });
+        //});
         jack::Control::Continue
     }
 
