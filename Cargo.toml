@@ -11,6 +11,7 @@ assert_no_alloc = { version = "1.1", default-features = false, features = [ "war
 basedrop = "0.1.2"
 better-panic = "0.3.0"
 creek = { version = "0.2", features = [ "decode-wav", "decode-flac", "decode-mp3" ] }
+crossbeam = "0.8.1"
 crossterm = "0.23.0"
 log = "0.4.14"
 rand = "0.8.5"
