@@ -1,7 +1,7 @@
+use crate::AudioClipPlay;
 use crate::AudioClip;
 use crate::audio_deck::AudioDeck;
 use crate::jack_backend::JackNotification;
-use basedrop::Owned;
 use std::sync::mpsc;
 
 #[cfg(target_arch = "x86")]
@@ -13,6 +13,10 @@ pub enum GuiToAudioMessage {
     LoadClip {
         deck_index: usize,
         clip: AudioClip,
+    },
+    PlayPauseClip {
+        deck_index: usize,
+        play: AudioClipPlay,
     },
     TempoChanged {
         deck_index: usize,
@@ -44,14 +48,14 @@ pub struct AudioEngine {
     jack_notification_rx: Option<mpsc::Receiver<JackNotification>>,
 
     to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
-    from_gui_rx: crossbeam::channel::Receiver<GuiToAudioMessage>,
+    from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
     playhead_frames: f32,
 }
 
 impl AudioEngine {
     pub fn new(
         to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
-        from_gui_rx: crossbeam::channel::Receiver<GuiToAudioMessage>,
+        from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
     ) -> AudioEngine {
         let mut decks: Vec<AudioDeck> = Vec::with_capacity(8); 
         for _ in 0..4 {
@@ -93,8 +97,8 @@ impl AudioEngine {
                 }
             }
 
-            while self.from_gui_rx.len() > 0 {
-                match self.from_gui_rx.try_recv().unwrap() {
+            while self.from_gui_rx.slots() > 0 {
+                match self.from_gui_rx.pop().unwrap() {
                     GuiToAudioMessage::LoadClip {
                         deck_index,
                         clip,
@@ -103,6 +107,16 @@ impl AudioEngine {
                             .get_mut(deck_index)
                             .expect("Tried to load a clip to a deck that does not exist.");
                         deck.load_clip(clip);
+                    }
+                    GuiToAudioMessage::PlayPauseClip {
+                        deck_index,
+                        play
+                    } => {
+                        let deck = self.decks
+                            .get_mut(deck_index)
+                            .expect("Tried to load a clip to a deck that does not exist.");
+                        deck.set_play(play);
+
                     }
                     GuiToAudioMessage::TempoChanged { deck_index, value } => {
                         let deck = self.decks

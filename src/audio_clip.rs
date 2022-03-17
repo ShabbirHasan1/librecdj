@@ -13,6 +13,13 @@ fn make_resampler(base_ratio: f64, buffer_size_frames: usize) -> SincFixedOut<f3
     SincFixedOut::new(base_ratio, 10.0, params, buffer_size_frames, 2).unwrap()
 }
 
+#[derive(PartialEq)]
+pub enum AudioClipPlay {
+    Play,
+    Pause,
+    Trigger
+}
+
 pub struct AudioClip {
     pub file_sample_rate: usize,
     engine_sample_rate: usize,
@@ -21,6 +28,7 @@ pub struct AudioClip {
     resampler_input_buffer: Vec<Vec<f32>>,
     read_stream: ReadDiskStream<SymphoniaDecoder>,
     resampler: SincFixedOut<f32>,
+    play: AudioClipPlay 
 }
 
 impl AudioClip {
@@ -63,6 +71,7 @@ impl AudioClip {
             resampler_input_buffer: resampler.input_buffer_allocate(),
             read_stream,
             resampler,
+            play: AudioClipPlay::Play
         }
     }
 
@@ -90,6 +99,19 @@ impl AudioClip {
             self.buffer_size_frames,
         );
     }
+
+    pub fn set_play(&mut self, play: AudioClipPlay) {
+        if play == AudioClipPlay::Trigger {
+            if self.play == AudioClipPlay::Play {
+                self.play = AudioClipPlay::Pause;
+            } else {
+                self.play = AudioClipPlay::Play;
+            }
+            return;
+        }
+        self.play = play;
+    }
+
     pub fn seek(&mut self, diff_seconds: f32) {
         let diff_frames = diff_seconds * self.file_sample_rate as f32;
 
@@ -106,90 +128,86 @@ impl AudioClip {
         &mut self,
         buffer: &mut Vec<Vec<f32>>,
     ) -> bool {
-        process_inner(
-            &mut self.resampler_input_buffer,
-            buffer,
-            &mut self.read_stream,
-            &mut self.resampler,
-        )
-    }
-}
 
-fn process_inner(
-    resampler_input_buffer: &mut Vec<Vec<f32>>,
-    buffer: &mut Vec<Vec<f32>>,
-    read_stream: &mut ReadDiskStream<SymphoniaDecoder>,
-    resampler: &mut SincFixedOut<f32>,
-) -> bool {
-    let creek_channels = read_stream.info().num_channels as usize;
-    debug!("playhead: {}", read_stream.playhead());
-    let input_frames_next = resampler.input_frames_next();
-    debug!("input_frames_next: {}", input_frames_next);
-    match read_stream.read(input_frames_next) {
-        Ok(read_data) => {
-            // Usually, creek returns the number of frames requested and they can be
-            // passed directly to rubato without a copy. However, at the end of the
-            // file, creek returns less than the number of requested frames. In this case,
-            // rubato still needs its specified amount of input frames, so copy the frames
-            // from creek into an intermediate buffer.
-            if read_data.num_frames() >= resampler.input_frames_next() {
-                let input;
-                if creek_channels == 1 {
-                    input = [read_data.read_channel(0), read_data.read_channel(0)];
-                    resampler
-                        .process_into_buffer(&input, buffer, Some(&[true, false]))
-                        .unwrap();
+        let creek_channels = self.read_stream.info().num_channels as usize;
+        debug!("playhead: {}", self.read_stream.playhead());
+        let input_frames_next = self.resampler.input_frames_next();
+        debug!("input_frames_next: {}", input_frames_next);
 
-                    // The borrow checker doesn't approve simply using copy_from_slice
-                    // from one channel of the buffer to another.
-                    if let [left, right] = &mut buffer[..] {
-                        right.copy_from_slice(left);
-                    } else {
-                        unreachable!("resampler_input_buffer is not a stereo buffer");
-                    }
-                } else {
-                    input = [read_data.read_channel(0), read_data.read_channel(1)];
-                    resampler.process_into_buffer(&input, buffer, None).unwrap();
-                }
-            } else {
-                if creek_channels == 1 {
-                    let creek_channel = read_data.read_channel(0);
-                    resampler_input_buffer[0].fill(0.0);
-                    resampler_input_buffer[0][..creek_channel.len()].copy_from_slice(creek_channel);
 
-                    resampler
-                        .process_into_buffer(resampler_input_buffer, buffer, Some(&[true, false]))
-                        .unwrap();
-
-                    // The borrow checker doesn't approve simply using copy_from_slice
-                    // from one channel of the buffer to another.
-                    if let [left, right] = &mut resampler_input_buffer[..] {
-                        right.copy_from_slice(left);
-                    } else {
-                        unreachable!("resampler_input_buffer is not a stereo buffer");
-                    }
-                } else {
-                    for (channel_index, channel) in resampler_input_buffer.iter_mut().enumerate() {
-                        channel.fill(0.0);
-                        let creek_channel = read_data.read_channel(channel_index);
-                        channel[..creek_channel.len()].copy_from_slice(creek_channel);
-                    }
-                    resampler
-                        .process_into_buffer(resampler_input_buffer, buffer, None)
-                        .unwrap();
-                }
-            }
-        }
-        Err(e) => {
-            match e {
-                // This can happen when seeking near the end of the file
-                creek::read::ReadError::EndOfFile => {}
-                _ => error!("creek read error! {e:?}"),
-            }
+        if self.play == AudioClipPlay::Pause {
             for output_channel in buffer {
                 output_channel.fill(0f32);
             }
+            return false
         }
+
+        match self.read_stream.read(input_frames_next) {
+            Ok(read_data) => {
+                // Usually, creek returns the number of frames requested and they can be
+                // passed directly to rubato without a copy. However, at the end of the
+                // file, creek returns less than the number of requested frames. In this case,
+                // rubato still needs its specified amount of input frames, so copy the frames
+                // from creek into an intermediate buffer.
+                if read_data.num_frames() >= self.resampler.input_frames_next() {
+                    let input;
+                    if creek_channels == 1 {
+                        input = [read_data.read_channel(0), read_data.read_channel(0)];
+                        self.resampler
+                            .process_into_buffer(&input, buffer, Some(&[true, false]))
+                            .unwrap();
+
+                        // The borrow checker doesn't approve simply using copy_from_slice
+                        // from one channel of the buffer to another.
+                        if let [left, right] = &mut buffer[..] {
+                            right.copy_from_slice(left);
+                        } else {
+                            unreachable!("self.resampler_input_buffer is not a stereo buffer");
+                        }
+                    } else {
+                        input = [read_data.read_channel(0), read_data.read_channel(1)];
+                        self.resampler.process_into_buffer(&input, buffer, None).unwrap();
+                    }
+                } else {
+                    if creek_channels == 1 {
+                        let creek_channel = read_data.read_channel(0);
+                        self.resampler_input_buffer[0].fill(0.0);
+                        self.resampler_input_buffer[0][..creek_channel.len()].copy_from_slice(creek_channel);
+
+                        self.resampler
+                            .process_into_buffer(&self.resampler_input_buffer, buffer, Some(&[true, false]))
+                            .unwrap();
+
+                        // The borrow checker doesn't approve simply using copy_from_slice
+                        // from one channel of the buffer to another.
+                        if let [left, right] = &mut self.resampler_input_buffer[..] {
+                            right.copy_from_slice(left);
+                        } else {
+                            unreachable!("resampler_input_buffer is not a stereo buffer");
+                        }
+                    } else {
+                        for (channel_index, channel) in self.resampler_input_buffer.iter_mut().enumerate() {
+                            channel.fill(0.0);
+                            let creek_channel = read_data.read_channel(channel_index);
+                            channel[..creek_channel.len()].copy_from_slice(creek_channel);
+                        }
+                        self.resampler
+                            .process_into_buffer(&self.resampler_input_buffer, buffer, None)
+                            .unwrap();
+                    }
+                }
+            }
+            Err(e) => {
+                match e {
+                    // This can happen when seeking near the end of the file
+                    creek::read::ReadError::EndOfFile => {}
+                    _ => error!("creek read error! {e:?}"),
+                }
+                for output_channel in buffer {
+                    output_channel.fill(0f32);
+                }
+            }
+        }
+        true
     }
-    true
 }

@@ -49,13 +49,12 @@ fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
         let mut stdout = io::stdout();
 
-        execute!(stdout, cursor::MoveTo(0, 0)).unwrap();
-        execute!(stdout, terminal::Clear(terminal::ClearType::All)).unwrap();
-
-        execute!(stdout, terminal::LeaveAlternateScreen).unwrap();
+        // restore terminal
+        terminal::disable_raw_mode().unwrap();
+        execute!(stdout, LeaveAlternateScreen).unwrap();
+        execute!(stdout, DisableMouseCapture).unwrap();
         execute!(stdout, cursor::Show).unwrap();
 
-        terminal::disable_raw_mode().unwrap();
 		better_panic::Settings::auto().create_panic_handler()(panic_info);
     }));
 }
@@ -75,7 +74,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     tui_logger::set_log_file("./log").unwrap();
 
     let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
-    let (to_audio_tx, from_gui_rx) = crossbeam::channel::bounded(2048);
+    let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
     let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
     let _jack_backend = JackBackend::new(audio_engine);
 

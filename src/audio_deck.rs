@@ -1,3 +1,4 @@
+use crate::AudioClipPlay;
 use crate::audio_clip::AudioClip;
 
 /// AudioDeck handles one audio track on the timeline. An AudioDeck
@@ -17,6 +18,12 @@ impl AudioDeck {
 
     pub fn load_clip(&mut self, new_clip: AudioClip) {
         self.clip = Some(new_clip);
+    }
+
+    pub fn set_play(&mut self, play: AudioClipPlay) {
+        if let Some(clip) = self.clip.as_mut() {
+            clip.set_play(play);
+        }
     }
 
     pub fn seek_clip(&mut self, diff_seconds: f32) {
