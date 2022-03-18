@@ -46,7 +46,8 @@ impl Default for AppState {
 pub struct App {
     garbage_collector: basedrop::Handle,
     audio_engine_dispatcher: AudioEngineDispatcher,
-    state: AppState
+    state: AppState,
+    jack_backend: JackBackend
 }
 
 impl App {
@@ -54,13 +55,14 @@ impl App {
         let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
-        let _jack_backend = JackBackend::new(audio_engine);
+        let jack_backend = JackBackend::new(audio_engine);
         let audio_engine_dispatcher = AudioEngineDispatcher::new(from_audio_rx, to_audio_tx);
 
         App {
             garbage_collector,
             audio_engine_dispatcher,
-            state: AppState::default()
+            state: AppState::default(),
+            jack_backend
         }
     }
 
@@ -75,6 +77,8 @@ pub fn run_app_loop<B: Backend>(
 ) -> io::Result<()> {
     let mut last_tick = Instant::now();
     loop {
+        app.audio_engine_dispatcher.calculate_state();
+
         terminal.draw(|f| ui(f, &app))?;
 
         let timeout = tick_rate
@@ -96,13 +100,13 @@ pub fn run_app_loop<B: Backend>(
                         app.audio_engine_dispatcher.seek(0, -0.1);
                     }
                     KeyCode::Char('s') => {
-                        app.audio_engine_dispatcher.seek(0, -0.05);
+                        app.audio_engine_dispatcher.seek(0, -10.0);
                     }
                     KeyCode::Char('d') => {
-                        app.audio_engine_dispatcher.seek(0, 0.05);
+                        app.audio_engine_dispatcher.seek(0, 0.1);
                     }
                     KeyCode::Char('f') => {
-                        app.audio_engine_dispatcher.seek(0, 0.1);
+                        app.audio_engine_dispatcher.seek(0, 10.0);
                     }
                     KeyCode::Char('k') => {
                         app.audio_engine_dispatcher.load_clip(0, "/home/kerle/Musik/Techno/5th/Blenk - Dubjam.mp3".to_string());
@@ -192,27 +196,13 @@ pub fn format_time_length(time_sec: f32) -> String {
 }
 
 pub struct RenderDeck {
-    deck_short: char,
-    artist: String,
-    title: String,
-    bpm: f32,
-    key: String,
-    tempo: f32,
-    length: f32,
-    playhead: f32
+    deck: Deck
 }
 
 impl From<Deck> for RenderDeck {
     fn from(deck: Deck) -> Self {
         Self {
-            deck_short: deck.deck_short,
-            artist: deck.artist,
-            title: deck.title,
-            bpm: deck.bpm,
-            key: deck.key,
-            tempo: deck.tempo,
-            length: deck.length,
-            playhead: deck.playhead
+            deck
         }
     }
 }
@@ -220,17 +210,17 @@ impl From<Deck> for RenderDeck {
 impl Widget for RenderDeck {
     fn render(self, area: Rect, mut buf: &mut Buffer) {
         let block = Block::default()
-            .title(format!(" {} - {} ", self.artist, self.title))
+            .title(format!(" {} - {} ", self.deck.artist, self.deck.title))
             .borders(Borders::TOP | Borders::LEFT)
             .border_style(Style::default().fg(Color::Black))
             .border_type(BorderType::Plain)
             .style(Style::default());
 
         block.render(area, &mut buf);
-        buf.set_string(area.x, area.y + 2, self.deck_short.to_string(), Style::default());
+        buf.set_string(area.x, area.y + 2, self.deck.deck_short.to_string(), Style::default());
 
-        buf.set_string(area.x + 2, area.y + 1, format!("{} / {}", format_time_elapsed(self.playhead), format_time_length(self.length)), Style::default());
-        buf.set_string(area.x + 2, area.y + 2, format!("{}{}% {} BPM ", if self.tempo < 0.0 { '-' } else { '+' }, self.tempo, self.bpm), Style::default());
+        buf.set_string(area.x + 2, area.y + 1, format!("{} / {}", format_time_elapsed(self.deck.playhead), format_time_length(self.deck.length)), Style::default());
+        buf.set_string(area.x + 2, area.y + 2, format!("{}{}% {} BPM ", if self.deck.tempo < 0.0 { '-' } else { '+' }, self.deck.tempo, self.deck.bpm), Style::default());
 
 
     }

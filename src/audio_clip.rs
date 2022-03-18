@@ -13,7 +13,7 @@ fn make_resampler(base_ratio: f64, buffer_size_frames: usize) -> SincFixedOut<f3
     SincFixedOut::new(base_ratio, 10.0, params, buffer_size_frames, 2).unwrap()
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Debug)]
 pub enum AudioClipPlay {
     Play,
     Pause,
@@ -30,6 +30,21 @@ pub struct AudioClip {
     resampler: SincFixedOut<f32>,
     play: AudioClipPlay 
 }
+
+impl std::fmt::Debug for AudioClip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result  {
+        f.debug_struct("AudioClip")
+         .field("file_sample_rate", &self.file_sample_rate)
+         .field("buffer_size_frames", &self.buffer_size_frames)
+         .field("tempo_ratio", &self.tempo_ratio)
+         .field("play", &self.play)
+         .finish_non_exhaustive()
+    }
+
+}
+
+
+
 
 impl AudioClip {
     pub fn new(

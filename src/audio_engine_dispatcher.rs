@@ -1,7 +1,6 @@
 use std::time::Duration;
 use crate::AudioClipPlay;
 use crate::AudioClip;
-use std::path::PathBuf;
 use std::any::Any;
 use std::path::Path;
 use std::sync::Arc;
@@ -11,7 +10,7 @@ use std::thread::JoinHandle;
 
 use crate::{GuiToAudioMessage, AudioEngineToGUIMessage};
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub struct Deck {
     pub deck_short: char,
     pub artist: String,
@@ -23,7 +22,7 @@ pub struct Deck {
     pub playhead: f32
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct State {
     pub sample_rate: usize,
     pub buffer_size_frames: usize,
@@ -33,10 +32,14 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        let deck_a = Deck::default();
-        let deck_b = Deck::default();
-        let deck_c = Deck::default();
-        let deck_d = Deck::default();
+        let mut deck_a = Deck::default();
+        deck_a.deck_short = 'A';
+        let mut deck_b = Deck::default();
+        deck_b.deck_short = 'B';
+        let mut deck_c = Deck::default();
+        deck_c.deck_short = 'C';
+        let mut deck_d = Deck::default();
+        deck_d.deck_short = 'D';
         Self {
             sample_rate: 0,
             buffer_size_frames: 0,
@@ -49,52 +52,43 @@ impl Default for State {
 
 pub struct AudioEngineDispatcher {
     stop: Arc<AtomicBool>,
-    from_audio_dispatcher_thread: JoinHandle<()>,
+    from_audio_rx: Consumer<AudioEngineToGUIMessage>,
     to_audio_dispatcher_thread: JoinHandle<()>,
-    from_audio_mpsc_rx: crossbeam::channel::Receiver<AudioEngineToGUIMessage>,
     to_audio_mpsc_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
     pub state: State
 }
 
 impl AudioEngineDispatcher {
-    pub fn new(mut from_audio_rx: Consumer<AudioEngineToGUIMessage>, mut to_audio_tx: Producer<GuiToAudioMessage>) -> Self {
+    pub fn new(from_audio_rx: Consumer<AudioEngineToGUIMessage>, mut to_audio_tx: Producer<GuiToAudioMessage>) -> Self {
 
-        let (from_audio_mpsc_tx, from_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
         let (to_audio_mpsc_tx, to_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
 
         let stop = Arc::new(AtomicBool::new(false));
 
         let cloned_stop = stop.clone();
-        let from_audio_dispatcher_thread = std::thread::spawn(move || {
-            while cloned_stop.load(Ordering::Relaxed) {
-                if let Ok(from_audio_rx_message) = from_audio_rx.pop() {
-                    from_audio_mpsc_tx.send(from_audio_rx_message);
-                } else {
-                    std::thread::sleep(Duration::from_secs_f32(0.1));
-                }
-            }
-        });
-        let cloned_stop = stop.clone();
         let to_audio_dispatcher_thread = std::thread::spawn(move || {
-            while cloned_stop.load(Ordering::Relaxed) {
+            debug!("to_audio_dispatcher_thread started");
+            while cloned_stop.load(Ordering::Relaxed) == false {
                 if let Ok(to_audio_message) = to_audio_mpsc_rx.recv() {
-                    to_audio_tx.push(to_audio_message);
+                    to_audio_tx.push(to_audio_message).unwrap();
                 }
             }
+            debug!("to_audio_dispatcher_thread stopped");
         });
 
         Self {
             stop,
-            from_audio_dispatcher_thread,
+            from_audio_rx,
             to_audio_dispatcher_thread,
-            from_audio_mpsc_rx,
             to_audio_mpsc_tx,
             state: State::default()
         }
     }
 
     pub fn calculate_state(&mut self) {
-        while let Ok(message) = self.from_audio_mpsc_rx.try_recv() {
+        let mut state_changed = false;
+        while let Ok(message) = self.from_audio_rx.pop() {
+            state_changed = true;
             match message {
                 AudioEngineToGUIMessage::BufferSizeChanged(buffer_size_frames) => {
                     debug!("BufferSizeChanged: {}", buffer_size_frames);
@@ -114,7 +108,10 @@ impl AudioEngineDispatcher {
                     }
                 }
             }
+        }
 
+        if state_changed {
+            debug!("calculate_state: state_changed: {:?}", self.state);
         }
     }
 
@@ -164,7 +161,6 @@ impl AudioEngineDispatcher {
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {
         self.stop.store(true, Ordering::Relaxed);        
-        self.from_audio_dispatcher_thread.join()?;
         self.to_audio_dispatcher_thread.join()?;
         Ok(())
     }

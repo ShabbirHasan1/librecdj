@@ -9,6 +9,7 @@ use std::arch::x86::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 
+#[derive(Debug)]
 pub enum GuiToAudioMessage {
     LoadClip {
         deck_index: usize,
@@ -28,6 +29,7 @@ pub enum GuiToAudioMessage {
     },
 }
 
+#[derive(Debug)]
 pub enum AudioEngineToGUIMessage {
     ElapsedTime(f32),
     BufferSizeChanged(usize),
@@ -85,6 +87,7 @@ impl AudioEngine {
                 if let Ok(message) = rx.try_recv() {
                     match message {
                         JackNotification::SampleRateChanged(sample_rate) => {
+                            debug!("SampleRateChanged {}", sample_rate);
                             self.sample_rate = sample_rate;
                             for deck in self.decks.iter_mut() {
                                 deck.set_sample_rate(sample_rate);
@@ -189,3 +192,4 @@ impl AudioEngine {
         self.jack_notification_rx = Some(rx);
     }
 }
+
