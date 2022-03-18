@@ -32,6 +32,8 @@ mod audio_engine;
 pub use audio_engine::*;
 mod jack_backend;
 pub use jack_backend::*;
+mod audio_engine_dispatcher;
+pub use audio_engine_dispatcher::*;
 
 const APP_NAME: &str = "LibreCDJ";
 fn app_name() -> &'static str {
@@ -45,15 +47,20 @@ static A: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 const GC_PERIOD: Duration = Duration::from_secs(1);
 
+fn restore_terminal() {
+    let mut stdout = io::stdout();
+
+    // restore terminal
+    terminal::disable_raw_mode().unwrap();
+    execute!(stdout, LeaveAlternateScreen).unwrap();
+    execute!(stdout, DisableMouseCapture).unwrap();
+    execute!(stdout, cursor::Show).unwrap();
+}
+        
+
 fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
-        let mut stdout = io::stdout();
-
-        // restore terminal
-        terminal::disable_raw_mode().unwrap();
-        execute!(stdout, LeaveAlternateScreen).unwrap();
-        execute!(stdout, DisableMouseCapture).unwrap();
-        execute!(stdout, cursor::Show).unwrap();
+        restore_terminal();
 
 		better_panic::Settings::auto().create_panic_handler()(panic_info);
     }));
@@ -73,15 +80,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     tui_logger::set_default_level(log::LevelFilter::Trace);
     tui_logger::set_log_file("./log").unwrap();
 
-    let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
-    let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
-    let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
-    let _jack_backend = JackBackend::new(audio_engine);
+
+
 
     // create app and run it
     let tick_rate = Duration::from_secs_f64(1.0 / 30.0);
     let mut garbage_collector = basedrop::Collector::new();
-    let app = App::new(to_audio_tx, from_audio_rx, garbage_collector.handle());
+    let app = App::new(garbage_collector.handle());
 
     std::thread::spawn(move || loop {
         garbage_collector.collect();
@@ -91,13 +96,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let res = run_app_loop(&mut terminal, app, tick_rate);
 
     // restore terminal
-    disable_raw_mode()?;
-    execute!(
-        terminal.backend_mut(),
-        LeaveAlternateScreen,
-        DisableMouseCapture
-    )?;
-    terminal.show_cursor()?;
+    restore_terminal();
 
     if let Err(err) = res {
         println!("{:?}", err)
