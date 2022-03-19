@@ -30,12 +30,14 @@ use tui::{
 
 pub struct AppState {
     show_log: bool,
+    selected_deck: usize
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            show_log: false
+            show_log: false,
+            selected_deck: 0
         }
     }
 }
@@ -87,39 +89,51 @@ pub fn run_app_loop<B: Backend>(
                     KeyCode::Esc => {
                         return Ok(());
                     },
+                    KeyCode::F(1) => {
+                        app.state.selected_deck = 0;
+                    },
+                    KeyCode::F(2) => {
+                        app.state.selected_deck = 1;
+                    },
+                    KeyCode::F(3) => {
+                        app.state.selected_deck = 2;
+                    },
+                    KeyCode::F(4) => {
+                        app.state.selected_deck = 3;
+                    },
                     KeyCode::F(12) => {
                         app.state.show_log = !app.state.show_log;
                     },
                     KeyCode::Char('w') => {
-                        app.audio_engine_dispatcher.play_pause(0, AudioClipPlay::Trigger);
+                        app.audio_engine_dispatcher.play_pause(app.state.selected_deck, AudioClipPlay::Trigger);
                     }
                     KeyCode::Char('a') => {
-                        app.audio_engine_dispatcher.seek(0, -0.1);
+                        app.audio_engine_dispatcher.seek(app.state.selected_deck, -0.1);
                     }
                     KeyCode::Char('s') => {
-                        app.audio_engine_dispatcher.seek(0, -10.0);
+                        app.audio_engine_dispatcher.seek(app.state.selected_deck, -10.0);
                     }
                     KeyCode::Char('d') => {
-                        app.audio_engine_dispatcher.seek(0, 0.1);
+                        app.audio_engine_dispatcher.seek(app.state.selected_deck, 0.1);
                     }
                     KeyCode::Char('f') => {
-                        app.audio_engine_dispatcher.seek(0, 10.0);
+                        app.audio_engine_dispatcher.seek(app.state.selected_deck, 10.0);
                     }
                     KeyCode::Char('k') => {
-                        app.audio_engine_dispatcher.load_clip(0, "/home/kerle/Musik/Techno/5th/Blenk - Dubjam.mp3".to_string());
+                        app.audio_engine_dispatcher.load_clip(app.state.selected_deck, "/home/kerle/Musik/Techno/5th/Blenk - Dubjam.mp3".to_string());
 
                     },
                     KeyCode::Char('y') => {
-                        app.audio_engine_dispatcher.tempo(0, 0.01);
+                        app.audio_engine_dispatcher.tempo(app.state.selected_deck, 0.01);
                     },
                     KeyCode::Char('x') => {
-                        app.audio_engine_dispatcher.tempo(0, 0.001);
+                        app.audio_engine_dispatcher.tempo(app.state.selected_deck, 0.001);
                     },
                     KeyCode::Char('c') => {
-                        app.audio_engine_dispatcher.tempo(0, -0.001);
+                        app.audio_engine_dispatcher.tempo(app.state.selected_deck, -0.001);
                     },
                     KeyCode::Char('v') => {
-                        app.audio_engine_dispatcher.tempo(0, -0.01);
+                        app.audio_engine_dispatcher.tempo(app.state.selected_deck, -0.01);
                     },
                     _ => {}
                 }
@@ -181,7 +195,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
 
     for i in 0..4 {
         let deck = app.audio_engine_dispatcher.state.decks[i].clone();
-        let render_deck = RenderDeck::from(deck);
+        let render_deck = RenderDeck::from_and_is_selected(deck, app.state.selected_deck == i);
         f.render_widget(render_deck, chunks[i]); 
     }
 }
@@ -209,12 +223,23 @@ pub fn format_bpm(bpm: usize, tempo: f32) -> String {
 }
 
 pub struct RenderDeck {
+    is_selected: bool,
     deck: Deck
+}
+
+impl RenderDeck {
+    fn from_and_is_selected(deck: Deck, is_selected: bool) -> Self {
+        Self {
+            is_selected,
+            deck
+        }
+    }
 }
 
 impl From<Deck> for RenderDeck {
     fn from(deck: Deck) -> Self {
         Self {
+            is_selected: false,
             deck
         }
     }
@@ -222,12 +247,19 @@ impl From<Deck> for RenderDeck {
 
 impl Widget for RenderDeck {
     fn render(self, area: Rect, mut buf: &mut Buffer) {
-        let block = Block::default()
+        let mut block = Block::default()
+            
             .title(format!(" {} - {} ", self.deck.metadata.artist, self.deck.metadata.title))
             .borders(Borders::TOP | Borders::LEFT)
-            .border_style(Style::default().fg(Color::Black))
+
             .border_type(BorderType::Plain)
             .style(Style::default());
+
+        if self.is_selected {
+            block = block.border_style(Style::default().fg(Color::Green));
+        } else {
+            block = block.border_style(Style::default().fg(Color::Black));
+        }
 
         block.render(area, &mut buf);
         buf.set_string(area.x, area.y + 2, self.deck.deck_short.to_string(), Style::default());
