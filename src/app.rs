@@ -110,16 +110,16 @@ pub fn run_app_loop<B: Backend>(
 
                     },
                     KeyCode::Char('y') => {
-                        app.audio_engine_dispatcher.tempo(0, -0.1);
-                    },
-                    KeyCode::Char('x') => {
-                        app.audio_engine_dispatcher.tempo(0, -0.01);
-                    },
-                    KeyCode::Char('c') => {
                         app.audio_engine_dispatcher.tempo(0, 0.01);
                     },
+                    KeyCode::Char('x') => {
+                        app.audio_engine_dispatcher.tempo(0, 0.001);
+                    },
+                    KeyCode::Char('c') => {
+                        app.audio_engine_dispatcher.tempo(0, -0.001);
+                    },
                     KeyCode::Char('v') => {
-                        app.audio_engine_dispatcher.tempo(0, 0.1);
+                        app.audio_engine_dispatcher.tempo(0, -0.01);
                     },
                     _ => {}
                 }
@@ -233,7 +233,7 @@ impl Widget for RenderDeck {
         buf.set_string(area.x, area.y + 2, self.deck.deck_short.to_string(), Style::default());
 
         buf.set_string(area.x + 2, area.y + 1, format!("{} / {}", format_time_elapsed(self.deck.playhead), format_time_length(self.deck.length)), Style::default());
-        buf.set_string(area.x + 2, area.y + 2, format!("{}{:.02}% {} BPM ", if self.deck.tempo < 0.0 { '-' } else { '+' }, self.deck.tempo, format_bpm(self.deck.metadata.bpm, self.deck.tempo)), Style::default());
+        buf.set_string(area.x + 2, area.y + 2, format!("{}{:.03}% {} BPM ", if self.deck.tempo < 0.0 { '-' } else { '+' }, self.deck.tempo, format_bpm(self.deck.metadata.bpm, self.deck.tempo)), Style::default());
 
         buf.set_string(area.x + 2, area.y + 3, format!("{}", self.deck.metadata.comment), Style::default());
 

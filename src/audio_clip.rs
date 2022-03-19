@@ -99,7 +99,14 @@ impl AudioClip {
     }
 
     pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) -> f32 {
-        self.tempo_ratio += tempo_ratio;
+        // tempo is not allowed to be smaller then 0.109 or bigger then 10.0
+        let mut new_tempo_ratio = (self.tempo_ratio + tempo_ratio).max(0.109).min(10.0);
+
+        // Make sure that we always reset to 1.0 even with float rounding errors
+        if (new_tempo_ratio > 1.0 && self.tempo_ratio < 1.0) || (new_tempo_ratio < 1.0 && self.tempo_ratio > 1.0) {
+            new_tempo_ratio = 1.0; 
+        }
+        self.tempo_ratio = new_tempo_ratio;
         self.resampler
             .set_resample_ratio_relative(self.tempo_ratio as f64)
             .unwrap();
