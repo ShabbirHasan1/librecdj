@@ -1,3 +1,4 @@
+use crate::Metadata;
 use crate::AudioClipPlay;
 use crate::AudioClip;
 use crate::audio_deck::AudioDeck;
@@ -35,6 +36,10 @@ pub enum AudioEngineToGUIMessage {
     BufferSizeChanged(usize),
     SampleRateChanged(usize),
     Playheads([f32; 4]),
+    // Tempo Changed for deck with index
+    TempoChanged(usize, f32),
+    LengthChanged(usize, f32),
+    MetadataChanged(usize, Metadata)
 }
 
 /// AudioEngine is the central entry point into the audio processing code.
@@ -109,7 +114,17 @@ impl AudioEngine {
                         let deck = self.decks
                             .get_mut(deck_index)
                             .expect("Tried to load a clip to a deck that does not exist.");
+                        
                         deck.load_clip(clip);
+                        if let Some(clip) = &deck.clip {
+                            self.to_gui_tx
+                                .push(AudioEngineToGUIMessage::TempoChanged(deck_index, clip.tempo_ratio))
+                                .unwrap();
+                            self.to_gui_tx
+                                .push(AudioEngineToGUIMessage::LengthChanged(deck_index, clip.length))
+                                .unwrap();
+                            
+                        }
                     }
                     GuiToAudioMessage::PlayPauseClip {
                         deck_index,
@@ -125,7 +140,11 @@ impl AudioEngine {
                         let deck = self.decks
                             .get_mut(deck_index)
                             .expect("Tried to set volume of a deck that does not exist.");
-                        deck.set_tempo_ratio(value);
+                        if let Some(new_tempo)= deck.set_tempo_ratio(value) {
+                            self.to_gui_tx
+                                .push(AudioEngineToGUIMessage::TempoChanged(deck_index, new_tempo))
+                                .unwrap();
+                        }
                     }
                     GuiToAudioMessage::ClipMoved {
                         deck_index,

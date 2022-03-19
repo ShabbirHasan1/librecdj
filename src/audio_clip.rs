@@ -24,7 +24,8 @@ pub struct AudioClip {
     pub file_sample_rate: usize,
     engine_sample_rate: usize,
     buffer_size_frames: usize,
-    tempo_ratio: f32,
+    pub tempo_ratio: f32,
+    pub length: f32,
     resampler_input_buffer: Vec<Vec<f32>>,
     read_stream: ReadDiskStream<SymphoniaDecoder>,
     resampler: SincFixedOut<f32>,
@@ -63,7 +64,9 @@ impl AudioClip {
             ReadDiskStream::<SymphoniaDecoder>::new(file_path, 0, opts).unwrap();
         let file_info = read_stream.info();
 
+        let file_num_frames = file_info.num_frames;
         let file_sample_rate = file_info.sample_rate.unwrap() as f32;
+        let file_length = file_num_frames as f32 / file_sample_rate;
 
         let resampler = make_resampler(
             engine_sample_rate as f64 / file_sample_rate as f64,
@@ -86,6 +89,7 @@ impl AudioClip {
             resampler_input_buffer: resampler.input_buffer_allocate(),
             read_stream,
             resampler,
+            length: file_length,
             play: AudioClipPlay::Play
         }
     }
@@ -94,11 +98,12 @@ impl AudioClip {
         self.read_stream.playhead() as f32 / self.file_sample_rate as f32
     }
 
-    pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) {
+    pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) -> f32 {
+        self.tempo_ratio += tempo_ratio;
         self.resampler
-            .set_resample_ratio_relative(tempo_ratio as f64)
+            .set_resample_ratio_relative(self.tempo_ratio as f64)
             .unwrap();
-        self.tempo_ratio = tempo_ratio;
+        self.tempo_ratio
     }
     pub fn set_buffer_size(&mut self, buffer_size_frames: usize) {
         self.buffer_size_frames = buffer_size_frames;
@@ -145,9 +150,9 @@ impl AudioClip {
     ) -> bool {
 
         let creek_channels = self.read_stream.info().num_channels as usize;
-        debug!("playhead: {}", self.read_stream.playhead());
+        //debug!("playhead: {}", self.read_stream.playhead());
         let input_frames_next = self.resampler.input_frames_next();
-        debug!("input_frames_next: {}", input_frames_next);
+        //debug!("input_frames_next: {}", input_frames_next);
 
 
         if self.play == AudioClipPlay::Pause {

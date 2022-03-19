@@ -34,6 +34,8 @@ mod jack_backend;
 pub use jack_backend::*;
 mod audio_engine_dispatcher;
 pub use audio_engine_dispatcher::*;
+mod metadata;
+pub use metadata::*;
 
 const APP_NAME: &str = "LibreCDJ";
 fn app_name() -> &'static str {

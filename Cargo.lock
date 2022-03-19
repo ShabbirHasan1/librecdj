@@ -300,7 +300,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2839b62a53469f56df9057cfde54fc3b8af4833a066d2f97c4e51462d2bf0be9"
 dependencies = [
  "creek-core",
- "symphonia",
+ "symphonia 0.4.0",
 ]
 
 [[package]]
@@ -949,6 +949,7 @@ dependencies = [
  "rtrb",
  "rubato",
  "slint-build",
+ "symphonia 0.5.0",
  "tui",
  "tui-logger",
 ]
@@ -1764,14 +1765,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7e5f38aa07e792f4eebb0faa93cee088ec82c48222dd332897aae1569d9a4b7"
 dependencies = [
  "lazy_static",
- "symphonia-bundle-flac",
- "symphonia-bundle-mp3",
- "symphonia-codec-pcm",
- "symphonia-codec-vorbis",
- "symphonia-core",
- "symphonia-format-ogg",
- "symphonia-format-wav",
- "symphonia-metadata",
+ "symphonia-bundle-flac 0.4.0",
+ "symphonia-bundle-mp3 0.4.0",
+ "symphonia-codec-pcm 0.4.0",
+ "symphonia-codec-vorbis 0.4.0",
+ "symphonia-core 0.4.0",
+ "symphonia-format-ogg 0.4.0",
+ "symphonia-format-wav 0.4.1",
+ "symphonia-metadata 0.4.0",
+]
+
+[[package]]
+name = "symphonia"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb30457ee7a904dae1e4ace25156dcabaf71e425db318e7885267f09cd8fb648"
+dependencies = [
+ "lazy_static",
+ "symphonia-bundle-flac 0.5.0",
+ "symphonia-bundle-mp3 0.5.0",
+ "symphonia-codec-pcm 0.5.0",
+ "symphonia-codec-vorbis 0.5.0",
+ "symphonia-core 0.5.0",
+ "symphonia-format-mkv",
+ "symphonia-format-ogg 0.5.0",
+ "symphonia-format-wav 0.5.0",
+ "symphonia-metadata 0.5.0",
 ]
 
 [[package]]
@@ -1781,9 +1800,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "116e5412f5fb4e5d07efd6628d50d6fcd7a61ebef43d98f5012f3cf763b25d02"
 dependencies = [
  "log",
- "symphonia-core",
- "symphonia-metadata",
- "symphonia-utils-xiph",
+ "symphonia-core 0.4.0",
+ "symphonia-metadata 0.4.0",
+ "symphonia-utils-xiph 0.4.0",
+]
+
+[[package]]
+name = "symphonia-bundle-flac"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f34f8f90825ee2692df0ee64981312267d6cf640358c3db7a4805d1805340665"
+dependencies = [
+ "log",
+ "symphonia-core 0.5.0",
+ "symphonia-metadata 0.5.0",
+ "symphonia-utils-xiph 0.5.0",
 ]
 
 [[package]]
@@ -1795,8 +1826,21 @@ dependencies = [
  "bitflags",
  "lazy_static",
  "log",
- "symphonia-core",
- "symphonia-metadata",
+ "symphonia-core 0.4.0",
+ "symphonia-metadata 0.4.0",
+]
+
+[[package]]
+name = "symphonia-bundle-mp3"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9130cae661447f234b58759d74d23500e9c95697b698589b34196cb0fb488a61"
+dependencies = [
+ "bitflags",
+ "lazy_static",
+ "log",
+ "symphonia-core 0.5.0",
+ "symphonia-metadata 0.5.0",
 ]
 
 [[package]]
@@ -1806,7 +1850,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba1d54738758993546107e3a4be2c1da827f2d4489fcffee0fa47867254e44c7"
 dependencies = [
  "log",
- "symphonia-core",
+ "symphonia-core 0.4.0",
+]
+
+[[package]]
+name = "symphonia-codec-pcm"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0812a197602dff1f963ff212f174c4aa4d9b695d6511ba7a8fe2470296cf8310"
+dependencies = [
+ "log",
+ "symphonia-core 0.5.0",
 ]
 
 [[package]]
@@ -1816,8 +1870,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a29ed6748078effb35a05064a451493a78038918981dc1a76bdf5a2752d441fa"
 dependencies = [
  "log",
- "symphonia-core",
- "symphonia-utils-xiph",
+ "symphonia-core 0.4.0",
+ "symphonia-utils-xiph 0.4.0",
+]
+
+[[package]]
+name = "symphonia-codec-vorbis"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "746fc459966b37e277565f9632e5ffd6cbd83d9381152727123f68484cb8f9c4"
+dependencies = [
+ "log",
+ "symphonia-core 0.5.0",
+ "symphonia-utils-xiph 0.5.0",
 ]
 
 [[package]]
@@ -1834,15 +1899,53 @@ dependencies = [
 ]
 
 [[package]]
+name = "symphonia-core"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1edcb254d25e02b688b6f8a290a778153fa5f29674ac50773d03e0a16060391d"
+dependencies = [
+ "arrayvec 0.7.2",
+ "bitflags",
+ "bytemuck",
+ "lazy_static",
+ "log",
+]
+
+[[package]]
+name = "symphonia-format-mkv"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "901a52e62285b3794a3ecb9b8a00b1d92d639e0dabf51eac0823a16493752726"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-core 0.5.0",
+ "symphonia-metadata 0.5.0",
+ "symphonia-utils-xiph 0.5.0",
+]
+
+[[package]]
 name = "symphonia-format-ogg"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7b2357288a79adfec532cfd86049696cfa5c58efeff83bd51687a528f18a519"
 dependencies = [
  "log",
- "symphonia-core",
- "symphonia-metadata",
- "symphonia-utils-xiph",
+ "symphonia-core 0.4.0",
+ "symphonia-metadata 0.4.0",
+ "symphonia-utils-xiph 0.4.0",
+]
+
+[[package]]
+name = "symphonia-format-ogg"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00f5b92a2a6370873d9dbe3326dad1bf795b3151efcadca6e5f47d732499a518"
+dependencies = [
+ "log",
+ "symphonia-core 0.5.0",
+ "symphonia-metadata 0.5.0",
+ "symphonia-utils-xiph 0.5.0",
 ]
 
 [[package]]
@@ -1852,8 +1955,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d9fa5e5b420dea6763ba2547887eb1a02a142c676c5b02ed1b113a247101dad"
 dependencies = [
  "log",
- "symphonia-core",
- "symphonia-metadata",
+ "symphonia-core 0.4.0",
+ "symphonia-metadata 0.4.0",
+]
+
+[[package]]
+name = "symphonia-format-wav"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66b2016576a9f7e5e95f9354993116458170a9077845a908ee67a4c81e8072c0"
+dependencies = [
+ "log",
+ "symphonia-core 0.5.0",
+ "symphonia-metadata 0.5.0",
 ]
 
 [[package]]
@@ -1865,7 +1979,19 @@ dependencies = [
  "encoding_rs",
  "lazy_static",
  "log",
- "symphonia-core",
+ "symphonia-core 0.4.0",
+]
+
+[[package]]
+name = "symphonia-metadata"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f04ee665c99fd2b919b87261c86a5312e996b720ca142646a163d9583e72bd0e"
+dependencies = [
+ "encoding_rs",
+ "lazy_static",
+ "log",
+ "symphonia-core 0.5.0",
 ]
 
 [[package]]
@@ -1874,8 +2000,18 @@ version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a37026c6948ff842e0bf94b4008579cc71ab16ed0ff9ca70a331f60f4f1e1e9"
 dependencies = [
- "symphonia-core",
- "symphonia-metadata",
+ "symphonia-core 0.4.0",
+ "symphonia-metadata 0.4.0",
+]
+
+[[package]]
+name = "symphonia-utils-xiph"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abadfa53359fa437836f2554a0019dd06bfdf742fbb735d0645db3b6c5a763e0"
+dependencies = [
+ "symphonia-core 0.5.0",
+ "symphonia-metadata 0.5.0",
 ]
 
 [[package]]

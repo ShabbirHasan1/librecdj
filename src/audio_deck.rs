@@ -4,7 +4,7 @@ use crate::audio_clip::AudioClip;
 /// AudioDeck handles one audio track on the timeline. An AudioDeck
 /// can contain an arbitrary number of AudioClips.
 pub struct AudioDeck {
-    clip: Option<AudioClip>,
+    pub clip: Option<AudioClip>,
     pub buffer_out: Vec<Vec<f32>>,
 }
 
@@ -52,10 +52,11 @@ impl AudioDeck {
         }
     }
 
-    pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) {
+    pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) -> Option<f32> {
         if let Some(clip) = &mut self.clip {
-            clip.set_tempo_ratio(tempo_ratio);
+            return Some(clip.set_tempo_ratio(tempo_ratio));
         }
+        None
     }
 
     pub fn set_buffer_size(&mut self, buffer_size_frames: usize) {
