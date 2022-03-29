@@ -164,21 +164,20 @@ impl AudioEngine {
 
             let mut playheads = [0.0 as f32; 4];
 
-            let mut i = 0;
+            let mut index_output = 0;
+            let mut index_deck = 0;
             for deck in self.decks.iter_mut() {
                 let playhead = deck.process();
-                playheads[i] = playhead;
-                i = i + 1;
+                playheads[index_deck] = playhead;
 
-                for (deck_channel, output_channel) in deck
-                    .buffer_out
-                    .iter()
-                    .zip(self.buffer_out.iter_mut())
-                {
-                    for (i, sample) in deck_channel.iter().enumerate() {
-                        output_channel[i] += sample;
+                for c in 0..deck.buffer_out.len() {
+                    for (i, sample) in deck.buffer_out[c].iter().enumerate() {
+                        self.buffer_out[index_output][i] += sample;
                     }
+                    index_output = index_output + 1;
+
                 }
+                index_deck = index_deck + 1;            
             }
 
             self.playhead_frames += self.buffer_out[0].len() as f32;
