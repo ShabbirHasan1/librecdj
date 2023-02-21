@@ -1,16 +1,16 @@
 use crate::read_metadata;
-use crate::Metadata;
-use std::time::Duration;
-use crate::AudioClipPlay;
 use crate::AudioClip;
+use crate::AudioClipPlay;
+use crate::Metadata;
+use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::path::Path;
-use std::sync::Arc;
-use rtrb::{Producer, Consumer};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
-use crate::{GuiToAudioMessage, AudioEngineToGUIMessage};
+use crate::{AudioEngineToGUIMessage, GuiToAudioMessage};
 
 #[derive(Clone, Default, Debug)]
 pub struct Deck {
@@ -18,7 +18,7 @@ pub struct Deck {
     pub tempo: f32,
     pub length: f32,
     pub playhead: f32,
-    pub metadata: Metadata
+    pub metadata: Metadata,
 }
 
 #[derive(Clone, Debug)]
@@ -26,7 +26,7 @@ pub struct State {
     pub sample_rate: usize,
     pub buffer_size_frames: usize,
     pub time_elapsed: f32,
-    pub decks: [Deck; 4]
+    pub decks: [Deck; 4],
 }
 
 impl Default for State {
@@ -43,9 +43,8 @@ impl Default for State {
             sample_rate: 0,
             buffer_size_frames: 0,
             time_elapsed: 0.0,
-            decks: [deck_a, deck_b, deck_c, deck_d]
+            decks: [deck_a, deck_b, deck_c, deck_d],
         }
-
     }
 }
 
@@ -56,12 +55,14 @@ pub struct AudioEngineDispatcher {
     to_audio_mpsc_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
     from_audio_mpsc_rx: crossbeam::channel::Receiver<AudioEngineToGUIMessage>,
     from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
-    pub state: State
+    pub state: State,
 }
 
 impl AudioEngineDispatcher {
-    pub fn new(mut from_audio_rx: Consumer<AudioEngineToGUIMessage>, mut to_audio_tx: Producer<GuiToAudioMessage>) -> Self {
-
+    pub fn new(
+        mut from_audio_rx: Consumer<AudioEngineToGUIMessage>,
+        mut to_audio_tx: Producer<GuiToAudioMessage>,
+    ) -> Self {
         let (to_audio_mpsc_tx, to_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
         let (from_audio_mpsc_tx, from_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
 
@@ -99,7 +100,7 @@ impl AudioEngineDispatcher {
             to_audio_mpsc_tx,
             from_audio_mpsc_rx,
             from_audio_mpsc_tx,
-            state: State::default()
+            state: State::default(),
         }
     }
 
@@ -111,26 +112,26 @@ impl AudioEngineDispatcher {
                 AudioEngineToGUIMessage::BufferSizeChanged(buffer_size_frames) => {
                     debug!("BufferSizeChanged: {}", buffer_size_frames);
                     self.state.buffer_size_frames = buffer_size_frames;
-                },
+                }
                 AudioEngineToGUIMessage::SampleRateChanged(sample_rate) => {
                     debug!("SampleRateChanged: {}", sample_rate);
                     self.state.sample_rate = sample_rate;
-                },
+                }
                 AudioEngineToGUIMessage::ElapsedTime(time) => {
                     self.state.time_elapsed = time;
                     //info!("ElapsedTime: {}", time);
-                },
+                }
                 AudioEngineToGUIMessage::Playheads(playheads) => {
                     for i in 0..playheads.len() {
                         self.state.decks[i].playhead = playheads[i];
                     }
-                },
+                }
                 AudioEngineToGUIMessage::TempoChanged(deck_index, tempo) => {
                     self.state.decks[deck_index].tempo = tempo;
-                },
+                }
                 AudioEngineToGUIMessage::LengthChanged(deck_index, length) => {
                     self.state.decks[deck_index].length = length;
-                },
+                }
                 AudioEngineToGUIMessage::MetadataChanged(deck_index, metadata) => {
                     self.state.decks[deck_index].metadata = metadata;
                 }
@@ -148,67 +149,59 @@ impl AudioEngineDispatcher {
         let from_audio_mpsc_tx = self.from_audio_mpsc_tx.clone();
         std::thread::spawn(move || {
             let dialog_opened = std::time::Instant::now();
-            let start_on_timeline_seconds = state.time_elapsed + dialog_opened.elapsed().as_secs_f32();
+            let start_on_timeline_seconds =
+                state.time_elapsed + dialog_opened.elapsed().as_secs_f32();
 
             let metadata = read_metadata(&path).unwrap();
-            from_audio_mpsc_tx.send(AudioEngineToGUIMessage::MetadataChanged(
-                deck_index,
-                metadata,
-            ))
-            .expect("GUI to audio channel full!");
+            from_audio_mpsc_tx
+                .send(AudioEngineToGUIMessage::MetadataChanged(
+                    deck_index, metadata,
+                ))
+                .expect("GUI to audio channel full!");
 
             let audio_clip = AudioClip::new(
-               Path::new(&path),
-               state.sample_rate,
-               state.buffer_size_frames,
+                Path::new(&path),
+                state.sample_rate,
+                state.buffer_size_frames,
                 start_on_timeline_seconds,
                 0.0,
                 None,
             );
 
             let length = audio_clip.length.clone();
-            to_audio_mpsc_tx.send(GuiToAudioMessage::LoadClip {
-                deck_index,
-                clip: audio_clip,
-            })
-            .expect("GUI to audio channel full!");
+            to_audio_mpsc_tx
+                .send(GuiToAudioMessage::LoadClip {
+                    deck_index,
+                    clip: audio_clip,
+                })
+                .expect("GUI to audio channel full!");
 
             debug!("load_clip: length: {}", length);
         });
     }
 
     pub fn play_pause(&mut self, deck_index: usize, play: AudioClipPlay) {
-        self.to_audio_mpsc_tx.send(
-            GuiToAudioMessage::PlayPauseClip {
-                deck_index,
-                play
-            }
-        )
-        .expect("GUI to audio channel full!");
-
+        self.to_audio_mpsc_tx
+            .send(GuiToAudioMessage::PlayPauseClip { deck_index, play })
+            .expect("GUI to audio channel full!");
     }
 
     pub fn seek(&mut self, deck_index: usize, diff_seconds: f32) {
-        self.to_audio_mpsc_tx.send(
-            GuiToAudioMessage::ClipMoved {
+        self.to_audio_mpsc_tx
+            .send(GuiToAudioMessage::ClipMoved {
                 deck_index,
-                diff_seconds
-            }
-        )
-        .expect("GUI to audio channel full!");
+                diff_seconds,
+            })
+            .expect("GUI to audio channel full!");
     }
     pub fn tempo(&mut self, deck_index: usize, value: f32) {
-        self.to_audio_mpsc_tx.send(
-            GuiToAudioMessage::TempoChanged {
-                deck_index,
-                value
-            }
-        )
-        .expect("GUI to audio channel full!");
+        self.to_audio_mpsc_tx
+            .send(GuiToAudioMessage::TempoChanged { deck_index, value })
+            .expect("GUI to audio channel full!");
     }
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {
-        self.stop.store(true, Ordering::Relaxed);        
+        self.stop.store(true, Ordering::Relaxed);
         self.to_audio_dispatcher_thread.join()?;
         self.from_audio_dispatcher_thread.join()?;
         Ok(())

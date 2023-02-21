@@ -1,6 +1,6 @@
-use std::path::Path;
 use creek::{ReadDiskStream, ReadStreamOptions, SeekMode, SymphoniaDecoder};
 use rubato::{InterpolationParameters, InterpolationType, Resampler, SincFixedOut, WindowFunction};
+use std::path::Path;
 
 fn make_resampler(base_ratio: f64, buffer_size_frames: usize) -> SincFixedOut<f32> {
     let params = InterpolationParameters {
@@ -17,7 +17,7 @@ fn make_resampler(base_ratio: f64, buffer_size_frames: usize) -> SincFixedOut<f3
 pub enum AudioClipPlay {
     Play,
     Pause,
-    Trigger
+    Trigger,
 }
 
 pub struct AudioClip {
@@ -29,23 +29,19 @@ pub struct AudioClip {
     resampler_input_buffer: Vec<Vec<f32>>,
     read_stream: ReadDiskStream<SymphoniaDecoder>,
     resampler: SincFixedOut<f32>,
-    play: AudioClipPlay 
+    play: AudioClipPlay,
 }
 
 impl std::fmt::Debug for AudioClip {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result  {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AudioClip")
-         .field("file_sample_rate", &self.file_sample_rate)
-         .field("buffer_size_frames", &self.buffer_size_frames)
-         .field("tempo_ratio", &self.tempo_ratio)
-         .field("play", &self.play)
-         .finish_non_exhaustive()
+            .field("file_sample_rate", &self.file_sample_rate)
+            .field("buffer_size_frames", &self.buffer_size_frames)
+            .field("tempo_ratio", &self.tempo_ratio)
+            .field("play", &self.play)
+            .finish_non_exhaustive()
     }
-
 }
-
-
-
 
 impl AudioClip {
     pub fn new(
@@ -60,8 +56,7 @@ impl AudioClip {
             num_cache_blocks: 20,
             ..Default::default()
         };
-        let mut read_stream =
-            ReadDiskStream::<SymphoniaDecoder>::new(file_path, 0, opts).unwrap();
+        let mut read_stream = ReadDiskStream::<SymphoniaDecoder>::new(file_path, 0, opts).unwrap();
         let file_info = read_stream.info();
 
         let file_num_frames = file_info.num_frames;
@@ -76,11 +71,9 @@ impl AudioClip {
         // Cache the start of the file into cache with index `0`.
         let cache_seek = 0;
         let _ = read_stream.cache(0, cache_seek);
-        read_stream
-            .seek(cache_seek, Default::default())
-            .unwrap();
+        read_stream.seek(cache_seek, Default::default()).unwrap();
         read_stream.block_until_ready().unwrap();
-                
+
         AudioClip {
             file_sample_rate: file_sample_rate as usize,
             engine_sample_rate,
@@ -90,7 +83,7 @@ impl AudioClip {
             read_stream,
             resampler,
             length: file_length,
-            play: AudioClipPlay::Play
+            play: AudioClipPlay::Play,
         }
     }
 
@@ -103,8 +96,10 @@ impl AudioClip {
         let mut new_tempo_ratio = (self.tempo_ratio + tempo_ratio).max(0.109).min(10.0);
 
         // Make sure that we always reset to 1.0 even with float rounding errors
-        if (new_tempo_ratio > 1.0 && self.tempo_ratio < 1.0) || (new_tempo_ratio < 1.0 && self.tempo_ratio > 1.0) {
-            new_tempo_ratio = 1.0; 
+        if (new_tempo_ratio > 1.0 && self.tempo_ratio < 1.0)
+            || (new_tempo_ratio < 1.0 && self.tempo_ratio > 1.0)
+        {
+            new_tempo_ratio = 1.0;
         }
         self.tempo_ratio = new_tempo_ratio;
         self.resampler
@@ -142,31 +137,23 @@ impl AudioClip {
     pub fn seek(&mut self, diff_seconds: f32) {
         let diff_frames = diff_seconds * self.file_sample_rate as f32;
 
-        let playhead: usize = (self.read_stream.playhead() as isize
-            + diff_frames as isize)
+        let playhead: usize = (self.read_stream.playhead() as isize + diff_frames as isize)
             .try_into()
             .unwrap_or(0);
-        self.read_stream
-            .seek(playhead, SeekMode::Auto)
-            .unwrap();
+        self.read_stream.seek(playhead, SeekMode::Auto).unwrap();
     }
 
-    pub fn process(
-        &mut self,
-        buffer: &mut Vec<Vec<f32>>,
-    ) -> bool {
-
+    pub fn process(&mut self, buffer: &mut Vec<Vec<f32>>) -> bool {
         let creek_channels = self.read_stream.info().num_channels as usize;
         //debug!("playhead: {}", self.read_stream.playhead());
         let input_frames_next = self.resampler.input_frames_next();
         //debug!("input_frames_next: {}", input_frames_next);
 
-
         if self.play == AudioClipPlay::Pause {
             for output_channel in buffer {
                 output_channel.fill(0f32);
             }
-            return false
+            return false;
         }
 
         match self.read_stream.read(input_frames_next) {
@@ -193,16 +180,23 @@ impl AudioClip {
                         }
                     } else {
                         input = [read_data.read_channel(0), read_data.read_channel(1)];
-                        self.resampler.process_into_buffer(&input, buffer, None).unwrap();
+                        self.resampler
+                            .process_into_buffer(&input, buffer, None)
+                            .unwrap();
                     }
                 } else {
                     if creek_channels == 1 {
                         let creek_channel = read_data.read_channel(0);
                         self.resampler_input_buffer[0].fill(0.0);
-                        self.resampler_input_buffer[0][..creek_channel.len()].copy_from_slice(creek_channel);
+                        self.resampler_input_buffer[0][..creek_channel.len()]
+                            .copy_from_slice(creek_channel);
 
                         self.resampler
-                            .process_into_buffer(&self.resampler_input_buffer, buffer, Some(&[true, false]))
+                            .process_into_buffer(
+                                &self.resampler_input_buffer,
+                                buffer,
+                                Some(&[true, false]),
+                            )
                             .unwrap();
 
                         // The borrow checker doesn't approve simply using copy_from_slice
@@ -213,7 +207,9 @@ impl AudioClip {
                             unreachable!("resampler_input_buffer is not a stereo buffer");
                         }
                     } else {
-                        for (channel_index, channel) in self.resampler_input_buffer.iter_mut().enumerate() {
+                        for (channel_index, channel) in
+                            self.resampler_input_buffer.iter_mut().enumerate()
+                        {
                             channel.fill(0.0);
                             let creek_channel = read_data.read_channel(channel_index);
                             channel[..creek_channel.len()].copy_from_slice(creek_channel);

@@ -1,26 +1,17 @@
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 
 use crossterm::cursor;
 use crossterm::terminal;
-use tui_logger;
-
 
 #[macro_use]
 extern crate log;
 
-use std::{
-    error::Error,
-    io,
-    time::Duration,
-};
-use tui::{
-    backend::CrosstermBackend,
-    Terminal,
-};
+use std::{error::Error, io, time::Duration};
+use tui::{backend::CrosstermBackend, Terminal};
 
 mod app;
 pub use app::*;
@@ -36,6 +27,8 @@ mod audio_engine_dispatcher;
 pub use audio_engine_dispatcher::*;
 mod metadata;
 pub use metadata::*;
+mod ui;
+pub use ui::*;
 
 const APP_NAME: &str = "LibreCDJ";
 fn app_name() -> &'static str {
@@ -47,8 +40,6 @@ fn app_name() -> &'static str {
 #[global_allocator]
 static A: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
-const GC_PERIOD: Duration = Duration::from_secs(1);
-
 fn restore_terminal() {
     let mut stdout = io::stdout();
 
@@ -58,13 +49,12 @@ fn restore_terminal() {
     execute!(stdout, DisableMouseCapture).unwrap();
     execute!(stdout, cursor::Show).unwrap();
 }
-        
 
 fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
         restore_terminal();
 
-		better_panic::Settings::auto().create_panic_handler()(panic_info);
+        better_panic::Settings::auto().create_panic_handler()(panic_info);
     }));
 }
 
@@ -82,20 +72,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     tui_logger::set_default_level(log::LevelFilter::Trace);
     tui_logger::set_log_file("./log").unwrap();
 
-
-
-
     // create app and run it
     let tick_rate = Duration::from_secs_f64(1.0 / 30.0);
-    let mut garbage_collector = basedrop::Collector::new();
-    let app = App::new(garbage_collector.handle());
+    let mut app = App::new();
 
-    std::thread::spawn(move || loop {
-        garbage_collector.collect();
-        std::thread::sleep(GC_PERIOD);
-    });
-
-    let res = run_app_loop(&mut terminal, app, tick_rate);
+    let res = app.run(&mut terminal, tick_rate);
 
     // restore terminal
     restore_terminal();
@@ -106,4 +87,3 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
-

@@ -3,14 +3,13 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-
 #[derive(Default, Debug, Clone)]
 pub struct Metadata {
     pub artist: String,
     pub title: String,
     pub bpm: usize,
     pub key: String,
-    pub comment: String
+    pub comment: String,
 }
 
 pub fn read_metadata(file_path: &str) -> Option<Metadata> {

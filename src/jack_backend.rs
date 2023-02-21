@@ -1,7 +1,7 @@
 use crate::audio_engine;
 use std::sync::mpsc;
 
-use log::{error, info, warn};
+use log::{error, info};
 
 /// JackProcessHandler responds to JACK's requests to generate new buffers
 /// of audio to pass to the audio interface (or another JACK client).
@@ -46,16 +46,32 @@ impl JackProcessHandler {
 impl jack::ProcessHandler for JackProcessHandler {
     fn process(&mut self, _client: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
         //assert_no_alloc::assert_no_alloc(|| {
-            self.audio_engine.process();
+        self.audio_engine.process();
 
-            self.out_deck_a_l.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[0]);
-            self.out_deck_a_r.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[1]);
-            self.out_deck_b_l.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[2]);
-            self.out_deck_b_r.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[3]);
-            self.out_deck_c_l.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[4]);
-            self.out_deck_c_r.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[5]);
-            self.out_deck_d_l.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[6]);
-            self.out_deck_d_r.as_mut_slice(ps).copy_from_slice(&self.audio_engine.buffer_out[7]);
+        self.out_deck_a_l
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[0]);
+        self.out_deck_a_r
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[1]);
+        self.out_deck_b_l
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[2]);
+        self.out_deck_b_r
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[3]);
+        self.out_deck_c_l
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[4]);
+        self.out_deck_c_r
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[5]);
+        self.out_deck_d_l
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[6]);
+        self.out_deck_d_r
+            .as_mut_slice(ps)
+            .copy_from_slice(&self.audio_engine.buffer_out[7]);
         //});
         jack::Control::Continue
     }
@@ -127,14 +143,30 @@ impl JackBackend {
         let (jack_client, _status) =
             jack::Client::new(crate::app_name(), jack::ClientOptions::NO_START_SERVER).unwrap();
 
-        let out_deck_a_l = jack_client.register_port("deck_a_L", jack::AudioOut::default()).unwrap();
-        let out_deck_a_r = jack_client.register_port("deck_a_R", jack::AudioOut::default()).unwrap();
-        let out_deck_b_l = jack_client.register_port("deck_b_L", jack::AudioOut::default()).unwrap();
-        let out_deck_b_r = jack_client.register_port("deck_b_R", jack::AudioOut::default()).unwrap();
-        let out_deck_c_l = jack_client.register_port("deck_c_L", jack::AudioOut::default()).unwrap();
-        let out_deck_c_r = jack_client.register_port("deck_c_R", jack::AudioOut::default()).unwrap();
-        let out_deck_d_l = jack_client.register_port("deck_d_L", jack::AudioOut::default()).unwrap();
-        let out_deck_d_r = jack_client.register_port("deck_d_R", jack::AudioOut::default()).unwrap();
+        let out_deck_a_l = jack_client
+            .register_port("deck_a_L", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_a_r = jack_client
+            .register_port("deck_a_R", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_b_l = jack_client
+            .register_port("deck_b_L", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_b_r = jack_client
+            .register_port("deck_b_R", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_c_l = jack_client
+            .register_port("deck_c_L", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_c_r = jack_client
+            .register_port("deck_c_R", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_d_l = jack_client
+            .register_port("deck_d_L", jack::AudioOut::default())
+            .unwrap();
+        let out_deck_d_r = jack_client
+            .register_port("deck_d_R", jack::AudioOut::default())
+            .unwrap();
 
         audio_engine.set_buffer_size(jack_client.buffer_size() as usize);
 
@@ -167,14 +199,30 @@ impl JackBackend {
         // and Pipewire JACK deadlocks if ports are connected in the process callback, so
         // ports need to be connected here. However JackProcessHandler::new had to take
         // ownership of the ports created above, so create new handles to the ports.
-        let out_deck_a_l = jack_client.port_by_name(&format!("{}:deck_a_L", crate::app_name())).unwrap();
-        let out_deck_a_r = jack_client.port_by_name(&format!("{}:deck_a_R", crate::app_name())).unwrap();
-        let out_deck_b_l = jack_client.port_by_name(&format!("{}:deck_b_L", crate::app_name())).unwrap();
-        let out_deck_b_r = jack_client.port_by_name(&format!("{}:deck_b_R", crate::app_name())).unwrap();
-        let out_deck_c_l = jack_client.port_by_name(&format!("{}:deck_c_L", crate::app_name())).unwrap();
-        let out_deck_c_r = jack_client.port_by_name(&format!("{}:deck_c_R", crate::app_name())).unwrap();
-        let out_deck_d_l = jack_client.port_by_name(&format!("{}:deck_d_L", crate::app_name())).unwrap();
-        let out_deck_d_r = jack_client.port_by_name(&format!("{}:deck_d_R", crate::app_name())).unwrap();
+        let out_deck_a_l = jack_client
+            .port_by_name(&format!("{}:deck_a_L", crate::app_name()))
+            .unwrap();
+        let out_deck_a_r = jack_client
+            .port_by_name(&format!("{}:deck_a_R", crate::app_name()))
+            .unwrap();
+        let out_deck_b_l = jack_client
+            .port_by_name(&format!("{}:deck_b_L", crate::app_name()))
+            .unwrap();
+        let out_deck_b_r = jack_client
+            .port_by_name(&format!("{}:deck_b_R", crate::app_name()))
+            .unwrap();
+        let out_deck_c_l = jack_client
+            .port_by_name(&format!("{}:deck_c_L", crate::app_name()))
+            .unwrap();
+        let out_deck_c_r = jack_client
+            .port_by_name(&format!("{}:deck_c_R", crate::app_name()))
+            .unwrap();
+        let out_deck_d_l = jack_client
+            .port_by_name(&format!("{}:deck_d_L", crate::app_name()))
+            .unwrap();
+        let out_deck_d_r = jack_client
+            .port_by_name(&format!("{}:deck_d_R", crate::app_name()))
+            .unwrap();
 
         let out_system_1 = jack_client.port_by_name("system:playback_1").unwrap();
         let out_system_2 = jack_client.port_by_name("system:playback_2").unwrap();
