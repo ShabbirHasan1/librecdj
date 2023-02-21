@@ -10,6 +10,8 @@ use std::{
 };
 use tui::{backend::Backend, Terminal};
 
+const TICK_RATE: Duration = Duration::from_millis(1000 / 30);
+
 #[derive(Default)]
 pub struct AppState {
     pub show_log: bool,
@@ -39,18 +41,14 @@ impl App {
 
     pub fn on_tick(&mut self) {}
 
-    pub fn run<B: Backend>(
-        &mut self,
-        terminal: &mut Terminal<B>,
-        tick_rate: Duration,
-    ) -> io::Result<()> {
+    pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         let mut last_tick = Instant::now();
         loop {
             self.audio_engine_dispatcher.calculate_state();
 
-            terminal.draw(|f| ui(f, &self))?;
+            terminal.draw(|f| ui(f, self))?;
 
-            let timeout = tick_rate
+            let timeout = TICK_RATE
                 .checked_sub(last_tick.elapsed())
                 .unwrap_or_else(|| Duration::from_secs(0));
             if event::poll(timeout)? {
@@ -118,7 +116,7 @@ impl App {
                 }
             }
 
-            if last_tick.elapsed() >= tick_rate {
+            if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
                 last_tick = Instant::now();
             }

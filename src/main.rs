@@ -10,7 +10,7 @@ use crossterm::terminal;
 #[macro_use]
 extern crate log;
 
-use std::{error::Error, io, time::Duration};
+use std::{error::Error, io};
 use tui::{backend::CrosstermBackend, Terminal};
 
 mod app;
@@ -73,17 +73,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     tui_logger::set_log_file("./log").unwrap();
 
     // create app and run it
-    let tick_rate = Duration::from_secs_f64(1.0 / 30.0);
-    let mut app = App::new();
 
-    let res = app.run(&mut terminal, tick_rate);
+    if let Err(err) = App::new().run(&mut terminal) {
+        println!("{:?}", err)
+    }
 
     // restore terminal
     restore_terminal();
-
-    if let Err(err) = res {
-        println!("{:?}", err)
-    }
 
     Ok(())
 }

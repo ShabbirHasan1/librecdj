@@ -35,7 +35,7 @@ impl AudioDeck {
     pub fn process(&mut self) -> f32 {
         let mut any_clips_processed = false;
         if let Some(clip) = &mut self.clip {
-            let clip_processed = clip.process(&mut self.buffer_out);
+            let _clip_processed = clip.process(&mut self.buffer_out);
             any_clips_processed = true;
         }
         if !any_clips_processed {

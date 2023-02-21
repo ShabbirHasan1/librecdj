@@ -48,9 +48,9 @@ impl AudioClip {
         file_path: &Path,
         engine_sample_rate: usize,
         buffer_size_frames: usize,
-        start_on_timeline_seconds: f32,
-        start_in_file_seconds: f32,
-        end_in_file_seconds: Option<f32>,
+        _start_on_timeline_seconds: f32,
+        _start_in_file_seconds: f32,
+        _end_in_file_seconds: Option<f32>,
     ) -> Self {
         let opts = ReadStreamOptions {
             num_cache_blocks: 20,
