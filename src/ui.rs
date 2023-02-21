@@ -89,28 +89,25 @@ impl DeckWidget {
 }
 
 impl Widget for DeckWidget {
-    fn render(self, area: Rect, mut buf: &mut Buffer) {
-        let title = if self.deck.metadata.artist.is_empty() && self.deck.metadata.title.is_empty() {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let metadata = &self.deck.metadata;
+        let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
             " DISCHARGED ".to_string()
         } else {
-            format!(
-                " {} - {} ",
-                self.deck.metadata.artist, self.deck.metadata.title
-            )
+            format!(" {} - {} ", metadata.artist, metadata.title)
         };
-        let mut block = Block::default()
+        let block = Block::default()
             .title(title)
             .borders(Borders::TOP | Borders::LEFT)
             .border_type(BorderType::Plain)
+            .border_style(if self.is_selected {
+                Style::default().fg(Color::Green)
+            } else {
+                Style::default().fg(Color::Black)
+            })
             .style(Style::default());
 
-        if self.is_selected {
-            block = block.border_style(Style::default().fg(Color::Green));
-        } else {
-            block = block.border_style(Style::default().fg(Color::Black));
-        }
-
-        block.render(area, &mut buf);
+        block.render(area, buf);
         buf.set_string(
             area.x,
             area.y + 2,
@@ -143,7 +140,7 @@ impl Widget for DeckWidget {
         buf.set_string(
             area.x + 2,
             area.y + 3,
-            format!("{}", self.deck.metadata.comment),
+            self.deck.metadata.comment,
             Style::default(),
         );
     }
