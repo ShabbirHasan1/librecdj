@@ -21,6 +21,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
             .collect::<Vec<DeckWidget>>()
             .try_into()
             .unwrap(),
+        library: LibraryWidget {},
     }
     .show(f);
 }
@@ -52,6 +53,7 @@ where
 
 struct Skeleton {
     decks: [DeckWidget; 4],
+    library: LibraryWidget,
 }
 
 impl Skeleton {
@@ -70,8 +72,10 @@ impl Skeleton {
         for (i, deck) in self.decks.into_iter().enumerate() {
             f.render_widget(deck, chunks[i]);
         }
+        f.render_widget(self.library, chunks[4]);
     }
 }
+
 use crate::audio_engine_dispatcher::Deck;
 #[derive(Default, Debug)]
 pub struct DeckWidget {
@@ -104,8 +108,7 @@ impl Widget for DeckWidget {
                 Style::default().fg(Color::Green)
             } else {
                 Style::default().fg(Color::Black)
-            })
-            .style(Style::default());
+            });
 
         block.render(area, buf);
         buf.set_string(
@@ -143,6 +146,41 @@ impl Widget for DeckWidget {
             self.deck.metadata.comment,
             Style::default(),
         );
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct LibraryWidget {}
+
+impl LibraryWidget {
+    fn new(app: &App, i: usize) -> Self {
+        LibraryWidget {}
+    }
+    fn render_track_line(&self, selected: bool, name: String) -> String {
+        let selected = if selected { ">" } else { " " };
+        format!("{} {}", selected, name)
+    }
+}
+
+impl Widget for LibraryWidget {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let block = Block::default()
+            .title(" Search: Setaoc Mass ")
+            .borders(Borders::TOP | Borders::LEFT)
+            .border_type(BorderType::Plain);
+        debug!("area.height: {}", area.height);
+
+        for i in 0..area.height {
+            let selected = i == area.height / 2;
+
+            buf.set_string(
+                area.x + 2,
+                area.y + i,
+                self.render_track_line(selected, "Test".to_string()),
+                Style::default(),
+            );
+        }
+        block.render(area, buf);
     }
 }
 
