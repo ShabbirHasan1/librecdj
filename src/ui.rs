@@ -8,7 +8,7 @@ use tui::{
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget};
 
-use crate::App;
+use crate::{App, LibraryItem, LibraryState};
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
     if app.state.show_log {
@@ -21,7 +21,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
             .collect::<Vec<DeckWidget>>()
             .try_into()
             .unwrap(),
-        library: LibraryWidget {},
+        library: LibraryWidget::new(app, &app.state.library_state),
     }
     .show(f);
 }
@@ -51,12 +51,12 @@ where
     f.render_widget(tui_sm, chunks[0]);
 }
 
-struct Skeleton {
+struct Skeleton<'a> {
     decks: [DeckWidget; 4],
-    library: LibraryWidget,
+    library: LibraryWidget<'a>,
 }
 
-impl Skeleton {
+impl<'a> Skeleton<'a> {
     fn show<B: Backend>(self, f: &mut Frame<B>) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -149,34 +149,58 @@ impl Widget for DeckWidget {
     }
 }
 
-#[derive(Default, Debug)]
-pub struct LibraryWidget {}
+#[derive(Debug)]
+pub struct LibraryWidget<'a> {
+    library_state: &'a LibraryState,
+}
 
-impl LibraryWidget {
-    fn new(app: &App, i: usize) -> Self {
-        LibraryWidget {}
+impl<'a> LibraryWidget<'a> {
+    fn new(app: &'a App, library_state: &'a LibraryState) -> Self {
+        LibraryWidget { library_state }
     }
-    fn render_track_line(&self, selected: bool, name: String) -> String {
+    fn render_track_line(&self, selected: bool, item: LibraryItem) -> String {
         let selected = if selected { ">" } else { " " };
+        let name = match item {
+            LibraryItem::File(name) => name,
+            LibraryItem::Dir(name) => name,
+        };
         format!("{} {}", selected, name)
     }
 }
 
-impl Widget for LibraryWidget {
+impl<'a> Widget for LibraryWidget<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
-            .title(" Search: Setaoc Mass ")
+            .title(format!(" {} ", self.library_state.path))
             .borders(Borders::TOP | Borders::LEFT)
             .border_type(BorderType::Plain);
         debug!("area.height: {}", area.height);
 
-        for i in 0..area.height {
-            let selected = i == area.height / 2;
+        let virtual_list_range = {
+            let half_area_height = (area.height) / 2;
+            let start = self.library_state.selected as i64 - half_area_height as i64;
+            let end = self.library_state.selected as i64 - 1 + half_area_height as i64;
+            (start, end)
+        };
+        for i in 0..area.height as usize {
+            let track_i = virtual_list_range.0 + i as i64;
+
+            let track_line = if track_i > self.library_state.items.len() as i64 - 1
+                || track_i < 0
+                || self.library_state.items.is_empty()
+            {
+                "".to_string()
+            } else {
+                let track_i = track_i as usize;
+                let item = self.library_state.items[track_i].clone();
+                let selected = track_i == self.library_state.selected;
+                self.render_track_line(selected, item)
+            };
 
             buf.set_string(
                 area.x + 2,
-                area.y + i,
-                self.render_track_line(selected, "Test".to_string()),
+                area.y + (i as u16),
+                track_line,
                 Style::default(),
             );
         }

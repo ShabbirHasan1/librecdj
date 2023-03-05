@@ -1,9 +1,10 @@
-use crate::ui;
+use crate::{ui, Library, LibraryAction, LibraryItem, LibraryState};
 use crate::{
     AudioClipPlay, AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage,
     JackBackend,
 };
 use crossterm::event::{self, Event, KeyCode};
+use std::path::Path;
 use std::{
     io,
     time::{Duration, Instant},
@@ -16,16 +17,18 @@ const TICK_RATE: Duration = Duration::from_millis(1000 / 30);
 pub struct AppState {
     pub show_log: bool,
     pub selected_deck: usize,
+    pub library_state: LibraryState,
 }
 
 pub struct App {
     pub audio_engine_dispatcher: AudioEngineDispatcher,
     pub state: AppState,
     pub jack_backend: JackBackend,
+    pub library: Library,
 }
 
-impl App {
-    pub fn new() -> App {
+impl Default for App {
+    fn default() -> App {
         let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
@@ -36,15 +39,19 @@ impl App {
             audio_engine_dispatcher,
             state: AppState::default(),
             jack_backend,
+            library: Library::new(),
         }
     }
-
+}
+impl App {
     pub fn on_tick(&mut self) {}
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         let mut last_tick = Instant::now();
         loop {
             self.audio_engine_dispatcher.calculate_state();
+
+            self.library.update(&mut self.state.library_state);
 
             terminal.draw(|f| ui(f, self))?;
 
@@ -78,7 +85,7 @@ impl App {
                         }
                         KeyCode::Char('a') => {
                             self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, -0.1);
+                                .seek(self.state.selected_deck, -0.01);
                         }
                         KeyCode::Char('s') => {
                             self.audio_engine_dispatcher
@@ -86,30 +93,51 @@ impl App {
                         }
                         KeyCode::Char('d') => {
                             self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, 0.1);
+                                .seek(self.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('f') => {
                             self.audio_engine_dispatcher
                                 .seek(self.state.selected_deck, 10.0);
                         }
-                        KeyCode::Char('k') => {
-                            self.audio_engine_dispatcher.load_clip(self.state.selected_deck, "/home/kerle/Musik/Techno/2023/Februar/07-arthur_robert_-_achiever-tr.mp3".to_string());
-                        }
-                        KeyCode::Char('y') => {
+                        KeyCode::Char('y') | KeyCode::Char('z') => {
                             self.audio_engine_dispatcher
                                 .tempo(self.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('x') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.001);
+                                .tempo(self.state.selected_deck, 0.0001);
                         }
                         KeyCode::Char('c') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.001);
+                                .tempo(self.state.selected_deck, -0.0001);
                         }
                         KeyCode::Char('v') => {
                             self.audio_engine_dispatcher
                                 .tempo(self.state.selected_deck, -0.01);
+                        }
+                        KeyCode::Enter => {
+                            let selected_library_item =
+                                &self.state.library_state.items[self.state.library_state.selected];
+                            if let LibraryItem::File(name) = selected_library_item {
+                                let path =
+                                    Path::new(&self.state.library_state.path).join(name.clone());
+                                self.audio_engine_dispatcher.load_clip(
+                                    self.state.selected_deck,
+                                    path.to_string_lossy().to_string(),
+                                );
+                            }
+                        }
+                        KeyCode::Up => {
+                            self.library.dispatch(LibraryAction::Up);
+                        }
+                        KeyCode::Down => {
+                            self.library.dispatch(LibraryAction::Down);
+                        }
+                        KeyCode::Right => {
+                            self.library.dispatch(LibraryAction::Select);
+                        }
+                        KeyCode::Left => {
+                            self.library.dispatch(LibraryAction::Back);
                         }
                         _ => {}
                     }

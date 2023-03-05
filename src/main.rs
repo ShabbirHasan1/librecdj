@@ -29,6 +29,8 @@ mod metadata;
 pub use metadata::*;
 mod ui;
 pub use ui::*;
+mod library;
+pub use library::*;
 
 const APP_NAME: &str = "LibreCDJ";
 fn app_name() -> &'static str {
@@ -73,8 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     tui_logger::set_log_file("./log").unwrap();
 
     // create app and run it
-
-    if let Err(err) = App::new().run(&mut terminal) {
+    if let Err(err) = App::default().run(&mut terminal) {
         println!("{:?}", err)
     }
 

@@ -21,6 +21,15 @@ pub struct Deck {
     pub metadata: Metadata,
 }
 
+impl Deck {
+    pub fn with_deck_short(deck_short: char) -> Self {
+        Deck {
+            deck_short,
+            ..Default::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct State {
     pub sample_rate: usize,
@@ -31,14 +40,10 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        let mut deck_a = Deck::default();
-        deck_a.deck_short = 'A';
-        let mut deck_b = Deck::default();
-        deck_b.deck_short = 'B';
-        let mut deck_c = Deck::default();
-        deck_c.deck_short = 'C';
-        let mut deck_d = Deck::default();
-        deck_d.deck_short = 'D';
+        let deck_a = Deck::with_deck_short('A');
+        let deck_b = Deck::with_deck_short('B');
+        let deck_c = Deck::with_deck_short('C');
+        let deck_d = Deck::with_deck_short('D');
         Self {
             sample_rate: 0,
             buffer_size_frames: 0,
