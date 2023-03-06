@@ -103,7 +103,7 @@ impl Library {
         }
     }
 }
-fn refresh(path: &PathBuf) -> Vec<LibraryItem> {
+fn refresh(path: &Path) -> Vec<LibraryItem> {
     if let Ok(dir_items) = path.read_dir() {
         return dir_items
             .filter_map(|f| {
