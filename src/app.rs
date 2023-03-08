@@ -3,7 +3,7 @@ use crate::{
     AudioClipPlay, AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage,
     JackBackend,
 };
-use crossterm::event::{self, Event, KeyCode};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyEventState, KeyModifiers};
 use std::path::Path;
 use std::{
     io,
@@ -60,6 +60,10 @@ impl App {
                 .unwrap_or_else(|| Duration::from_secs(0));
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
+                    debug!("Key press: {:?} {:?}", key.code, key.kind);
+                    if key.kind != KeyEventKind::Press {
+                        continue;
+                    }
                     match key.code {
                         KeyCode::Esc => {
                             return Ok(());
@@ -114,6 +118,9 @@ impl App {
                         KeyCode::Char('v') => {
                             self.audio_engine_dispatcher
                                 .tempo(self.state.selected_deck, -0.01);
+                        }
+                        KeyCode::Char('u') => {
+                            debug!("U: {:?}", key.state);
                         }
                         KeyCode::Enter => {
                             let selected_library_item =
