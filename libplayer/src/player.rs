@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use rtrb::{Consumer, Producer};
 use symphonia::core::errors::Error;
 
@@ -21,7 +23,7 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new() -> Result<(Self, PlayerActionSender, PlayerStateReceiver), Error> {
+    pub fn new() -> (Self, PlayerActionSender, PlayerStateReceiver) {
         let (action_sender, action_receiver) = rtrb::RingBuffer::new(1024);
 
         let (state_sender, state_receiver) = rtrb::RingBuffer::new(2);
@@ -31,7 +33,7 @@ impl Player {
         let temp_buffer_a_left = vec![0.0; 4048];
         let temp_buffer_a_right = vec![0.0; 4048];
 
-        Ok((
+        (
             Self {
                 state: PlayerState {
                     file_info: None,
@@ -47,7 +49,7 @@ impl Player {
             },
             PlayerActionSender::new(action_sender),
             PlayerStateReceiver::new(state_receiver),
-        ))
+        )
     }
 
     /// Proceed the player & fill the buffer
@@ -219,6 +221,13 @@ impl Player {
         }
     }
 
+    /// Send a clone of our state to the [`StateReceiver`]
+    fn proceed_broadcast_state(&mut self) {
+        debug!("{:?}", self.state);
+
+        self.state_sender.push(self.state.clone()).ok();
+    }
+
     /// Receive actions and process them
     fn proceed_actions(&mut self, limit: usize) {
         for _i in 0..limit {
@@ -229,41 +238,43 @@ impl Player {
 
             debug!("Received action: {:?}", action);
             match action {
-                PlayerAction::JumpTo(pos) => {
-                    if let Some(file_info) = &self.state.file_info {
-                        self.state.position_samples =
-                            (pos.as_secs_f64() * file_info.sample_rate as f64) as i64;
-                    } else {
-                        error!("JumpTo failed because file is not loaded yet");
-                    }
-                }
+                PlayerAction::JumpTo(pos) => self.jump_to(pos),
                 PlayerAction::ChangeTempo(tempo) => {
-                    assert_eq!(tempo >= MIN_TEMPO_RATIO, true);
-                    assert_eq!(tempo <= MAX_TEMPO_RATIO, true);
-                    self.state.tempo = tempo;
-                    self.resampler.set_tempo(tempo);
+                    self.change_tempo(tempo);
                 }
-                PlayerAction::ChangeDirection(direction) => {
-                    self.state.direction = direction;
-                }
-                PlayerAction::ChangePlayMode(play_mode) => {
-                    trace!("Changed play_mode to {:?}", play_mode);
-                    self.state.play_mode = play_mode;
-                }
-                PlayerAction::Load(path) => {
-                    trace!("Loading file {:?}", path);
-                    self.sample_loader
-                        .load(path)
-                        .expect("Failed loading file to sample loader");
-                }
+                PlayerAction::ChangeDirection(direction) => self.change_direction(direction),
+                PlayerAction::ChangePlayMode(play_mode) => self.change_play_mode(play_mode),
+                PlayerAction::Load(path) => self.load(path),
             }
         }
     }
 
-    /// Send a clone of our state to the [`StateReceiver`]
-    fn proceed_broadcast_state(&mut self) {
-        debug!("{:?}", self.state);
+    pub fn jump_to(&mut self, pos: i64) {
+        self.state.position_samples = pos;
+    }
 
-        self.state_sender.push(self.state.clone()).ok();
+    pub fn change_tempo(&mut self, tempo: f32) -> Option<f32> {
+        if tempo <= MIN_TEMPO_RATIO || tempo >= MAX_TEMPO_RATIO {
+            return None;
+        }
+        self.state.tempo = tempo;
+        self.resampler.set_tempo(tempo);
+        Some(tempo)
+    }
+
+    pub fn change_direction(&mut self, direction: Direction) {
+        self.state.direction = direction;
+    }
+
+    pub fn change_play_mode(&mut self, play_mode: PlayMode) {
+        trace!("Changed play_mode to {:?}", play_mode);
+        self.state.play_mode = play_mode;
+    }
+
+    pub fn load(&mut self, path: String) {
+        trace!("Loading file {:?}", path);
+        self.sample_loader
+            .load(path)
+            .expect("Failed loading file to sample loader");
     }
 }

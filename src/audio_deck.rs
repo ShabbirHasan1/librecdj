@@ -1,75 +1,48 @@
-use crate::audio_clip::AudioClip;
-use crate::AudioClipPlay;
+use libplayer::{PlayMode, Player, PlayerActionSender, PlayerStateReceiver};
 
 /// AudioDeck handles one audio track on the timeline. An AudioDeck
 /// can contain an arbitrary number of AudioClips.
 pub struct AudioDeck {
-    pub clip: Option<AudioClip>,
+    pub player: Player,
+    pub player_send_action: PlayerActionSender,
+    pub player_recv_state: PlayerStateReceiver,
     pub buffer_out: Vec<Vec<f32>>,
 }
 
 impl AudioDeck {
     pub fn new() -> AudioDeck {
+        let (player, player_send_action, player_recv_state) = Player::new();
         AudioDeck {
-            clip: None,
+            player,
+            player_send_action,
+            player_recv_state,
             buffer_out: vec![Vec::<f32>::new(); 2],
         }
     }
-
-    pub fn load_clip(&mut self, new_clip: AudioClip) {
-        self.clip = Some(new_clip);
+    pub fn load_file(&mut self, path: String) {
+        self.player.load(path);
     }
 
-    pub fn set_play(&mut self, play: AudioClipPlay) {
-        if let Some(clip) = self.clip.as_mut() {
-            clip.set_play(play);
-        }
+    pub fn set_play_mode(&mut self, play_mode: PlayMode) {
+        self.player.change_play_mode(play_mode);
     }
 
-    pub fn seek_clip(&mut self, diff_seconds: f32) {
-        if let Some(clip) = self.clip.as_mut() {
-            clip.seek(diff_seconds);
-        }
-    }
-
-    pub fn process(&mut self) -> f32 {
-        let mut any_clips_processed = false;
-        if let Some(clip) = &mut self.clip {
-            let _clip_processed = clip.process(&mut self.buffer_out);
-            any_clips_processed = true;
-        }
-        if !any_clips_processed {
-            for channel in self.buffer_out.iter_mut() {
-                channel.fill(0f32);
-            }
-        }
-        if let Some(clip) = &mut self.clip {
-            clip.playhead()
-        } else {
-            0.0
-        }
+    pub fn seek_clip(&mut self, pos: i64) {
+        self.player.jump_to(pos)
     }
 
     pub fn set_tempo_ratio(&mut self, tempo_ratio: f32) -> Option<f32> {
-        if let Some(clip) = &mut self.clip {
-            return Some(clip.set_tempo_ratio(tempo_ratio));
-        }
-        None
+        self.player.change_tempo(tempo_ratio)
     }
 
-    pub fn set_buffer_size(&mut self, buffer_size_frames: usize) {
-        for channel in &mut self.buffer_out {
-            channel.resize(buffer_size_frames, 0f32);
-        }
-
-        if let Some(clip) = &mut self.clip {
-            clip.set_buffer_size(buffer_size_frames);
-        }
-    }
-
-    pub fn set_sample_rate(&mut self, sample_rate: usize) {
-        if let Some(clip) = &mut self.clip {
-            clip.set_sample_rate(sample_rate);
-        }
+    pub fn process(
+        &mut self,
+        buffer_left: &mut [f32],
+        buffer_right: &mut [f32],
+        sample_rate_out: usize,
+    ) -> f32 {
+        self.player
+            .proceed_and_fill_buffer(buffer_left, buffer_right, sample_rate_out);
+        0.0
     }
 }

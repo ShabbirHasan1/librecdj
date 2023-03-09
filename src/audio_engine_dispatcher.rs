@@ -1,7 +1,6 @@
 use crate::read_metadata;
-use crate::AudioClip;
-use crate::AudioClipPlay;
 use crate::Metadata;
+use libplayer::PlayMode;
 use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::path::Path;
@@ -149,43 +148,12 @@ impl AudioEngineDispatcher {
     }
 
     pub fn load_clip(&self, deck_index: usize, path: String) {
-        let state = self.state.clone();
-        let to_audio_mpsc_tx = self.to_audio_mpsc_tx.clone();
-        let from_audio_mpsc_tx = self.from_audio_mpsc_tx.clone();
-        std::thread::spawn(move || {
-            let dialog_opened = std::time::Instant::now();
-            let start_on_timeline_seconds =
-                state.time_elapsed + dialog_opened.elapsed().as_secs_f32();
-
-            let metadata = read_metadata(&path).unwrap();
-            from_audio_mpsc_tx
-                .send(AudioEngineToGUIMessage::MetadataChanged(
-                    deck_index, metadata,
-                ))
-                .expect("GUI to audio channel full!");
-
-            let audio_clip = AudioClip::new(
-                Path::new(&path),
-                state.sample_rate,
-                state.buffer_size_frames,
-                start_on_timeline_seconds,
-                0.0,
-                None,
-            );
-
-            let length = audio_clip.length.clone();
-            to_audio_mpsc_tx
-                .send(GuiToAudioMessage::LoadClip {
-                    deck_index,
-                    clip: audio_clip,
-                })
-                .expect("GUI to audio channel full!");
-
-            debug!("load_clip: length: {}", length);
-        });
+        self.to_audio_mpsc_tx
+            .send(GuiToAudioMessage::LoadFile { deck_index, path })
+            .expect("GUI to audio channel full!");
     }
 
-    pub fn play_pause(&mut self, deck_index: usize, play: AudioClipPlay) {
+    pub fn play_pause(&mut self, deck_index: usize, play: PlayMode) {
         self.to_audio_mpsc_tx
             .send(GuiToAudioMessage::PlayPauseClip { deck_index, play })
             .expect("GUI to audio channel full!");

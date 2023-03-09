@@ -44,42 +44,25 @@ impl JackProcessHandler {
 }
 
 impl jack::ProcessHandler for JackProcessHandler {
-    fn process(&mut self, _client: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
+    fn process(&mut self, client: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
         //assert_no_alloc::assert_no_alloc(|| {
-        self.audio_engine.process();
-
-        self.out_deck_a_l
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[0]);
-        self.out_deck_a_r
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[1]);
-        self.out_deck_b_l
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[2]);
-        self.out_deck_b_r
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[3]);
-        self.out_deck_c_l
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[4]);
-        self.out_deck_c_r
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[5]);
-        self.out_deck_d_l
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[6]);
-        self.out_deck_d_r
-            .as_mut_slice(ps)
-            .copy_from_slice(&self.audio_engine.buffer_out[7]);
-        //});
+        let sample_rate_out = client.sample_rate();
+        self.audio_engine.process(
+            self.out_deck_a_l.as_mut_slice(ps),
+            self.out_deck_a_r.as_mut_slice(ps),
+            self.out_deck_b_l.as_mut_slice(ps),
+            self.out_deck_b_r.as_mut_slice(ps),
+            self.out_deck_c_l.as_mut_slice(ps),
+            self.out_deck_c_r.as_mut_slice(ps),
+            self.out_deck_d_l.as_mut_slice(ps),
+            self.out_deck_d_r.as_mut_slice(ps),
+            sample_rate_out,
+        );
         jack::Control::Continue
     }
 
     fn buffer_size(&mut self, _: &jack::Client, buffer_size_frames: jack::Frames) -> jack::Control {
         info!("buffer size changed to {buffer_size_frames} frames");
-        self.audio_engine
-            .set_buffer_size(buffer_size_frames as usize);
         jack::Control::Continue
     }
 }
@@ -129,7 +112,7 @@ impl jack::NotificationHandler for JackNotificationHandler {
 /// JackBackend initializes a new JACK client, creates and connects its ports,
 /// and tells JACK to start processing.
 pub struct JackBackend {
-    _async_client: jack::AsyncClient<JackNotificationHandler, JackProcessHandler>,
+    _async_client: jack::AsyncClient<(), JackProcessHandler>,
 }
 
 fn check_jack_connection(result: Result<(), jack::Error>, port_number: usize) {
@@ -139,7 +122,7 @@ fn check_jack_connection(result: Result<(), jack::Error>, port_number: usize) {
 }
 
 impl JackBackend {
-    pub fn new(mut audio_engine: audio_engine::AudioEngine) -> JackBackend {
+    pub fn new(audio_engine: audio_engine::AudioEngine) -> JackBackend {
         let (jack_client, _status) =
             jack::Client::new(crate::app_name(), jack::ClientOptions::NO_START_SERVER).unwrap();
 
@@ -168,15 +151,6 @@ impl JackBackend {
             .register_port("deck_d_R", jack::AudioOut::default())
             .unwrap();
 
-        audio_engine.set_buffer_size(jack_client.buffer_size() as usize);
-
-        // This channel doesn't really have multiple producers; the only producer is
-        // the JACK notification thread. However, rtrb::RingBuffer doesn't work in this
-        // case because jack::Client::activate_async requires the NotificationHandler
-        // to implement Sync, but rtrb::Producer does not implement Sync.
-        let (notification_tx, notification_rx) = mpsc::sync_channel(64);
-        audio_engine.set_jack_notification_rx(notification_rx);
-
         let process_handler = JackProcessHandler::new(
             audio_engine,
             out_deck_a_l,
@@ -188,10 +162,7 @@ impl JackBackend {
             out_deck_d_l,
             out_deck_d_r,
         );
-        let notification_handler = JackNotificationHandler::new(notification_tx);
-        let async_client = jack_client
-            .activate_async(notification_handler, process_handler)
-            .unwrap();
+        let async_client = jack_client.activate_async((), process_handler).unwrap();
         // activate_async consumes the client but it is still needed below.
         let jack_client = async_client.as_client();
 

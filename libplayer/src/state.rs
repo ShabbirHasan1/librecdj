@@ -6,7 +6,7 @@ use crate::HHMMSS;
 
 #[derive(Debug)]
 pub enum PlayerAction {
-    JumpTo(Duration),
+    JumpTo(i64),
     ChangeTempo(f32),
     ChangeDirection(Direction),
     ChangePlayMode(PlayMode),

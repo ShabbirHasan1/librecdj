@@ -19,8 +19,7 @@ fn main() {
     println!("Buffer Size [Jack]: {}", buffer_size);
 
     println!("Loading player");
-    let (mut player, mut player_action_sender, mut player_state_receiver) =
-        Player::new().expect("Could not load file");
+    let (mut player, mut player_action_sender, mut player_state_receiver) = Player::new();
 
     let mut channel0_left = client.register_port("ch0-l", jack::AudioOut).unwrap();
     let mut channel0_right = client.register_port("ch0-r", jack::AudioOut).unwrap();

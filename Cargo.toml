@@ -10,17 +10,15 @@ rust-version = "1.58"
 assert_no_alloc = { version = "1.1", default-features = false, features = [ "warn_release" ] }
 basedrop = "0.1.2"
 better-panic = "0.3.0"
-creek = { version = "0.2", features = [ "decode-wav", "decode-flac", "decode-mp3" ] }
 crossbeam = "0.8.1"
 crossterm = "0.26.1"
 log = "0.4.14"
 rand = "0.8.5"
 rtrb = "0.2.2"
-rubato = "0.11.0"
 tui = "0.17.0"
 tui-logger = "0.7.1"
-symphonia = { version = "0.5.0", features = [ "mp3" ] }
 libplayer = { path = "./libplayer"}
+symphonia = { version="0.5.1", features=["mp3"] }
 
 
 [target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]

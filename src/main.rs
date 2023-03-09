@@ -18,8 +18,6 @@ use tui::{backend::CrosstermBackend, Terminal};
 
 mod app;
 pub use app::*;
-mod audio_clip;
-pub use audio_clip::*;
 mod audio_deck;
 pub use audio_deck::*;
 mod audio_engine;

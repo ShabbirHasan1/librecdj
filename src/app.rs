@@ -1,9 +1,8 @@
 use crate::{ui, Library, LibraryAction, LibraryItem, LibraryState};
 use crate::{
-    AudioClipPlay, AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage,
-    JackBackend,
+    AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyEventState, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use std::path::Path;
 use std::{
     io,
@@ -85,7 +84,7 @@ impl App {
                         }
                         KeyCode::Char('w') => {
                             self.audio_engine_dispatcher
-                                .play_pause(self.state.selected_deck, AudioClipPlay::Trigger);
+                                .play_pause(self.state.selected_deck, libplayer::PlayMode::Play);
                         }
                         KeyCode::Char('a') => {
                             self.audio_engine_dispatcher

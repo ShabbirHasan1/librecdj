@@ -1,7 +1,7 @@
+use libplayer::PlayMode;
+
 use crate::audio_deck::AudioDeck;
 use crate::jack_backend::JackNotification;
-use crate::AudioClip;
-use crate::AudioClipPlay;
 use crate::Metadata;
 use std::sync::mpsc;
 
@@ -12,13 +12,13 @@ use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
-    LoadClip {
+    LoadFile {
         deck_index: usize,
-        clip: AudioClip,
+        path: String,
     },
     PlayPauseClip {
         deck_index: usize,
-        play: AudioClipPlay,
+        play: PlayMode,
     },
     TempoChanged {
         deck_index: usize,
@@ -80,61 +80,77 @@ impl AudioEngine {
         }
     }
 
-    pub fn process(&mut self) {
+    pub fn process(
+        &mut self,
+        out_deck_a_l: &mut [f32],
+        out_deck_a_r: &mut [f32],
+        out_deck_b_l: &mut [f32],
+        out_deck_b_r: &mut [f32],
+        out_deck_c_l: &mut [f32],
+        out_deck_c_r: &mut [f32],
+        out_deck_d_l: &mut [f32],
+        out_deck_d_r: &mut [f32],
+        sample_rate_out: usize,
+    ) {
         //assert_no_alloc::assert_no_alloc(|| {
+
+        self.process_gui_messages();
 
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         unsafe {
             _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
         }
 
-        if let Some(rx) = &self.jack_notification_rx {
-            if let Ok(message) = rx.try_recv() {
-                match message {
-                    JackNotification::SampleRateChanged(sample_rate) => {
-                        debug!("SampleRateChanged {}", sample_rate);
-                        self.sample_rate = sample_rate;
-                        for deck in self.decks.iter_mut() {
-                            deck.set_sample_rate(sample_rate);
-                        }
-                        self.to_gui_tx
-                            .push(AudioEngineToGUIMessage::SampleRateChanged(sample_rate))
-                            .unwrap();
-                    }
-                }
-            }
+        for channel in self.buffer_out.iter_mut() {
+            channel.fill(0f32);
         }
 
+        let mut playheads = [0.0 as f32; 4];
+
+        self.decks[0]
+            .player
+            .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
+            .expect("failed");
+        self.decks[1]
+            .player
+            .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out)
+            .expect("failed");
+        self.decks[2]
+            .player
+            .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out)
+            .expect("failed");
+        self.decks[3]
+            .player
+            .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out)
+            .expect("failed");
+
+        self.playhead_frames += self.buffer_out[0].len() as f32;
+        let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
+            self.playhead_frames / self.sample_rate as f32,
+        ));
+        let _ = self
+            .to_gui_tx
+            .push(AudioEngineToGUIMessage::Playheads(playheads));
+        //})
+    }
+
+    fn process_gui_messages(&mut self) {
         while self.from_gui_rx.slots() > 0 {
             match self.from_gui_rx.pop().unwrap() {
-                GuiToAudioMessage::LoadClip { deck_index, clip } => {
+                GuiToAudioMessage::LoadFile { deck_index, path } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
 
-                    deck.load_clip(clip);
-                    if let Some(clip) = &deck.clip {
-                        self.to_gui_tx
-                            .push(AudioEngineToGUIMessage::TempoChanged(
-                                deck_index,
-                                clip.tempo_ratio,
-                            ))
-                            .unwrap();
-                        self.to_gui_tx
-                            .push(AudioEngineToGUIMessage::LengthChanged(
-                                deck_index,
-                                clip.length,
-                            ))
-                            .unwrap();
-                    }
+                    deck.player.load(path);
                 }
                 GuiToAudioMessage::PlayPauseClip { deck_index, play } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
-                    deck.set_play(play);
+                    deck.set_play_mode(play);
                 }
                 GuiToAudioMessage::TempoChanged { deck_index, value } => {
                     let deck = self
@@ -155,59 +171,9 @@ impl AudioEngine {
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to move a clip on a deck that does not exist.");
-                    deck.seek_clip(diff_seconds);
+                    deck.seek_clip(diff_seconds as i64);
                 }
             }
         }
-
-        for channel in self.buffer_out.iter_mut() {
-            channel.fill(0f32);
-        }
-
-        let mut playheads = [0.0 as f32; 4];
-
-        let mut index_output = 0;
-        let mut index_deck = 0;
-        for deck in self.decks.iter_mut() {
-            let playhead = deck.process();
-            playheads[index_deck] = playhead;
-
-            for c in 0..deck.buffer_out.len() {
-                for (i, sample) in deck.buffer_out[c].iter().enumerate() {
-                    self.buffer_out[index_output][i] += sample;
-                }
-                index_output = index_output + 1;
-            }
-            index_deck = index_deck + 1;
-        }
-
-        self.playhead_frames += self.buffer_out[0].len() as f32;
-        let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
-            self.playhead_frames / self.sample_rate as f32,
-        ));
-        let _ = self
-            .to_gui_tx
-            .push(AudioEngineToGUIMessage::Playheads(playheads));
-        //})
-    }
-
-    pub fn set_buffer_size(&mut self, buffer_size_frames: usize) {
-        for channel in &mut self.buffer_out {
-            channel.resize(buffer_size_frames, 0f32);
-        }
-
-        for deck in self.decks.iter_mut() {
-            deck.set_buffer_size(buffer_size_frames);
-        }
-
-        let _ = self
-            .to_gui_tx
-            .push(AudioEngineToGUIMessage::BufferSizeChanged(
-                buffer_size_frames,
-            ));
-    }
-
-    pub fn set_jack_notification_rx(&mut self, rx: mpsc::Receiver<JackNotification>) {
-        self.jack_notification_rx = Some(rx);
     }
 }
