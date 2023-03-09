@@ -1,6 +1,7 @@
 use crate::read_metadata;
 use crate::Metadata;
 use libplayer::PlayMode;
+use libplayer::PlayerState;
 use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::path::Path;
@@ -18,6 +19,7 @@ pub struct Deck {
     pub length: f32,
     pub playhead: f32,
     pub metadata: Metadata,
+    pub player_state: PlayerState,
 }
 
 impl Deck {
@@ -113,31 +115,13 @@ impl AudioEngineDispatcher {
         while let Ok(message) = self.from_audio_mpsc_rx.try_recv() {
             state_changed = true;
             match message {
-                AudioEngineToGUIMessage::BufferSizeChanged(buffer_size_frames) => {
-                    debug!("BufferSizeChanged: {}", buffer_size_frames);
-                    self.state.buffer_size_frames = buffer_size_frames;
-                }
-                AudioEngineToGUIMessage::SampleRateChanged(sample_rate) => {
-                    debug!("SampleRateChanged: {}", sample_rate);
-                    self.state.sample_rate = sample_rate;
-                }
-                AudioEngineToGUIMessage::ElapsedTime(time) => {
-                    self.state.time_elapsed = time;
-                    //info!("ElapsedTime: {}", time);
-                }
-                AudioEngineToGUIMessage::Playheads(playheads) => {
-                    for i in 0..playheads.len() {
-                        self.state.decks[i].playhead = playheads[i];
-                    }
-                }
-                AudioEngineToGUIMessage::TempoChanged(deck_index, tempo) => {
-                    self.state.decks[deck_index].tempo = tempo;
-                }
-                AudioEngineToGUIMessage::LengthChanged(deck_index, length) => {
-                    self.state.decks[deck_index].length = length;
-                }
                 AudioEngineToGUIMessage::MetadataChanged(deck_index, metadata) => {
                     self.state.decks[deck_index].metadata = metadata;
+                }
+                AudioEngineToGUIMessage::PlayerStates(player_states) => {
+                    for deck_index in 0..4 {
+                        self.state.decks[deck_index].player_state = player_states[deck_index];
+                    }
                 }
             }
         }

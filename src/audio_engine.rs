@@ -1,4 +1,4 @@
-use libplayer::{PlayMode, Player};
+use libplayer::{PlayMode, Player, PlayerState};
 
 use crate::jack_backend::JackNotification;
 use crate::Metadata;
@@ -31,14 +31,8 @@ pub enum GuiToAudioMessage {
 
 #[derive(Debug)]
 pub enum AudioEngineToGUIMessage {
-    ElapsedTime(f32),
-    BufferSizeChanged(usize),
-    SampleRateChanged(usize),
-    Playheads([f32; 4]),
-    // Tempo Changed for deck with index
-    TempoChanged(usize, f32),
-    LengthChanged(usize, f32),
     MetadataChanged(usize, Metadata),
+    PlayerStates([PlayerState; 4]),
 }
 
 /// AudioEngine is the central entry point into the audio processing code.
@@ -100,8 +94,6 @@ impl AudioEngine {
             _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
         }
 
-        let mut playheads = [0.0 as f32; 4];
-
         self.decks[0]
             .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
             .expect("failed");
@@ -115,22 +107,20 @@ impl AudioEngine {
             .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out)
             .expect("failed");
 
-        let mut playheads = [0.0; 4];
+        let mut states = [
+            PlayerState::default(),
+            PlayerState::default(),
+            PlayerState::default(),
+            PlayerState::default(),
+        ];
+
         for i in 0..4 {
-            playheads[i] = match &self.decks[i].state.file_info {
-                Some(file_info) => {
-                    self.decks[i].state.position_samples as f32 / file_info.count_samples as f32
-                }
-                None => 0.0,
-            };
+            states[i] = self.decks[i].state.clone();
         }
-        let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
-            self.playhead_frames / self.sample_rate as f32,
-        ));
-        let _ = self
-            .to_gui_tx
-            .push(AudioEngineToGUIMessage::Playheads(playheads));
-        //})
+
+        self.to_gui_tx
+            .push(AudioEngineToGUIMessage::PlayerStates(states))
+            .ok();
     }
 
     fn process_gui_messages(&mut self) {
@@ -143,9 +133,6 @@ impl AudioEngine {
                         .expect("Tried to load a clip to a deck that does not exist.");
 
                     deck.load(path);
-                    deck.change_tempo(1.0);
-                    deck.change_direction(libplayer::Direction::Forward);
-                    deck.jump_to(0);
                 }
                 GuiToAudioMessage::PlayPauseClip { deck_index, .. } => {
                     let deck = self
@@ -164,11 +151,7 @@ impl AudioEngine {
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to set volume of a deck that does not exist.");
-                    if let Some(new_tempo) = deck.change_tempo(value) {
-                        self.to_gui_tx
-                            .push(AudioEngineToGUIMessage::TempoChanged(deck_index, new_tempo))
-                            .unwrap();
-                    }
+                    deck.change_tempo(value);
                 }
                 GuiToAudioMessage::ClipMoved {
                     deck_index,

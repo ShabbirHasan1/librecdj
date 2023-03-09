@@ -13,14 +13,14 @@ pub enum PlayerAction {
     Load(String),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Copy)]
 pub enum Direction {
     #[default]
     Forward,
     Backward,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Copy)]
 pub enum PlayMode {
     #[default]
     Play,
@@ -28,7 +28,7 @@ pub enum PlayMode {
     Cue,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Copy)]
 pub struct FileInfo {
     /// Sample Rate of file
     pub sample_rate: u32,
@@ -36,7 +36,7 @@ pub struct FileInfo {
     pub count_samples: usize,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Copy)]
 pub struct PlayerState {
     pub file_info: Option<FileInfo>,
     /// Current playhead position (in samples)
