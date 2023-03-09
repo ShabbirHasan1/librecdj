@@ -1,6 +1,5 @@
-use libplayer::PlayMode;
+use libplayer::{PlayMode, Player};
 
-use crate::audio_deck::AudioDeck;
 use crate::jack_backend::JackNotification;
 use crate::Metadata;
 use std::sync::mpsc;
@@ -49,8 +48,7 @@ pub enum AudioEngineToGUIMessage {
 /// into buffers that get passed to the audio backend (currently only
 /// JackProcessHandler).
 pub struct AudioEngine {
-    pub buffer_out: Vec<Vec<f32>>,
-    decks: Vec<AudioDeck>,
+    decks: [Player; 4],
     sample_rate: usize,
     jack_notification_rx: Option<mpsc::Receiver<JackNotification>>,
 
@@ -64,13 +62,14 @@ impl AudioEngine {
         to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
         from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
     ) -> AudioEngine {
-        let mut decks: Vec<AudioDeck> = Vec::with_capacity(8);
-        for _ in 0..4 {
-            decks.push(AudioDeck::new());
-        }
+        let mut decks = [
+            Player::new().0,
+            Player::new().0,
+            Player::new().0,
+            Player::new().0,
+        ];
 
         AudioEngine {
-            buffer_out: vec![Vec::<f32>::new(); 8],
             decks,
             sample_rate: 0,
             jack_notification_rx: None,
@@ -101,30 +100,30 @@ impl AudioEngine {
             _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
         }
 
-        for channel in self.buffer_out.iter_mut() {
-            channel.fill(0f32);
-        }
-
         let mut playheads = [0.0 as f32; 4];
 
         self.decks[0]
-            .player
             .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
             .expect("failed");
         self.decks[1]
-            .player
             .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out)
             .expect("failed");
         self.decks[2]
-            .player
             .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out)
             .expect("failed");
         self.decks[3]
-            .player
             .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out)
             .expect("failed");
 
-        self.playhead_frames += self.buffer_out[0].len() as f32;
+        let mut playheads = [0.0; 4];
+        for i in 0..4 {
+            playheads[i] = match &self.decks[i].state.file_info {
+                Some(file_info) => {
+                    self.decks[i].state.position_samples as f32 / file_info.count_samples as f32
+                }
+                None => 0.0,
+            };
+        }
         let _ = self.to_gui_tx.push(AudioEngineToGUIMessage::ElapsedTime(
             self.playhead_frames / self.sample_rate as f32,
         ));
@@ -143,21 +142,29 @@ impl AudioEngine {
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
 
-                    deck.player.load(path);
+                    deck.load(path);
+                    deck.change_tempo(1.0);
+                    deck.change_direction(libplayer::Direction::Forward);
+                    deck.jump_to(0);
                 }
-                GuiToAudioMessage::PlayPauseClip { deck_index, play } => {
+                GuiToAudioMessage::PlayPauseClip { deck_index, .. } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
-                    deck.set_play_mode(play);
+                    let play = if deck.state.play_mode == PlayMode::Play {
+                        PlayMode::Stop
+                    } else {
+                        PlayMode::Play
+                    };
+                    deck.change_play_mode(play);
                 }
                 GuiToAudioMessage::TempoChanged { deck_index, value } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to set volume of a deck that does not exist.");
-                    if let Some(new_tempo) = deck.set_tempo_ratio(value) {
+                    if let Some(new_tempo) = deck.change_tempo(value) {
                         self.to_gui_tx
                             .push(AudioEngineToGUIMessage::TempoChanged(deck_index, new_tempo))
                             .unwrap();
@@ -171,7 +178,7 @@ impl AudioEngine {
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to move a clip on a deck that does not exist.");
-                    deck.seek_clip(diff_seconds as i64);
+                    deck.jump_to(diff_seconds as i64);
                 }
             }
         }

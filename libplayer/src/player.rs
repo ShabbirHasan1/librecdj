@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub struct Player {
-    state: PlayerState,
+    pub state: PlayerState,
     sample_loader: SampleLoader,
     resampler: Resampler,
     action_receiver: Consumer<PlayerAction>,
