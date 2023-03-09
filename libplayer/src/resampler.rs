@@ -58,6 +58,10 @@ impl Resampler {
         }
     }
 
+    /// Playback tempo of audio can be changed by modifying the output sample
+    /// rate to the one of the input sample rate. This ratio can be set with this
+    /// method. tempo=1.0 means normal playback, 0.5 half as fast, 2.0 twice as fast.
+    /// TODO: Is the ratio explanation correct?
     pub fn set_tempo(&mut self, tempo: f32) {
         self.set_tempo = Some(tempo);
     }
@@ -157,8 +161,6 @@ impl Resampler {
     }
 }
 
-pub type WaveIn = [Vec<f32>; 2];
-pub type WaveOut = [[f32]];
 pub type ResamplerResult = Result<(usize, usize), ()>;
 
 /// Container struct holding resampler to easily send this around
