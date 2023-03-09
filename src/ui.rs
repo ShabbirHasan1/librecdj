@@ -236,10 +236,12 @@ impl<'a> Widget for LibraryWidget<'a> {
  *
  */
 pub fn format_time_elapsed(time_sec: f32) -> String {
+    let sign = if time_sec >= 0.0 { "+" } else { "-" };
+    let time_sec = time_sec.abs();
     let minutes = (time_sec / 60.0) as i32;
     let seconds = (time_sec).rem_euclid(60.0) as i32;
     let miliseconds = (time_sec * 100.0).rem_euclid(100.0) as i32;
-    format!("{:02}:{:02}.{:02}", minutes, seconds, miliseconds)
+    format!("{}{:02}:{:02}.{:02}", sign, minutes, seconds, miliseconds)
 }
 pub fn format_time_length(time_sec: f32) -> String {
     let minutes = (time_sec / 60.0) as i32;
@@ -261,5 +263,6 @@ mod tests {
         assert_eq!(format_time_elapsed(60.0), "01:00.00".to_string());
         assert_eq!(format_time_elapsed(61.3), "01:01.30".to_string());
         assert_eq!(format_time_elapsed(61.03), "01:01.03".to_string());
+        assert_eq!(format_time_elapsed(-61.03), "-01:01.03".to_string());
     }
 }

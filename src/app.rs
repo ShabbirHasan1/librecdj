@@ -88,15 +88,15 @@ impl App {
                         }
                         KeyCode::Char('a') => {
                             self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, -0.01);
+                                .seek(self.state.selected_deck, -10.0);
                         }
                         KeyCode::Char('s') => {
                             self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, -10.0);
+                                .seek(self.state.selected_deck, -0.1);
                         }
                         KeyCode::Char('d') => {
                             self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, 0.01);
+                                .seek(self.state.selected_deck, 0.1);
                         }
                         KeyCode::Char('f') => {
                             self.audio_engine_dispatcher

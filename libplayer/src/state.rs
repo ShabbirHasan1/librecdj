@@ -1,17 +1,6 @@
 use std::time::Duration;
 
-use rtrb::{PopError, Producer};
-
 use crate::HHMMSS;
-
-#[derive(Debug)]
-pub enum PlayerAction {
-    JumpTo(i64),
-    ChangeTempo(f32),
-    ChangeDirection(Direction),
-    ChangePlayMode(PlayMode),
-    Load(String),
-}
 
 #[derive(Clone, Debug, Default, Copy)]
 pub enum Direction {
@@ -25,7 +14,6 @@ pub enum PlayMode {
     #[default]
     Play,
     Stop,
-    Cue,
 }
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -71,39 +59,6 @@ impl PlayerState {
         Position::new_failed()
     }
 }
-
-pub struct PlayerStateReceiver {
-    pub state: PlayerState,
-    state_receiver: rtrb::Consumer<PlayerState>,
-}
-
-impl PlayerStateReceiver {
-    pub fn new(state_receiver: rtrb::Consumer<PlayerState>) -> Self {
-        Self {
-            state: Default::default(),
-            state_receiver,
-        }
-    }
-    pub fn refresh(&mut self) -> Result<(), PopError> {
-        let state = self.state_receiver.pop()?;
-        self.state = state;
-        Ok(())
-    }
-}
-
-pub struct PlayerActionSender {
-    sender: Producer<PlayerAction>,
-}
-
-impl PlayerActionSender {
-    pub fn new(sender: Producer<PlayerAction>) -> Self {
-        PlayerActionSender { sender }
-    }
-    pub fn send(&mut self, action: PlayerAction) -> Result<(), rtrb::PushError<PlayerAction>> {
-        self.sender.push(action)
-    }
-}
-
 pub struct Position {
     negative: bool,
     duration: Duration,

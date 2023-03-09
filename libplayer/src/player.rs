@@ -1,14 +1,9 @@
-use std::time::Duration;
-
-use rtrb::{Consumer, Producer};
-use symphonia::core::errors::Error;
-
 use crate::{
-    constants::{LIMIT_PROCEED_ACTION_PER_PROCEED, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
+    constants::{MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     resampler::Resampler,
     sample_loader::SampleLoader,
+    state::PlayerState,
     state::{Direction, FileInfo, PlayMode},
-    state::{PlayerAction, PlayerActionSender, PlayerState, PlayerStateReceiver},
     utils::fill_buffer,
 };
 
@@ -16,40 +11,28 @@ pub struct Player {
     pub state: PlayerState,
     sample_loader: SampleLoader,
     resampler: Resampler,
-    action_receiver: Consumer<PlayerAction>,
-    state_sender: Producer<PlayerState>,
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
 }
 
 impl Player {
-    pub fn new() -> (Self, PlayerActionSender, PlayerStateReceiver) {
-        let (action_sender, action_receiver) = rtrb::RingBuffer::new(1024);
-
-        let (state_sender, state_receiver) = rtrb::RingBuffer::new(2);
-
+    pub fn new() -> Self {
         // Some temporary buffers that we need
         // The length of 4048 is just a generous assumption
         let temp_buffer_a_left = vec![0.0; 4048];
         let temp_buffer_a_right = vec![0.0; 4048];
 
-        (
-            Self {
-                state: PlayerState {
-                    file_info: None,
-                    tempo: 1.0,
-                    ..Default::default()
-                },
-                sample_loader: SampleLoader::new(),
-                resampler: Resampler::new(),
-                action_receiver,
-                state_sender,
-                temp_buffer_a_left,
-                temp_buffer_a_right,
+        Self {
+            state: PlayerState {
+                file_info: None,
+                tempo: 1.0,
+                ..Default::default()
             },
-            PlayerActionSender::new(action_sender),
-            PlayerStateReceiver::new(state_receiver),
-        )
+            sample_loader: SampleLoader::new(),
+            resampler: Resampler::new(),
+            temp_buffer_a_left,
+            temp_buffer_a_right,
+        }
     }
 
     /// Proceed the player & fill the buffer
@@ -60,14 +43,14 @@ impl Player {
         buffer_right: &mut [f32],
         sample_rate_out: usize,
     ) -> Result<(), &str> {
-        debug!("proceeeeeed");
-        self.proceed_actions(LIMIT_PROCEED_ACTION_PER_PROCEED);
         let frame_size = buffer_left.len();
         trace!("frame_size: {}", frame_size);
 
         let position = self.state.position_samples;
 
+        // Update the sample loader if needed
         if self.sample_loader.update() {
+            // Sample loader got updated, apply file info to our state
             self.state.file_info = Some(FileInfo {
                 count_samples: self.sample_loader.samples.as_ref().unwrap().count_samples,
                 sample_rate: self.sample_loader.samples.as_ref().unwrap().rate,
@@ -81,7 +64,6 @@ impl Player {
                 buffer_left.fill(0.0);
                 buffer_right.fill(0.0);
 
-                self.proceed_broadcast_state();
                 return Ok(());
             }
         };
@@ -98,13 +80,14 @@ impl Player {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
 
-            self.proceed_broadcast_state();
             return Ok(());
         }
 
+        // Check if resampler is ready
         let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
             Ok(result) => result,
             Err(()) => {
+                // TODO: Can we not just fill the buffers with zeros?
                 self.resampler
                     .process_into_buffer(
                         sample_rate_in as usize,
@@ -127,7 +110,6 @@ impl Player {
             buffer_left,
             buffer_right,
         );
-        self.proceed_broadcast_state();
 
         Ok(())
     }
@@ -226,39 +208,13 @@ impl Player {
         }
     }
 
-    /// Send a clone of our state to the [`StateReceiver`]
-    fn proceed_broadcast_state(&mut self) {
-        debug!("{:?}", self.state);
-
-        self.state_sender.push(self.state.clone()).ok();
-    }
-
-    /// Receive actions and process them
-    fn proceed_actions(&mut self, limit: usize) {
-        for _i in 0..limit {
-            let action = match self.action_receiver.pop() {
-                Ok(action) => action,
-                Err(rtrb::PopError::Empty) => break,
-            };
-
-            debug!("Received action: {:?}", action);
-            match action {
-                PlayerAction::JumpTo(pos) => self.jump_to(pos),
-                PlayerAction::ChangeTempo(tempo) => {
-                    self.change_tempo(tempo);
-                }
-                PlayerAction::ChangeDirection(direction) => self.change_direction(direction),
-                PlayerAction::ChangePlayMode(play_mode) => self.change_play_mode(play_mode),
-                PlayerAction::Load(path) => self.load(path),
-            }
-        }
-    }
-
-    pub fn jump_to(&mut self, pos: i64) {
+    /// Seek to absolute sample position
+    pub fn seek_absolute_sample(&mut self, pos: i64) {
         self.state.position_samples = pos;
     }
 
-    pub fn change_tempo(&mut self, tempo: f32) -> Option<f32> {
+    /// Set the tempo
+    pub fn set_tempo(&mut self, tempo: f32) -> Option<f32> {
         if tempo <= MIN_TEMPO_RATIO || tempo >= MAX_TEMPO_RATIO {
             return None;
         }
@@ -267,15 +223,18 @@ impl Player {
         Some(tempo)
     }
 
-    pub fn change_direction(&mut self, direction: Direction) {
+    /// Set the playing direction (forward or backward)
+    pub fn set_direction(&mut self, direction: Direction) {
         self.state.direction = direction;
     }
 
+    /// Change the play mode. You can stop a track with this.
     pub fn change_play_mode(&mut self, play_mode: PlayMode) {
         trace!("Changed play_mode to {:?}", play_mode);
         self.state.play_mode = play_mode;
     }
 
+    /// Load another track into this player
     pub fn load(&mut self, path: String) {
         trace!("Loading file {:?}", path);
         self.sample_loader

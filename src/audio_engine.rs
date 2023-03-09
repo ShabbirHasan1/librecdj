@@ -158,7 +158,8 @@ impl AudioEngine {
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to set volume of a deck that does not exist.");
-                    deck.change_tempo(value);
+                    let absolute_value = deck.state.tempo + value;
+                    deck.change_tempo(absolute_value);
                 }
                 GuiToAudioMessage::ClipMoved {
                     deck_index,
@@ -168,7 +169,13 @@ impl AudioEngine {
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to move a clip on a deck that does not exist.");
-                    deck.jump_to(diff_seconds as i64);
+
+                    if let Some(file_info) = deck.state.file_info {
+                        let diff_samples = (diff_seconds * file_info.sample_rate as f32) as i64;
+                        let pos_samples = deck.state.position_samples + diff_samples;
+
+                        deck.seek_absolute(pos_samples);
+                    }
                 }
             }
         }
