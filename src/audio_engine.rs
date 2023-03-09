@@ -1,7 +1,7 @@
 use libplayer::{PlayMode, Player, PlayerState};
 
-use crate::jack_backend::JackNotification;
 use crate::Metadata;
+use crate::{jack_backend::JackNotification, read_metadata};
 use std::sync::mpsc;
 
 #[cfg(target_arch = "x86")]
@@ -131,6 +131,13 @@ impl AudioEngine {
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
+
+                    let metadata = read_metadata(&path).unwrap();
+                    self.to_gui_tx
+                        .push(AudioEngineToGUIMessage::MetadataChanged(
+                            deck_index, metadata,
+                        ))
+                        .expect("GUI to audio channel full!");
 
                     deck.load(path);
                 }

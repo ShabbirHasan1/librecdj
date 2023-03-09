@@ -118,13 +118,31 @@ impl Widget for DeckWidget {
             Style::default().add_modifier(Modifier::BOLD),
         );
 
+        let (position, duration) = if let Some(file_info) = self.deck.player_state.file_info {
+            let position =
+                self.deck.player_state.position_samples as f32 / file_info.sample_rate as f32;
+            let duration = file_info.count_samples as f32 / file_info.sample_rate as f32;
+
+            (Some(position), Some(duration))
+        } else {
+            (None, None)
+        };
+
         buf.set_string(
             area.x + 2,
             area.y + 1,
             format!(
                 "{} / {}",
-                format_time_elapsed(self.deck.playhead),
-                format_time_length(self.deck.length)
+                if let Some(position) = position {
+                    format_time_elapsed(position)
+                } else {
+                    "--".to_string()
+                },
+                if let Some(duration) = duration {
+                    format_time_length(duration)
+                } else {
+                    "--".to_string()
+                }
             ),
             Style::default(),
         );
@@ -133,9 +151,13 @@ impl Widget for DeckWidget {
             area.y + 2,
             format!(
                 "{}{:.03}% {} BPM ",
-                if self.deck.tempo < 0.0 { '-' } else { '+' },
-                self.deck.tempo,
-                format_bpm(self.deck.metadata.bpm, self.deck.tempo)
+                if self.deck.player_state.tempo < 0.0 {
+                    '-'
+                } else {
+                    '+'
+                },
+                self.deck.player_state.tempo,
+                format_bpm(self.deck.metadata.bpm, self.deck.player_state.tempo)
             ),
             Style::default(),
         );

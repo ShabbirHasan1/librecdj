@@ -15,9 +15,6 @@ use crate::{AudioEngineToGUIMessage, GuiToAudioMessage};
 #[derive(Clone, Default, Debug)]
 pub struct Deck {
     pub deck_short: char,
-    pub tempo: f32,
-    pub length: f32,
-    pub playhead: f32,
     pub metadata: Metadata,
     pub player_state: PlayerState,
 }

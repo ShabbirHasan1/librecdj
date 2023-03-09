@@ -61,13 +61,16 @@ impl SampleLoader {
         }
     }
 
-    pub fn update(&mut self) {
+    pub fn update(&mut self) -> bool {
         if let Ok(samples) = self.recv_samples.pop() {
             self.samples = Some(samples);
+            return true;
         }
+        false
     }
 
     pub fn load(&mut self, path: String) -> Result<(), ()> {
+        self.samples.take();
         self.send_request.push(Request { path }).map_err(|_err| ())
     }
 }

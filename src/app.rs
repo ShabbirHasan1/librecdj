@@ -150,6 +150,7 @@ impl App {
                 }
             }
 
+            debug!("{:?}", self.audio_engine_dispatcher.state);
             if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
                 last_tick = Instant::now();

@@ -7,7 +7,7 @@ use crate::{
     constants::{LIMIT_PROCEED_ACTION_PER_PROCEED, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     resampler::Resampler,
     sample_loader::SampleLoader,
-    state::{Direction, PlayMode},
+    state::{Direction, FileInfo, PlayMode},
     state::{PlayerAction, PlayerActionSender, PlayerState, PlayerStateReceiver},
     utils::fill_buffer,
 };
@@ -67,7 +67,12 @@ impl Player {
 
         let position = self.state.position_samples;
 
-        self.sample_loader.update();
+        if self.sample_loader.update() {
+            self.state.file_info = Some(FileInfo {
+                count_samples: self.sample_loader.samples.as_ref().unwrap().count_samples,
+                sample_rate: self.sample_loader.samples.as_ref().unwrap().rate,
+            })
+        }
 
         let sample_rate_in = match &self.sample_loader.samples {
             Some(samples) => samples.rate,
@@ -276,5 +281,6 @@ impl Player {
         self.sample_loader
             .load(path)
             .expect("Failed loading file to sample loader");
+        self.state.position_samples = 0;
     }
 }
