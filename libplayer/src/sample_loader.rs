@@ -1,5 +1,10 @@
-use std::{fs::File, path::Path};
+use std::{
+    fs::File,
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
+use rtrb::{Consumer, Producer};
 use symphonia::core::{
     audio::SampleBuffer,
     codecs::{DecoderOptions, CODEC_TYPE_NULL},
@@ -7,10 +12,72 @@ use symphonia::core::{
     probe::Hint,
 };
 
+const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
+
+pub struct Samples {
+    pub samples: Vec<Vec<f32>>,
+    pub rate: u32,
+    pub count_samples: usize,
+}
+pub struct SampleLoader {
+    pub samples: Option<Samples>,
+    recv_samples: Consumer<Samples>,
+    send_request: Producer<Request>,
+}
+
+impl SampleLoader {
+    pub fn new() -> Self {
+        let (send_request, mut recv_request) = rtrb::RingBuffer::<Request>::new(2);
+        let (mut send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
+
+        std::thread::spawn(move || loop {
+            let interval_start = SystemTime::now();
+            if let Ok(request) = recv_request.pop() {
+                let samples = load_samples_from_audio_file(&request.path);
+                match samples {
+                    Ok(samples) => {
+                        if let Err(_err) = send_samples.push(samples) {
+                            error!("Error sending samples back to loader: {}", _err);
+                        }
+                    }
+                    Err(_err) => {
+                        error!("Failed loading samples: {}", _err);
+                    }
+                };
+            }
+            std::thread::sleep(
+                LOADER_REQUEST_INTERVAL.saturating_sub(
+                    interval_start
+                        .elapsed()
+                        .expect("Failed getting elapsed time"),
+                ),
+            );
+        });
+
+        Self {
+            samples: None,
+            recv_samples,
+            send_request,
+        }
+    }
+
+    pub fn update(&mut self) {
+        if let Ok(samples) = self.recv_samples.pop() {
+            self.samples = Some(samples);
+        }
+    }
+
+    pub fn load(&mut self, path: String) -> Result<(), ()> {
+        self.send_request.push(Request { path }).map_err(|_err| ())
+    }
+}
+
+struct Request {
+    path: String,
+}
+
 /// Load a whole audio file into memory
-pub fn load_samples_from_audio_file(
-    path: &str,
-) -> Result<(Vec<Vec<f32>>, u32), symphonia::core::errors::Error> {
+pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::core::errors::Error> {
     // Open the media source.
     let path = Path::new(&path);
     let src = File::open(path).expect("failed to open media");
@@ -104,5 +171,10 @@ pub fn load_samples_from_audio_file(
 
     debug!("Precalculated sample count: {}", samples_capacity);
     debug!("Sample count: {}", samples[0].len());
-    Ok((samples, rate))
+    let count_samples = samples[0].len();
+    Ok(Samples {
+        samples,
+        rate,
+        count_samples,
+    })
 }

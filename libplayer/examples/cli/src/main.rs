@@ -20,8 +20,7 @@ fn main() {
 
     println!("Loading player");
     let (mut player, mut player_action_sender, mut player_state_receiver) =
-        Player::new("/home/kerle/Musik/Techno/2023/Januar/08-zisko_-_mental_fragmentation-tr.mp3")
-            .expect("Could not load file");
+        Player::new().expect("Could not load file");
 
     let mut channel0_left = client.register_port("ch0-l", jack::AudioOut).unwrap();
     let mut channel0_right = client.register_port("ch0-r", jack::AudioOut).unwrap();
@@ -52,6 +51,13 @@ fn main() {
     player_action_sender
         .send(PlayerAction::ChangeTempo(1.0))
         .expect("Failed sending change tempo");
+
+    player_action_sender
+        .send(PlayerAction::Load(
+            "/home/kerle/Musik/Techno/2023/Januar/08-zisko_-_mental_fragmentation-tr.mp3"
+                .to_string(),
+        ))
+        .expect("Failed sending load");
 
     loop {
         terminal_render(&mut player_state_receiver, &mut player_action_sender)

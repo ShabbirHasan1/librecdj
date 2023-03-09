@@ -1,4 +1,4 @@
-use std::{fmt::Display, time::Duration};
+use std::time::Duration;
 
 use rtrb::{PopError, Producer};
 
@@ -10,6 +10,7 @@ pub enum PlayerAction {
     ChangeTempo(f32),
     ChangeDirection(Direction),
     ChangePlayMode(PlayMode),
+    Load(String),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -28,13 +29,18 @@ pub enum PlayMode {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct FileInfo {
+    /// Sample Rate of file
+    pub sample_rate: u32,
+    /// Total count of samples
+    pub count_samples: usize,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct PlayerState {
-    /// Sample rate
-    pub rate: u32,
+    pub file_info: Option<FileInfo>,
     /// Current playhead position (in samples)
     pub position_samples: i64,
-    /// Total count of samples
-    pub total_samples: usize,
 
     /// Tempo
     pub tempo: f32,
@@ -48,7 +54,10 @@ pub struct PlayerState {
 impl PlayerState {
     /// Helper that calculates the [`std::time::Duration`] from a sample pos (and current sample rate)
     fn _sample_pos_into_duration(&self, sample_pos: i64) -> Position {
-        Position::new(sample_pos, self.rate as f64)
+        if let Some(file_info) = &self.file_info {
+            return Position::new(sample_pos, file_info.sample_rate as f64);
+        }
+        Position::new_failed()
     }
     /// Returns the total [`Duration`] of this audio file
     pub fn position(&self) -> Position {
@@ -56,7 +65,10 @@ impl PlayerState {
     }
     /// Returns the total [`Duration`] of this audio file
     pub fn total(&self) -> Position {
-        self._sample_pos_into_duration(self.total_samples as i64)
+        if let Some(file_info) = &self.file_info {
+            return self._sample_pos_into_duration(file_info.count_samples as i64);
+        }
+        Position::new_failed()
     }
 }
 
@@ -95,6 +107,7 @@ impl PlayerActionSender {
 pub struct Position {
     negative: bool,
     duration: Duration,
+    fail: bool,
 }
 
 impl Position {
@@ -103,17 +116,30 @@ impl Position {
             return Self {
                 negative: false,
                 duration: Duration::from_secs(0),
+                fail: false,
             };
         }
         Self {
             negative: sample_pos < 0,
             duration: Duration::from_secs_f64(sample_pos.abs() as f64 / rate),
+            fail: false,
+        }
+    }
+
+    pub fn new_failed() -> Self {
+        Self {
+            negative: false,
+            duration: Duration::from_secs_f64(0.0),
+            fail: true,
         }
     }
 }
 
 impl ToString for Position {
     fn to_string(&self) -> String {
+        if self.fail {
+            return format!("--");
+        }
         format!(
             "{}{}",
             if self.negative { "-" } else { "+" },

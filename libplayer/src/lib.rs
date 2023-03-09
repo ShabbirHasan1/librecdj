@@ -1,9 +1,9 @@
 #[macro_use]
 mod macros;
 mod constants;
-mod load;
 mod player;
 mod resampler;
+mod sample_loader;
 mod state;
 mod utils;
 

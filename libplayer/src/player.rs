@@ -3,8 +3,8 @@ use symphonia::core::errors::Error;
 
 use crate::{
     constants::{LIMIT_PROCEED_ACTION_PER_PROCEED, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
-    load::load_samples_from_audio_file,
     resampler::Resampler,
+    sample_loader::SampleLoader,
     state::{Direction, PlayMode},
     state::{PlayerAction, PlayerActionSender, PlayerState, PlayerStateReceiver},
     utils::fill_buffer,
@@ -12,7 +12,7 @@ use crate::{
 
 pub struct Player {
     state: PlayerState,
-    pub samples: Vec<Vec<f32>>,
+    sample_loader: SampleLoader,
     resampler: Resampler,
     action_receiver: Consumer<PlayerAction>,
     state_sender: Producer<PlayerState>,
@@ -21,14 +21,10 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(path: &str) -> Result<(Self, PlayerActionSender, PlayerStateReceiver), Error> {
-        let (samples, rate) = load_samples_from_audio_file(path)?;
-
+    pub fn new() -> Result<(Self, PlayerActionSender, PlayerStateReceiver), Error> {
         let (action_sender, action_receiver) = rtrb::RingBuffer::new(1024);
 
         let (state_sender, state_receiver) = rtrb::RingBuffer::new(2);
-
-        let total_samples = samples[0].len();
 
         // Some temporary buffers that we need
         // The length of 4048 is just a generous assumption
@@ -37,16 +33,15 @@ impl Player {
 
         Ok((
             Self {
-                samples,
                 state: PlayerState {
-                    rate,
-                    total_samples,
+                    file_info: None,
                     tempo: 1.0,
                     ..Default::default()
                 },
+                sample_loader: SampleLoader::new(),
+                resampler: Resampler::new(),
                 action_receiver,
                 state_sender,
-                resampler: Resampler::new(),
                 temp_buffer_a_left,
                 temp_buffer_a_right,
             },
@@ -70,11 +65,23 @@ impl Player {
 
         let position = self.state.position_samples;
 
-        let sample_rate_in = self.state.rate;
+        self.sample_loader.update();
+
+        let sample_rate_in = match &self.sample_loader.samples {
+            Some(samples) => samples.rate,
+            None => {
+                // File not loaded yet, fill buffer with zeros
+                buffer_left.fill(0.0);
+                buffer_right.fill(0.0);
+
+                self.proceed_broadcast_state();
+                return Ok(());
+            }
+        };
 
         trace!(
             "sample_rate_in: {} sample_rate_out: {}",
-            self.state.rate,
+            sample_rate_in,
             sample_rate_out
         );
 
@@ -128,19 +135,24 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
     ) {
+        let samples = self
+            .sample_loader
+            .samples
+            .as_ref()
+            .expect("sample_loader.samples was None which should not happen at this point");
         match self.state.direction {
             // Play track in normal play direction
             Direction::Forward => {
                 fill_buffer(
                     position,
                     input_frames_next,
-                    &self.samples[0],
+                    &samples.samples[0],
                     &mut self.temp_buffer_a_left,
                 );
                 fill_buffer(
                     position,
                     input_frames_next,
-                    &self.samples[1],
+                    &samples.samples[1],
                     &mut self.temp_buffer_a_right,
                 );
 
@@ -166,13 +178,13 @@ impl Player {
                 fill_buffer(
                     position - input_frames_next as i64,
                     input_frames_next,
-                    &self.samples[0],
+                    &samples.samples[0],
                     &mut self.temp_buffer_a_left,
                 );
                 fill_buffer(
                     position - input_frames_next as i64,
                     input_frames_next,
-                    &self.samples[1],
+                    &samples.samples[1],
                     &mut self.temp_buffer_a_right,
                 );
 
@@ -218,8 +230,12 @@ impl Player {
             debug!("Received action: {:?}", action);
             match action {
                 PlayerAction::JumpTo(pos) => {
-                    self.state.position_samples =
-                        (pos.as_secs_f64() * self.state.rate as f64) as i64;
+                    if let Some(file_info) = &self.state.file_info {
+                        self.state.position_samples =
+                            (pos.as_secs_f64() * file_info.sample_rate as f64) as i64;
+                    } else {
+                        error!("JumpTo failed because file is not loaded yet");
+                    }
                 }
                 PlayerAction::ChangeTempo(tempo) => {
                     assert_eq!(tempo >= MIN_TEMPO_RATIO, true);
@@ -233,6 +249,12 @@ impl Player {
                 PlayerAction::ChangePlayMode(play_mode) => {
                     trace!("Changed play_mode to {:?}", play_mode);
                     self.state.play_mode = play_mode;
+                }
+                PlayerAction::Load(path) => {
+                    trace!("Loading file {:?}", path);
+                    self.sample_loader
+                        .load(path)
+                        .expect("Failed loading file to sample loader");
                 }
             }
         }
