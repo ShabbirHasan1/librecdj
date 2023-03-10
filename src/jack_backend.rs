@@ -1,5 +1,4 @@
 use crate::audio_engine;
-use std::sync::mpsc;
 
 use log::{error, info};
 
@@ -69,44 +68,6 @@ impl jack::ProcessHandler for JackProcessHandler {
 
 pub enum JackNotification {
     SampleRateChanged(usize),
-}
-
-/// JackNotificationHandler receives notifications from JACK and sends them over
-/// a channel to the appropriate targets that needs to respond to them.
-struct JackNotificationHandler {
-    tx: mpsc::SyncSender<JackNotification>,
-}
-
-impl JackNotificationHandler {
-    pub fn new(tx: mpsc::SyncSender<JackNotification>) -> JackNotificationHandler {
-        JackNotificationHandler { tx }
-    }
-}
-
-impl jack::NotificationHandler for JackNotificationHandler {
-    fn shutdown(&mut self, status: jack::ClientStatus, reason: &str) {
-        info!("shutdown with status {status:?} because \"{reason}\"");
-    }
-
-    fn freewheel(&mut self, _: &jack::Client, is_enabled: bool) {
-        info!(
-            "freewheel mode {}",
-            if is_enabled { "enabled" } else { "disabled" }
-        );
-    }
-
-    fn sample_rate(&mut self, _: &jack::Client, sample_rate: jack::Frames) -> jack::Control {
-        info!("sample rate changed to {sample_rate}");
-        let _ = self
-            .tx
-            .send(JackNotification::SampleRateChanged(sample_rate as usize));
-        jack::Control::Continue
-    }
-
-    fn xrun(&mut self, _: &jack::Client) -> jack::Control {
-        info!("xrun occurred");
-        jack::Control::Continue
-    }
 }
 
 /// JackBackend initializes a new JACK client, creates and connects its ports,

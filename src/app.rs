@@ -134,16 +134,24 @@ impl App {
                             }
                         }
                         KeyCode::Up => {
-                            self.library.dispatch(LibraryAction::Up);
+                            self.library
+                                .dispatch(LibraryAction::Up)
+                                .expect("Dispatch failed");
                         }
                         KeyCode::Down => {
-                            self.library.dispatch(LibraryAction::Down);
+                            self.library
+                                .dispatch(LibraryAction::Down)
+                                .expect("Dispatch failed");
                         }
                         KeyCode::Right => {
-                            self.library.dispatch(LibraryAction::Select);
+                            self.library
+                                .dispatch(LibraryAction::Select)
+                                .expect("Dispatch failed");
                         }
                         KeyCode::Left => {
-                            self.library.dispatch(LibraryAction::Back);
+                            self.library
+                                .dispatch(LibraryAction::Back)
+                                .expect("Dispatch failed");
                         }
                         _ => {}
                     }

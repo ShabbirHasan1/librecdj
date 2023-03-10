@@ -1,8 +1,7 @@
 use libplayer::{PlayMode, Player, PlayerState};
 
+use crate::read_metadata;
 use crate::Metadata;
-use crate::{jack_backend::JackNotification, read_metadata};
-use std::sync::mpsc;
 
 #[cfg(target_arch = "x86")]
 use std::arch::x86::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
@@ -43,12 +42,9 @@ pub enum AudioEngineToGUIMessage {
 /// JackProcessHandler).
 pub struct AudioEngine {
     decks: [Player; 4],
-    sample_rate: usize,
-    jack_notification_rx: Option<mpsc::Receiver<JackNotification>>,
 
     to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
-    playhead_frames: f32,
 }
 
 impl AudioEngine {
@@ -56,20 +52,12 @@ impl AudioEngine {
         to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
         from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
     ) -> AudioEngine {
-        let mut decks = [
-            Player::new().0,
-            Player::new().0,
-            Player::new().0,
-            Player::new().0,
-        ];
+        let decks = [Player::new(), Player::new(), Player::new(), Player::new()];
 
         AudioEngine {
             decks,
-            sample_rate: 0,
-            jack_notification_rx: None,
             to_gui_tx,
             from_gui_rx,
-            playhead_frames: 0f32,
         }
     }
 
@@ -151,7 +139,7 @@ impl AudioEngine {
                     } else {
                         PlayMode::Play
                     };
-                    deck.change_play_mode(play);
+                    deck.set_play_mode(play);
                 }
                 GuiToAudioMessage::TempoChanged { deck_index, value } => {
                     let deck = self
@@ -159,7 +147,7 @@ impl AudioEngine {
                         .get_mut(deck_index)
                         .expect("Tried to set volume of a deck that does not exist.");
                     let absolute_value = deck.state.tempo + value;
-                    deck.change_tempo(absolute_value);
+                    deck.set_tempo(absolute_value);
                 }
                 GuiToAudioMessage::ClipMoved {
                     deck_index,
@@ -174,7 +162,7 @@ impl AudioEngine {
                         let diff_samples = (diff_seconds * file_info.sample_rate as f32) as i64;
                         let pos_samples = deck.state.position_samples + diff_samples;
 
-                        deck.seek_absolute(pos_samples);
+                        deck.seek_absolute_sample(pos_samples);
                     }
                 }
             }

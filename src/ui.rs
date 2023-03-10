@@ -177,7 +177,7 @@ pub struct LibraryWidget<'a> {
 }
 
 impl<'a> LibraryWidget<'a> {
-    fn new(app: &'a App, library_state: &'a LibraryState) -> Self {
+    fn new(_app: &'a App, library_state: &'a LibraryState) -> Self {
         LibraryWidget { library_state }
     }
     fn render_track_line(&self, selected: bool, item: LibraryItem) -> String {

@@ -54,9 +54,8 @@ fn restore_terminal() {
 
 fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
-        restore_terminal();
-
         better_panic::Settings::auto().create_panic_handler()(panic_info);
+        restore_terminal();
     }));
 }
 
@@ -69,7 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     execute!(
         stdout,
         PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::REPORT_EVENT_TYPES)
-    );
+    )?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;

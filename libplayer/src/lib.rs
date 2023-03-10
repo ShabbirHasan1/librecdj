@@ -9,5 +9,5 @@ mod utils;
 
 pub use crate::state::{Direction, PlayMode};
 pub use player::*;
-pub use state::{PlayerAction, PlayerActionSender, PlayerState, PlayerStateReceiver};
+pub use state::PlayerState;
 pub use utils::HHMMSS;

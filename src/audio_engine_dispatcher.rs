@@ -1,10 +1,8 @@
-use crate::read_metadata;
 use crate::Metadata;
 use libplayer::PlayMode;
 use libplayer::PlayerState;
 use rtrb::{Consumer, Producer};
 use std::any::Any;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -57,6 +55,7 @@ pub struct AudioEngineDispatcher {
     from_audio_dispatcher_thread: JoinHandle<()>,
     to_audio_mpsc_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
     from_audio_mpsc_rx: crossbeam::channel::Receiver<AudioEngineToGUIMessage>,
+    #[allow(dead_code)]
     from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
     pub state: State,
 }

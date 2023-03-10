@@ -229,7 +229,7 @@ impl Player {
     }
 
     /// Change the play mode. You can stop a track with this.
-    pub fn change_play_mode(&mut self, play_mode: PlayMode) {
+    pub fn set_play_mode(&mut self, play_mode: PlayMode) {
         trace!("Changed play_mode to {:?}", play_mode);
         self.state.play_mode = play_mode;
     }
