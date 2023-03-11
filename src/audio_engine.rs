@@ -1,4 +1,5 @@
-use libplayer::{PlayMode, Player, PlayerState};
+use libplayer::{Player, PlayerAction, PlayerState, TempoKind};
+use libplayer::{Position, Unit};
 
 use crate::read_metadata;
 use crate::Metadata;
@@ -16,7 +17,6 @@ pub enum GuiToAudioMessage {
     },
     PlayPauseClip {
         deck_index: usize,
-        play: PlayMode,
     },
     TempoChanged {
         deck_index: usize,
@@ -26,6 +26,7 @@ pub enum GuiToAudioMessage {
         deck_index: usize,
         diff_seconds: f32,
     },
+    Deck(usize, PlayerAction),
 }
 
 #[derive(Debug)]
@@ -61,18 +62,7 @@ impl AudioEngine {
         }
     }
 
-    pub fn process(
-        &mut self,
-        out_deck_a_l: &mut [f32],
-        out_deck_a_r: &mut [f32],
-        out_deck_b_l: &mut [f32],
-        out_deck_b_r: &mut [f32],
-        out_deck_c_l: &mut [f32],
-        out_deck_c_r: &mut [f32],
-        out_deck_d_l: &mut [f32],
-        out_deck_d_r: &mut [f32],
-        sample_rate_out: usize,
-    ) {
+    pub fn process(&mut self, buffers_out_interleaved: [&mut [f32]; 8], sample_rate_out: usize) {
         //assert_no_alloc::assert_no_alloc(|| {
 
         self.process_gui_messages();
@@ -81,6 +71,9 @@ impl AudioEngine {
         unsafe {
             _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
         }
+
+        let [out_deck_a_l, out_deck_a_r, out_deck_b_l, out_deck_b_r, out_deck_c_l, out_deck_c_r, out_deck_d_l, out_deck_d_r] =
+            buffers_out_interleaved;
 
         self.decks[0]
             .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
@@ -103,7 +96,7 @@ impl AudioEngine {
         ];
 
         for i in 0..4 {
-            states[i] = self.decks[i].state.clone();
+            states[i] = self.decks[i].state;
         }
 
         self.to_gui_tx
@@ -127,27 +120,21 @@ impl AudioEngine {
                         ))
                         .expect("GUI to audio channel full!");
 
-                    deck.load(path);
+                    deck.action(PlayerAction::Load(path));
                 }
-                GuiToAudioMessage::PlayPauseClip { deck_index, .. } => {
+                GuiToAudioMessage::PlayPauseClip { deck_index } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
-                    let play = if deck.state.play_mode == PlayMode::Play {
-                        PlayMode::Stop
-                    } else {
-                        PlayMode::Play
-                    };
-                    deck.set_play_mode(play);
+                    deck.action(PlayerAction::Play(None, None))
                 }
                 GuiToAudioMessage::TempoChanged { deck_index, value } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to set volume of a deck that does not exist.");
-                    let absolute_value = deck.state.tempo + value;
-                    deck.set_tempo(absolute_value);
+                    deck.action(PlayerAction::Tempo(TempoKind::Relative(value)));
                 }
                 GuiToAudioMessage::ClipMoved {
                     deck_index,
@@ -158,12 +145,16 @@ impl AudioEngine {
                         .get_mut(deck_index)
                         .expect("Tried to move a clip on a deck that does not exist.");
 
-                    if let Some(file_info) = deck.state.file_info {
-                        let diff_samples = (diff_seconds * file_info.sample_rate as f32) as i64;
-                        let pos_samples = deck.state.position_samples + diff_samples;
-
-                        deck.seek_absolute_sample(pos_samples);
-                    }
+                    deck.action(PlayerAction::Seek(Position::Relative(Unit::Time(
+                        diff_seconds,
+                    ))));
+                }
+                GuiToAudioMessage::Deck(deck_index, player_action) => {
+                    let deck = self
+                        .decks
+                        .get_mut(deck_index)
+                        .expect("Tried to move a clip on a deck that does not exist.");
+                    deck.action(player_action);
                 }
             }
         }

@@ -120,7 +120,7 @@ impl Widget for DeckWidget {
 
         let (position, duration) = if let Some(file_info) = self.deck.player_state.file_info {
             let position =
-                self.deck.player_state.position_samples as f32 / file_info.sample_rate as f32;
+                self.deck.player_state.playhead_samples as f32 / file_info.sample_rate as f32;
             let duration = file_info.count_samples as f32 / file_info.sample_rate as f32;
 
             (Some(position), Some(duration))

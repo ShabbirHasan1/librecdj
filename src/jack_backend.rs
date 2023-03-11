@@ -47,14 +47,16 @@ impl jack::ProcessHandler for JackProcessHandler {
         //assert_no_alloc::assert_no_alloc(|| {
         let sample_rate_out = client.sample_rate();
         self.audio_engine.process(
-            self.out_deck_a_l.as_mut_slice(ps),
-            self.out_deck_a_r.as_mut_slice(ps),
-            self.out_deck_b_l.as_mut_slice(ps),
-            self.out_deck_b_r.as_mut_slice(ps),
-            self.out_deck_c_l.as_mut_slice(ps),
-            self.out_deck_c_r.as_mut_slice(ps),
-            self.out_deck_d_l.as_mut_slice(ps),
-            self.out_deck_d_r.as_mut_slice(ps),
+            [
+                self.out_deck_a_l.as_mut_slice(ps),
+                self.out_deck_a_r.as_mut_slice(ps),
+                self.out_deck_b_l.as_mut_slice(ps),
+                self.out_deck_b_r.as_mut_slice(ps),
+                self.out_deck_c_l.as_mut_slice(ps),
+                self.out_deck_c_r.as_mut_slice(ps),
+                self.out_deck_d_l.as_mut_slice(ps),
+                self.out_deck_d_r.as_mut_slice(ps),
+            ],
             sample_rate_out,
         );
         jack::Control::Continue

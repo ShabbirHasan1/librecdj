@@ -60,6 +60,20 @@ impl App {
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
                     debug!("Key press: {:?} {:?}", key.code, key.kind);
+                    if key.code == KeyCode::Char('q') {
+                        self.audio_engine_dispatcher.deck_action(
+                            self.state.selected_deck,
+                            libplayer::PlayerAction::Cue(
+                                if key.kind == KeyEventKind::Press {
+                                    libplayer::CueKind::Press
+                                } else {
+                                    libplayer::CueKind::Release
+                                },
+                                None,
+                            ),
+                        );
+                        continue;
+                    }
                     if key.kind != KeyEventKind::Press {
                         continue;
                     }
@@ -83,8 +97,10 @@ impl App {
                             self.state.show_log = !self.state.show_log;
                         }
                         KeyCode::Char('w') => {
-                            self.audio_engine_dispatcher
-                                .play_pause(self.state.selected_deck, libplayer::PlayMode::Play);
+                            self.audio_engine_dispatcher.deck_action(
+                                self.state.selected_deck,
+                                libplayer::PlayerAction::Play(None, None),
+                            );
                         }
                         KeyCode::Char('a') => {
                             self.audio_engine_dispatcher
@@ -158,7 +174,7 @@ impl App {
                 }
             }
 
-            debug!("{:?}", self.audio_engine_dispatcher.state);
+            //trace!("{:?}", self.audio_engine_dispatcher.state);
             if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
                 last_tick = Instant::now();

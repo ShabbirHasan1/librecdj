@@ -1,6 +1,5 @@
 use crate::Metadata;
-use libplayer::PlayMode;
-use libplayer::PlayerState;
+use libplayer::{PlayerAction, PlayerState};
 use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -133,9 +132,9 @@ impl AudioEngineDispatcher {
             .expect("GUI to audio channel full!");
     }
 
-    pub fn play_pause(&mut self, deck_index: usize, play: PlayMode) {
+    pub fn play_pause(&mut self, deck_index: usize) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::PlayPauseClip { deck_index, play })
+            .send(GuiToAudioMessage::PlayPauseClip { deck_index })
             .expect("GUI to audio channel full!");
     }
 
@@ -150,6 +149,12 @@ impl AudioEngineDispatcher {
     pub fn tempo(&mut self, deck_index: usize, value: f32) {
         self.to_audio_mpsc_tx
             .send(GuiToAudioMessage::TempoChanged { deck_index, value })
+            .expect("GUI to audio channel full!");
+    }
+
+    pub fn deck_action(&mut self, deck_index: usize, player_action: PlayerAction) {
+        self.to_audio_mpsc_tx
+            .send(GuiToAudioMessage::Deck(deck_index, player_action))
             .expect("GUI to audio channel full!");
     }
 
