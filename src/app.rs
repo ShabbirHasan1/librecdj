@@ -60,7 +60,13 @@ impl App {
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
                     debug!("Key press: {:?} {:?}", key.code, key.kind);
-                    if key.code == KeyCode::Char('q') {
+                    if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
+                        self.audio_engine_dispatcher.deck_action(
+                            self.state.selected_deck,
+                            libplayer::PlayerAction::Cue(libplayer::CueKind::Reset, None),
+                        );
+                        continue;
+                    } else if key.code == KeyCode::Char('q') {
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
                             libplayer::PlayerAction::Cue(

@@ -313,12 +313,10 @@ impl Player {
                     true => {
                         self.state.playhead_samples = self.state.cue_pos;
                         self.state.cue = false;
-                        self.state.play = true;
                     }
                     false => {
                         self.state.playhead_samples = self.state.cue_pos;
                         self.state.cue = false;
-                        self.state.play = true;
                     }
                 },
             },
