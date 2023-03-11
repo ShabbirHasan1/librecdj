@@ -1,5 +1,6 @@
 #[macro_use]
 mod macros;
+mod action;
 mod constants;
 mod player;
 mod resampler;
@@ -7,7 +8,7 @@ mod sample_loader;
 mod state;
 mod utils;
 
-pub use crate::state::{Direction, PlayMode};
+pub use action::*;
 pub use player::*;
-pub use state::PlayerState;
+pub use state::{Direction, PlayerState};
 pub use utils::HHMMSS;

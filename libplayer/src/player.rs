@@ -1,15 +1,16 @@
 use crate::{
-    constants::{MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
+    action::{Position, TempoKind},
     resampler::Resampler,
     sample_loader::SampleLoader,
+    state::FileInfo,
     state::PlayerState,
-    state::{Direction, FileInfo, PlayMode},
     utils::fill_buffer,
+    CueKind, PlayerAction,
 };
 
 pub struct Player {
     pub state: PlayerState,
-    sample_loader: SampleLoader,
+    pub sample_loader: SampleLoader,
     resampler: Resampler,
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
@@ -46,7 +47,7 @@ impl Player {
         let frame_size = buffer_left.len();
         trace!("frame_size: {}", frame_size);
 
-        let position = self.state.position_samples;
+        let position = self.state.playhead_samples;
 
         // Update the sample loader if needed
         if self.sample_loader.update() {
@@ -76,7 +77,7 @@ impl Player {
 
         self.resampler.update();
 
-        if self.state.play_mode == PlayMode::Stop {
+        if !self.state.play {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
 
@@ -118,7 +119,7 @@ impl Player {
         &mut self,
         position: i64,
         input_frames_next: usize,
-        sample_rate_in: u32,
+        sample_rate_in: usize,
         sample_rate_out: usize,
         frame_size: usize,
         buffer_left: &mut [f32],
@@ -129,9 +130,9 @@ impl Player {
             .samples
             .as_ref()
             .expect("sample_loader.samples was None which should not happen at this point");
-        match self.state.direction {
+        match self.state.reverse {
             // Play track in normal play direction
-            Direction::Forward => {
+            false => {
                 fill_buffer(
                     position,
                     input_frames_next,
@@ -160,10 +161,10 @@ impl Player {
                     .unwrap();
 
                 // Increment position
-                self.state.position_samples += count_input_samples as i64;
+                self.state.playhead_samples += count_input_samples as i64;
             }
             // Play track in reverse direction
-            Direction::Backward => {
+            true => {
                 fill_buffer(
                     position - input_frames_next as i64,
                     input_frames_next,
@@ -203,43 +204,126 @@ impl Player {
                     .unwrap();
 
                 // Decrement position
-                self.state.position_samples -= count_input_samples as i64;
+                self.state.playhead_samples -= count_input_samples as i64;
             }
         }
     }
 
-    /// Seek to absolute sample position
-    pub fn seek_absolute_sample(&mut self, pos: i64) {
-        self.state.position_samples = pos;
-    }
+    pub fn action(&mut self, action: PlayerAction) {
+        debug!("Processing {:?}", action);
+        match action {
+            PlayerAction::Seek(position) => match position {
+                Position::Absolute(position) => {
+                    let sample_rate = self
+                        .state
+                        .file_info
+                        .map_or_else(|| 0, |file_info| file_info.sample_rate as usize);
 
-    /// Set the tempo
-    pub fn set_tempo(&mut self, tempo: f32) -> Option<f32> {
-        if tempo <= MIN_TEMPO_RATIO || tempo >= MAX_TEMPO_RATIO {
-            return None;
+                    self.state.playhead_samples = position.to_sample(sample_rate);
+                }
+                Position::Relative(position) => {
+                    let sample_rate = self
+                        .state
+                        .file_info
+                        .map_or_else(|| 0, |file_info| file_info.sample_rate as usize);
+
+                    self.state.playhead_samples += position.to_sample(sample_rate);
+                }
+            },
+            PlayerAction::Play(play, position) => {
+                if let Some(position) = position {
+                    if let Some(file_info) = self.state.file_info {
+                        if let Some(true) = play {
+                            self.state.playhead_samples = position.to_sample(file_info.sample_rate);
+                        } else {
+                            warn!("Unnecessairily passed position parameter on pause, ignoring");
+                        }
+                    } else {
+                        error!("Failed playing from position as current deck is not loaded");
+                        return;
+                    }
+                }
+
+                let play = match play {
+                    Some(play) => play,
+                    None => self.state.cue || !self.state.play,
+                };
+                if play && self.state.cue {
+                    // Disable cue if we are playing
+                    self.state.cue = false;
+                }
+                self.state.play = play;
+            }
+            PlayerAction::Reverse(reverse) => {
+                self.state.reverse = reverse;
+            }
+            PlayerAction::Tempo(tempo_kind) => {
+                match tempo_kind {
+                    TempoKind::Absolute(tempo_absolute) => {
+                        self.state.tempo = tempo_absolute;
+                    }
+                    TempoKind::Relative(tempo_relative) => {
+                        self.state.tempo += tempo_relative;
+                    }
+                };
+                self.resampler.set_tempo(self.state.tempo);
+            }
+            PlayerAction::Load(path) => {
+                self.sample_loader
+                    .load(path)
+                    .expect("Failed loading file to sample loader");
+                self.state.playhead_samples = 0;
+            }
+            PlayerAction::Cue(cue_kind, position) => match cue_kind {
+                CueKind::Press => {
+                    if self.state.cue {
+                        return;
+                    }
+                    if let Some(position) = position {
+                        if let Some(file_info) = self.state.file_info {
+                            self.state.cue_pos = position.to_sample(file_info.sample_rate);
+                        } else {
+                            error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
+                            self.state.cue_pos = self.state.playhead_samples;
+                        }
+                    } else {
+                        if self.state.play {
+                            self.state.playhead_samples = self.state.cue_pos;
+                        } else {
+                            self.state.cue_pos = self.state.playhead_samples;
+                        }
+                    }
+                    self.state.cue = true;
+                    self.state.play = true;
+                }
+                CueKind::Release => {
+                    match self.state.cue {
+                        true => {
+                            // Reset play position to cue position
+                            self.state.playhead_samples = self.state.cue_pos;
+                            self.state.cue = false;
+                            self.state.play = false;
+                        }
+                        false => {
+                            // Nothing to do
+                        }
+                    }
+                }
+                CueKind::Reset => match self.state.play {
+                    true => {
+                        self.state.playhead_samples = self.state.cue_pos;
+                        self.state.cue = false;
+                        self.state.play = true;
+                    }
+                    false => {
+                        self.state.playhead_samples = self.state.cue_pos;
+                        self.state.cue = false;
+                        self.state.play = true;
+                    }
+                },
+            },
+
+            _ => todo!(),
         }
-        self.state.tempo = tempo;
-        self.resampler.set_tempo(tempo);
-        Some(tempo)
-    }
-
-    /// Set the playing direction (forward or backward)
-    pub fn set_direction(&mut self, direction: Direction) {
-        self.state.direction = direction;
-    }
-
-    /// Change the play mode. You can stop a track with this.
-    pub fn set_play_mode(&mut self, play_mode: PlayMode) {
-        trace!("Changed play_mode to {:?}", play_mode);
-        self.state.play_mode = play_mode;
-    }
-
-    /// Load another track into this player
-    pub fn load(&mut self, path: String) {
-        trace!("Loading file {:?}", path);
-        self.sample_loader
-            .load(path)
-            .expect("Failed loading file to sample loader");
-        self.state.position_samples = 0;
     }
 }

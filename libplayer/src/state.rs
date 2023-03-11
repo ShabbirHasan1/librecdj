@@ -9,17 +9,10 @@ pub enum Direction {
     Backward,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Copy)]
-pub enum PlayMode {
-    #[default]
-    Play,
-    Stop,
-}
-
 #[derive(Clone, Debug, Default, Copy)]
 pub struct FileInfo {
     /// Sample Rate of file
-    pub sample_rate: u32,
+    pub sample_rate: usize,
     /// Total count of samples
     pub count_samples: usize,
 }
@@ -28,15 +21,18 @@ pub struct FileInfo {
 pub struct PlayerState {
     pub file_info: Option<FileInfo>,
     /// Current playhead position (in samples)
-    pub position_samples: i64,
+    pub playhead_samples: i64,
 
     /// Tempo
     pub tempo: f32,
 
     /// Direction
-    pub direction: Direction,
+    pub reverse: bool,
 
-    pub play_mode: PlayMode,
+    pub play: bool,
+
+    pub cue_pos: i64,
+    pub cue: bool,
 }
 
 impl PlayerState {
@@ -49,7 +45,7 @@ impl PlayerState {
     }
     /// Returns the total [`Duration`] of this audio file
     pub fn position(&self) -> Position {
-        self._sample_pos_into_duration(self.position_samples)
+        self._sample_pos_into_duration(self.playhead_samples)
     }
     /// Returns the total [`Duration`] of this audio file
     pub fn total(&self) -> Position {

@@ -16,7 +16,7 @@ const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
 
 pub struct Samples {
     pub samples: Vec<Vec<f32>>,
-    pub rate: u32,
+    pub rate: usize,
     pub count_samples: usize,
 }
 pub struct SampleLoader {
@@ -131,7 +131,7 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
         let packet = format.next_packet()?;
         let decoded_packet = decoder.decode(&packet)?;
         let spec = *decoded_packet.spec();
-        let rate = spec.rate;
+        let rate = spec.rate as usize;
 
         // Get the capacity of the decoded buffer. Note: This is capacity, not length!
         let duration = decoded_packet.capacity() as u64;
