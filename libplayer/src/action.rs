@@ -1,6 +1,6 @@
 #[derive(Debug)]
 pub enum Unit {
-    Beat(f32, usize),
+    Beat { bpm: f32, beat: f32 },
     Sample(i64),
     Time(f32),
 }
@@ -8,8 +8,8 @@ pub enum Unit {
 impl Unit {
     pub fn to_sample(&self, sample_rate: usize) -> i64 {
         match self {
-            Unit::Beat(beat, bpm) => {
-                let one_beat_in_samples = sample_rate as f32 / *bpm as f32;
+            Unit::Beat { beat, bpm } => {
+                let one_beat_in_samples = sample_rate as f32 * 60.0 / *bpm as f32;
                 (*beat * one_beat_in_samples) as i64
             }
             Unit::Sample(sample) => *sample,
@@ -25,11 +25,11 @@ pub enum Position {
 }
 
 impl Position {
-    pub fn from_absolute_beats(beat: f32, bpm: usize) -> Self {
-        Self::Absolute(Unit::Beat(beat, bpm))
+    pub fn from_absolute_beats(beat: f32, bpm: f32) -> Self {
+        Self::Absolute(Unit::Beat { beat, bpm })
     }
-    pub fn from_relative_beats(beat: f32, bpm: usize) -> Self {
-        Self::Relative(Unit::Beat(beat, bpm))
+    pub fn from_relative_beats(beat: f32, bpm: f32) -> Self {
+        Self::Relative(Unit::Beat { beat, bpm })
     }
     pub fn from_absolute_sample(sample: i64) -> Self {
         Self::Absolute(Unit::Sample(sample))
@@ -51,8 +51,37 @@ pub enum CueKind {
 
 #[derive(Debug)]
 pub enum TempoKind {
-    Absolute(f32),
-    Relative(f32),
+    Absolute(Tempo),
+    Relative(Tempo),
+}
+
+pub type Tempo = f32;
+
+#[derive(Debug)]
+pub enum NudgeKind {
+    Enable {
+        direction: Direction,
+        tempo_playing: Tempo,
+        tempo_paused: Tempo,
+    },
+    Disable,
+}
+
+#[derive(Clone, Debug, Default, Copy)]
+pub enum Direction {
+    #[default]
+    Forward,
+    Backward,
+}
+
+impl Direction {
+    pub fn to_reverse(&self) -> bool {
+        if let Self::Backward = self {
+            true
+        } else {
+            false
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -66,4 +95,5 @@ pub enum PlayerAction {
     Play(Option<bool>, Option<Unit>),
     Tempo(TempoKind),
     Load(String),
+    Nudge(NudgeKind),
 }

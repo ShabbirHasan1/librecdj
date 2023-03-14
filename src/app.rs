@@ -3,6 +3,7 @@ use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use libplayer::{Direction, FileInfo};
 use std::path::Path;
 use std::{
     io,
@@ -79,6 +80,44 @@ impl App {
                             ),
                         );
                         continue;
+                    } else if key.code == KeyCode::Char('a')
+                        || key.code == KeyCode::Char('s')
+                        || key.code == KeyCode::Char('d')
+                        || key.code == KeyCode::Char('f')
+                    {
+                        if key.kind == KeyEventKind::Release {
+                            self.audio_engine_dispatcher.deck_action(
+                                self.state.selected_deck,
+                                libplayer::PlayerAction::Nudge(libplayer::NudgeKind::Disable),
+                            );
+                            continue;
+                        }
+                        let direction =
+                            if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('s') {
+                                Direction::Backward
+                            } else {
+                                Direction::Forward
+                            };
+                        let tempo_playing =
+                            if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
+                                0.1
+                            } else {
+                                0.2
+                            };
+                        let tempo_paused =
+                            if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
+                                0.01
+                            } else {
+                                0.2
+                            };
+                        self.audio_engine_dispatcher.deck_action(
+                            self.state.selected_deck,
+                            libplayer::PlayerAction::Nudge(libplayer::NudgeKind::Enable {
+                                direction,
+                                tempo_playing,
+                                tempo_paused,
+                            }),
+                        );
                     }
                     if key.kind != KeyEventKind::Press {
                         continue;
@@ -108,22 +147,6 @@ impl App {
                                 libplayer::PlayerAction::Play(None, None),
                             );
                         }
-                        KeyCode::Char('a') => {
-                            self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, -10.0);
-                        }
-                        KeyCode::Char('s') => {
-                            self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, -0.1);
-                        }
-                        KeyCode::Char('d') => {
-                            self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, 0.1);
-                        }
-                        KeyCode::Char('f') => {
-                            self.audio_engine_dispatcher
-                                .seek(self.state.selected_deck, 10.0);
-                        }
                         KeyCode::Char('y') | KeyCode::Char('z') => {
                             self.audio_engine_dispatcher
                                 .tempo(self.state.selected_deck, 0.01);
@@ -142,6 +165,58 @@ impl App {
                         }
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
+                        }
+                        KeyCode::Char('<') => {
+                            let bpm = self.audio_engine_dispatcher.state.decks
+                                [self.state.selected_deck]
+                                .metadata
+                                .bpm;
+                            {
+                                self.audio_engine_dispatcher.jump(
+                                    self.state.selected_deck,
+                                    -32.0,
+                                    bpm as f32,
+                                )
+                            }
+                        }
+                        KeyCode::Char('>') => {
+                            let bpm = self.audio_engine_dispatcher.state.decks
+                                [self.state.selected_deck]
+                                .metadata
+                                .bpm;
+                            {
+                                self.audio_engine_dispatcher.jump(
+                                    self.state.selected_deck,
+                                    32.0,
+                                    bpm as f32,
+                                )
+                            }
+                        }
+                        KeyCode::Char(',') => {
+                            let bpm = self.audio_engine_dispatcher.state.decks
+                                [self.state.selected_deck]
+                                .metadata
+                                .bpm;
+                            {
+                                self.audio_engine_dispatcher.jump(
+                                    self.state.selected_deck,
+                                    -1.0,
+                                    bpm as f32,
+                                )
+                            }
+                        }
+                        KeyCode::Char('.') => {
+                            let bpm = self.audio_engine_dispatcher.state.decks
+                                [self.state.selected_deck]
+                                .metadata
+                                .bpm;
+                            {
+                                self.audio_engine_dispatcher.jump(
+                                    self.state.selected_deck,
+                                    1.0,
+                                    bpm as f32,
+                                )
+                            }
                         }
                         KeyCode::Enter => {
                             let selected_library_item =

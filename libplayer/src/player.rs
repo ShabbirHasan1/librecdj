@@ -1,17 +1,23 @@
 use crate::{
-    action::{Position, TempoKind},
+    action::{Direction, Position, TempoKind},
     ramping::Ramping,
     resampler::Resampler,
     sample_loader::SampleLoader,
     state::FileInfo,
     state::PlayerState,
     utils::fill_buffer,
-    CueKind, PlayerAction,
+    CueKind, NudgeKind, PlayerAction,
 };
 
 enum ShouldStop {
     Stop,
     StopTo(i64),
+}
+
+struct Nudging {
+    backup_tempo: f32,
+    backup_play: bool,
+    backup_reverse: bool,
 }
 
 pub struct Player {
@@ -23,6 +29,7 @@ pub struct Player {
 
     should_stop: Option<ShouldStop>,
     ramping: Option<Ramping>,
+    is_nudging: Option<Nudging>,
 }
 
 impl Player {
@@ -44,6 +51,7 @@ impl Player {
             temp_buffer_a_right,
             ramping: None,
             should_stop: None,
+            is_nudging: None,
         }
     }
 
@@ -319,13 +327,19 @@ impl Player {
                 };
                 self.resampler.set_tempo(self.state.tempo);
             }
-            PlayerAction::Load(path) => {
-                self.sample_loader
-                    .load(path)
-                    .expect("Failed loading file to sample loader");
-                self.state.playhead_samples = 0;
-                self.state.tempo = 1.0;
-            }
+            PlayerAction::Load(path) => match self.sample_loader.load(path) {
+                Ok(()) => {
+                    self.state.playhead_samples = 0;
+                    self.state.tempo = 1.0;
+                    self.should_stop = None;
+                    self.is_nudging = None;
+                    self.state.cue_pos = 0;
+                    self.state.cue = false;
+                }
+                Err(err) => {
+                    error!("Failed loading file to sample loader: {:?}", err)
+                }
+            },
             PlayerAction::Cue(cue_kind, position) => match cue_kind {
                 CueKind::Press => {
                     if self.state.cue {
@@ -373,7 +387,58 @@ impl Player {
                     }
                 },
             },
+            PlayerAction::Nudge(nudge_kind) => match nudge_kind {
+                NudgeKind::Enable {
+                    direction,
+                    tempo_playing,
+                    tempo_paused,
+                } => {
+                    if self.state.play {
+                        let backup_tempo = self.state.tempo;
+                        let backup_play = self.state.play;
+                        let backup_reverse = self.state.reverse;
+                        self.is_nudging = Some(Nudging {
+                            backup_tempo,
+                            backup_play,
+                            backup_reverse,
+                        });
 
+                        self.state.tempo *= match direction {
+                            Direction::Forward => tempo_playing,
+                            Direction::Backward => 1.0 - tempo_playing,
+                        };
+                        self.ramping = Some(Ramping::Up)
+                    } else {
+                        let backup_tempo = self.state.tempo;
+                        let backup_play = self.state.play;
+                        let backup_reverse = self.state.reverse;
+                        self.is_nudging = Some(Nudging {
+                            backup_tempo,
+                            backup_play,
+                            backup_reverse,
+                        });
+                        self.state.reverse = direction.to_reverse();
+                        self.state.tempo = tempo_paused;
+                        self.state.play = true;
+                        self.ramping = Some(Ramping::Up);
+                    }
+                }
+                NudgeKind::Disable => {
+                    if let Some(Nudging {
+                        backup_tempo,
+                        backup_play,
+                        backup_reverse,
+                    }) = self.is_nudging.take()
+                    {
+                        self.state.tempo = backup_tempo;
+                        if !backup_play {
+                            self.ramping = Some(Ramping::Down);
+                            self.should_stop = Some(ShouldStop::Stop);
+                        }
+                        self.state.reverse = backup_reverse;
+                    }
+                }
+            },
             _ => todo!(),
         }
     }

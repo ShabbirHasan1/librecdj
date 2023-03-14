@@ -1,13 +1,7 @@
 use std::time::Duration;
 
+use crate::action::Direction;
 use crate::HHMMSS;
-
-#[derive(Clone, Debug, Default, Copy)]
-pub enum Direction {
-    #[default]
-    Forward,
-    Backward,
-}
 
 #[derive(Clone, Debug, Default, Copy)]
 pub struct FileInfo {

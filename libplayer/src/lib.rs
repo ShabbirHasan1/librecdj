@@ -11,5 +11,5 @@ mod utils;
 
 pub use action::*;
 pub use player::*;
-pub use state::{Direction, PlayerState};
+pub use state::{FileInfo, PlayerState};
 pub use utils::HHMMSS;

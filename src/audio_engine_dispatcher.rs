@@ -1,5 +1,5 @@
 use crate::Metadata;
-use libplayer::{PlayerAction, PlayerState};
+use libplayer::{PlayerAction, PlayerState, Position, Unit};
 use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -156,6 +156,13 @@ impl AudioEngineDispatcher {
         self.to_audio_mpsc_tx
             .send(GuiToAudioMessage::Deck(deck_index, player_action))
             .expect("GUI to audio channel full!");
+    }
+
+    pub fn jump(&mut self, deck_index: usize, beat: f32, bpm: f32) {
+        self.deck_action(
+            deck_index,
+            PlayerAction::Seek(Position::Relative(Unit::Beat { beat, bpm })),
+        );
     }
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {
