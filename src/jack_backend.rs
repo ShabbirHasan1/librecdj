@@ -158,18 +158,6 @@ impl JackBackend {
             .port_by_name(&format!("{}:deck_d_R", crate::app_name()))
             .unwrap();
 
-        let out_system_1 = jack_client.port_by_name("system:playback_1").unwrap();
-        let out_system_2 = jack_client.port_by_name("system:playback_2").unwrap();
-
-        check_jack_connection(jack_client.connect_ports(&out_deck_a_l, &out_system_1), 1);
-        check_jack_connection(jack_client.connect_ports(&out_deck_a_r, &out_system_2), 2);
-        check_jack_connection(jack_client.connect_ports(&out_deck_b_l, &out_system_1), 1);
-        check_jack_connection(jack_client.connect_ports(&out_deck_b_r, &out_system_2), 2);
-        check_jack_connection(jack_client.connect_ports(&out_deck_c_l, &out_system_1), 1);
-        check_jack_connection(jack_client.connect_ports(&out_deck_c_r, &out_system_2), 2);
-        check_jack_connection(jack_client.connect_ports(&out_deck_d_l, &out_system_1), 1);
-        check_jack_connection(jack_client.connect_ports(&out_deck_d_r, &out_system_2), 2);
-
         JackBackend {
             _async_client: async_client,
         }
