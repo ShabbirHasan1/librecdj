@@ -14,10 +14,21 @@ use tui::{backend::Backend, Terminal};
 const TICK_RATE: Duration = Duration::from_millis(1000 / 30);
 
 #[derive(Default)]
+pub enum Screen {
+    #[default]
+    Main,
+    Log,
+    Exit,
+}
+
+#[derive(Default)]
 pub struct AppState {
     pub show_log: bool,
+
     pub selected_deck: usize,
     pub library_state: LibraryState,
+
+    pub screen: Screen,
 }
 
 pub struct App {
@@ -166,58 +177,18 @@ impl App {
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
                         }
-                        KeyCode::Char('<') => {
-                            let bpm = self.audio_engine_dispatcher.state.decks
-                                [self.state.selected_deck]
-                                .metadata
-                                .bpm;
-                            {
-                                self.audio_engine_dispatcher.jump(
-                                    self.state.selected_deck,
-                                    -32.0,
-                                    bpm as f32,
-                                )
-                            }
-                        }
-                        KeyCode::Char('>') => {
-                            let bpm = self.audio_engine_dispatcher.state.decks
-                                [self.state.selected_deck]
-                                .metadata
-                                .bpm;
-                            {
-                                self.audio_engine_dispatcher.jump(
-                                    self.state.selected_deck,
-                                    32.0,
-                                    bpm as f32,
-                                )
-                            }
-                        }
-                        KeyCode::Char(',') => {
-                            let bpm = self.audio_engine_dispatcher.state.decks
-                                [self.state.selected_deck]
-                                .metadata
-                                .bpm;
-                            {
-                                self.audio_engine_dispatcher.jump(
-                                    self.state.selected_deck,
-                                    -1.0,
-                                    bpm as f32,
-                                )
-                            }
-                        }
-                        KeyCode::Char('.') => {
-                            let bpm = self.audio_engine_dispatcher.state.decks
-                                [self.state.selected_deck]
-                                .metadata
-                                .bpm;
-                            {
-                                self.audio_engine_dispatcher.jump(
-                                    self.state.selected_deck,
-                                    1.0,
-                                    bpm as f32,
-                                )
-                            }
-                        }
+                        KeyCode::Char('<') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, -32.0),
+                        KeyCode::Char('>') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, 32.0),
+                        KeyCode::Char(',') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, -1.0),
+                        KeyCode::Char('.') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, 1.0),
                         KeyCode::Enter => {
                             let selected_library_item =
                                 &self.state.library_state.items[self.state.library_state.selected];

@@ -8,24 +8,31 @@ use tui::{
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget};
 
-use crate::{App, LibraryItem, LibraryState};
+use crate::{App, LibraryItem, LibraryState, Screen};
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
-    if app.state.show_log {
-        return ShowLogPopup(f);
-    }
-
-    Skeleton {
-        decks: (0..4)
-            .map(|i| DeckWidget::new(app, i))
-            .collect::<Vec<DeckWidget>>()
-            .try_into()
-            .unwrap(),
-        library: LibraryWidget::new(app, &app.state.library_state),
-    }
-    .show(f);
+    match app.state.screen {
+        Screen::Log => ShowLogPopup(f),
+        Screen::Exit => {}
+        Screen::Main => {
+            Skeleton {
+                decks: (0..4)
+                    .map(|i| DeckWidget::new(app, i))
+                    .collect::<Vec<DeckWidget>>()
+                    .try_into()
+                    .unwrap(),
+                library: LibraryWidget::new(app, &app.state.library_state),
+            }
+            .show(f);
+        }
+    };
 }
-
+#[allow(non_snake_case)]
+fn ShowExitPopup<B>(f: &mut Frame<B>, buf: &mut Buffer)
+where
+    B: tui::backend::Backend,
+{
+}
 #[allow(non_snake_case)]
 fn ShowLogPopup<B>(f: &mut Frame<B>)
 where

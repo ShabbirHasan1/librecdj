@@ -158,11 +158,14 @@ impl AudioEngineDispatcher {
             .expect("GUI to audio channel full!");
     }
 
-    pub fn jump(&mut self, deck_index: usize, beat: f32, bpm: f32) {
-        self.deck_action(
-            deck_index,
-            PlayerAction::Seek(Position::Relative(Unit::Beat { beat, bpm })),
-        );
+    pub fn jump(&mut self, deck_index: usize, beat: f32) {
+        let bpm = self.state.decks[deck_index].metadata.bpm as f32;
+        if bpm > 0.0 {
+            self.deck_action(
+                deck_index,
+                PlayerAction::Seek(Position::Relative(Unit::Beat { beat, bpm })),
+            );
+        }
     }
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {
