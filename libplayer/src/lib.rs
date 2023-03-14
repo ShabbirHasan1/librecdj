@@ -3,6 +3,7 @@ mod macros;
 mod action;
 mod constants;
 mod player;
+mod ramping;
 mod resampler;
 mod sample_loader;
 mod state;

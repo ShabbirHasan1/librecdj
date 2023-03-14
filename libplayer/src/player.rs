@@ -1,5 +1,6 @@
 use crate::{
     action::{Position, TempoKind},
+    ramping::Ramping,
     resampler::Resampler,
     sample_loader::SampleLoader,
     state::FileInfo,
@@ -8,12 +9,20 @@ use crate::{
     CueKind, PlayerAction,
 };
 
+enum ShouldStop {
+    Stop,
+    StopTo(i64),
+}
+
 pub struct Player {
     pub state: PlayerState,
     pub sample_loader: SampleLoader,
     resampler: Resampler,
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
+
+    should_stop: Option<ShouldStop>,
+    ramping: Option<Ramping>,
 }
 
 impl Player {
@@ -33,6 +42,8 @@ impl Player {
             resampler: Resampler::new(),
             temp_buffer_a_left,
             temp_buffer_a_right,
+            ramping: None,
+            should_stop: None,
         }
     }
 
@@ -55,7 +66,9 @@ impl Player {
             self.state.file_info = Some(FileInfo {
                 count_samples: self.sample_loader.samples.as_ref().unwrap().count_samples,
                 sample_rate: self.sample_loader.samples.as_ref().unwrap().rate,
-            })
+            });
+            // Also enable ramping to make sure we are not getting any clicks
+            self.ramping = Some(Ramping::Up);
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
@@ -111,6 +124,24 @@ impl Player {
             buffer_left,
             buffer_right,
         );
+
+        // Apply any ramping
+        if let Some(ramping) = self.ramping.take() {
+            ramping.apply(buffer_left);
+            ramping.apply(buffer_right);
+        }
+
+        // Stop happens always with one full buffer delay
+        // So that we can propery ramp out
+        if let Some(should_stop) = self.should_stop.take() {
+            match should_stop {
+                ShouldStop::Stop => {}
+                ShouldStop::StopTo(pos) => {
+                    self.state.playhead_samples = pos;
+                }
+            };
+            self.state.play = false;
+        }
 
         Ok(())
     }
@@ -248,11 +279,31 @@ impl Player {
                     Some(play) => play,
                     None => self.state.cue || !self.state.play,
                 };
+
+                // Make sure we properly ramp next time we process_and_fill
+                match play {
+                    true => self.ramping = Some(Ramping::Up),
+                    false => self.ramping = Some(Ramping::Down),
+                }
+
                 if play && self.state.cue {
                     // Disable cue if we are playing
                     self.state.cue = false;
+
+                    // Also don't ramp as we are already playing
+                    self.ramping = None;
                 }
-                self.state.play = play;
+
+                match play {
+                    true => {
+                        self.state.play = true;
+                        self.should_stop = None;
+                    }
+                    false => {
+                        self.state.play = true;
+                        self.should_stop = Some(ShouldStop::Stop);
+                    }
+                };
             }
             PlayerAction::Reverse(reverse) => {
                 self.state.reverse = reverse;
@@ -273,6 +324,7 @@ impl Player {
                     .load(path)
                     .expect("Failed loading file to sample loader");
                 self.state.playhead_samples = 0;
+                self.state.tempo = 1.0;
             }
             PlayerAction::Cue(cue_kind, position) => match cue_kind {
                 CueKind::Press => {
@@ -293,6 +345,7 @@ impl Player {
                             self.state.cue_pos = self.state.playhead_samples;
                         }
                     }
+                    self.ramping = Some(Ramping::Up);
                     self.state.cue = true;
                     self.state.play = true;
                 }
@@ -300,9 +353,9 @@ impl Player {
                     match self.state.cue {
                         true => {
                             // Reset play position to cue position
-                            self.state.playhead_samples = self.state.cue_pos;
                             self.state.cue = false;
-                            self.state.play = false;
+                            self.ramping = Some(Ramping::Down);
+                            self.should_stop = Some(ShouldStop::StopTo(self.state.cue_pos));
                         }
                         false => {
                             // Nothing to do
