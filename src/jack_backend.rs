@@ -1,6 +1,6 @@
 use crate::audio_engine;
 
-use log::{error, info};
+use log::info;
 
 /// JackProcessHandler responds to JACK's requests to generate new buffers
 /// of audio to pass to the audio interface (or another JACK client).
@@ -78,12 +78,6 @@ pub struct JackBackend {
     _async_client: jack::AsyncClient<(), JackProcessHandler>,
 }
 
-fn check_jack_connection(result: Result<(), jack::Error>, port_number: usize) {
-    if result.is_err() {
-        error!("Error connecting to JACK output system:playback_{port_number}: {result:?}");
-    }
-}
-
 impl JackBackend {
     pub fn new(audio_engine: audio_engine::AudioEngine) -> JackBackend {
         let (jack_client, _status) =
@@ -127,36 +121,6 @@ impl JackBackend {
         );
         let async_client = jack_client.activate_async((), process_handler).unwrap();
         // activate_async consumes the client but it is still needed below.
-        let jack_client = async_client.as_client();
-
-        // JACK2 requires that connections are made *after* the client starts processing
-        // and Pipewire JACK deadlocks if ports are connected in the process callback, so
-        // ports need to be connected here. However JackProcessHandler::new had to take
-        // ownership of the ports created above, so create new handles to the ports.
-        let out_deck_a_l = jack_client
-            .port_by_name(&format!("{}:deck_a_L", crate::app_name()))
-            .unwrap();
-        let out_deck_a_r = jack_client
-            .port_by_name(&format!("{}:deck_a_R", crate::app_name()))
-            .unwrap();
-        let out_deck_b_l = jack_client
-            .port_by_name(&format!("{}:deck_b_L", crate::app_name()))
-            .unwrap();
-        let out_deck_b_r = jack_client
-            .port_by_name(&format!("{}:deck_b_R", crate::app_name()))
-            .unwrap();
-        let out_deck_c_l = jack_client
-            .port_by_name(&format!("{}:deck_c_L", crate::app_name()))
-            .unwrap();
-        let out_deck_c_r = jack_client
-            .port_by_name(&format!("{}:deck_c_R", crate::app_name()))
-            .unwrap();
-        let out_deck_d_l = jack_client
-            .port_by_name(&format!("{}:deck_d_L", crate::app_name()))
-            .unwrap();
-        let out_deck_d_r = jack_client
-            .port_by_name(&format!("{}:deck_d_R", crate::app_name()))
-            .unwrap();
 
         JackBackend {
             _async_client: async_client,

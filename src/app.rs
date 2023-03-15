@@ -3,7 +3,7 @@ use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
-use libplayer::{Direction, FileInfo};
+use libplayer::{CueKind, Direction, NudgeKind, PlayerAction};
 use std::path::Path;
 use std::{
     io,
@@ -13,7 +13,7 @@ use tui::{backend::Backend, Terminal};
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 30);
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub enum Screen {
     #[default]
     Main,
@@ -23,8 +23,6 @@ pub enum Screen {
 
 #[derive(Default)]
 pub struct AppState {
-    pub show_log: bool,
-
     pub selected_deck: usize,
     pub library_state: LibraryState,
 
@@ -75,17 +73,17 @@ impl App {
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
-                            libplayer::PlayerAction::Cue(libplayer::CueKind::Reset, None),
+                            PlayerAction::Cue(CueKind::Reset, None),
                         );
                         continue;
                     } else if key.code == KeyCode::Char('q') {
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
-                            libplayer::PlayerAction::Cue(
+                            PlayerAction::Cue(
                                 if key.kind == KeyEventKind::Press {
-                                    libplayer::CueKind::Press
+                                    CueKind::Press
                                 } else {
-                                    libplayer::CueKind::Release
+                                    CueKind::Release
                                 },
                                 None,
                             ),
@@ -99,7 +97,7 @@ impl App {
                         if key.kind == KeyEventKind::Release {
                             self.audio_engine_dispatcher.deck_action(
                                 self.state.selected_deck,
-                                libplayer::PlayerAction::Nudge(libplayer::NudgeKind::Disable),
+                                PlayerAction::Nudge(NudgeKind::Disable),
                             );
                             continue;
                         }
@@ -123,7 +121,7 @@ impl App {
                             };
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
-                            libplayer::PlayerAction::Nudge(libplayer::NudgeKind::Enable {
+                            PlayerAction::Nudge(NudgeKind::Enable {
                                 direction,
                                 tempo_playing,
                                 tempo_paused,
@@ -135,7 +133,10 @@ impl App {
                     }
                     match key.code {
                         KeyCode::Esc => {
-                            return Ok(());
+                            self.state.screen = match self.state.screen {
+                                Screen::Exit => return Ok(()),
+                                _ => Screen::Exit,
+                            }
                         }
                         KeyCode::F(1) => {
                             self.state.selected_deck = 0;
@@ -150,12 +151,15 @@ impl App {
                             self.state.selected_deck = 3;
                         }
                         KeyCode::F(12) => {
-                            self.state.show_log = !self.state.show_log;
+                            self.state.screen = match self.state.screen {
+                                Screen::Log => Screen::Main,
+                                _ => Screen::Log,
+                            }
                         }
                         KeyCode::Char('w') => {
                             self.audio_engine_dispatcher.deck_action(
                                 self.state.selected_deck,
-                                libplayer::PlayerAction::Play(None, None),
+                                PlayerAction::Play(None, None),
                             );
                         }
                         KeyCode::Char('y') | KeyCode::Char('z') => {
@@ -226,7 +230,11 @@ impl App {
                 }
             }
 
-            //trace!("{:?}", self.audio_engine_dispatcher.state);
+            trace!(
+                "screen: {:?}, state: {:?}",
+                self.state.screen,
+                self.audio_engine_dispatcher.state
+            );
             if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
                 last_tick = Instant::now();

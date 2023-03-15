@@ -1,5 +1,4 @@
-use libplayer::{Player, PlayerAction, PlayerState, TempoKind};
-use libplayer::{Position, Unit};
+use libplayer::{Player, PlayerAction, PlayerState};
 
 use crate::read_metadata;
 use crate::Metadata;
@@ -11,21 +10,7 @@ use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
-    LoadFile {
-        deck_index: usize,
-        path: String,
-    },
-    PlayPauseClip {
-        deck_index: usize,
-    },
-    TempoChanged {
-        deck_index: usize,
-        value: f32,
-    },
-    ClipMoved {
-        deck_index: usize,
-        diff_seconds: f32,
-    },
+    LoadFile { deck_index: usize, path: String },
     Deck(usize, PlayerAction),
 }
 
@@ -121,33 +106,6 @@ impl AudioEngine {
                         .expect("GUI to audio channel full!");
 
                     deck.action(PlayerAction::Load(path));
-                }
-                GuiToAudioMessage::PlayPauseClip { deck_index } => {
-                    let deck = self
-                        .decks
-                        .get_mut(deck_index)
-                        .expect("Tried to load a clip to a deck that does not exist.");
-                    deck.action(PlayerAction::Play(None, None))
-                }
-                GuiToAudioMessage::TempoChanged { deck_index, value } => {
-                    let deck = self
-                        .decks
-                        .get_mut(deck_index)
-                        .expect("Tried to set volume of a deck that does not exist.");
-                    deck.action(PlayerAction::Tempo(TempoKind::Relative(value)));
-                }
-                GuiToAudioMessage::ClipMoved {
-                    deck_index,
-                    diff_seconds,
-                } => {
-                    let deck = self
-                        .decks
-                        .get_mut(deck_index)
-                        .expect("Tried to move a clip on a deck that does not exist.");
-
-                    deck.action(PlayerAction::Seek(Position::Relative(Unit::Time(
-                        diff_seconds,
-                    ))));
                 }
                 GuiToAudioMessage::Deck(deck_index, player_action) => {
                     let deck = self
