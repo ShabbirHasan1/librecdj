@@ -330,7 +330,6 @@ impl Player {
             PlayerAction::Load(path) => match self.sample_loader.load(path) {
                 Ok(()) => {
                     self.state.playhead_samples = 0;
-                    self.state.tempo = 1.0;
                     self.should_stop = None;
                     self.is_nudging = None;
                     self.state.cue_pos = 0;

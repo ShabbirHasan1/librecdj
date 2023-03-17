@@ -256,8 +256,8 @@ pub fn format_time_length(time_sec: f32) -> String {
     format!("{:02}:{:02}", minutes, seconds)
 }
 
-pub fn format_bpm(bpm: usize, tempo: f32) -> String {
-    format!("{:.02}", bpm as f32 * (1.0 / tempo))
+pub fn format_bpm(bpm: f32, tempo: f32) -> String {
+    format!("{:.02}", bpm * tempo)
 }
 #[cfg(test)]
 mod tests {
@@ -265,11 +265,11 @@ mod tests {
 
     #[test]
     fn test_format_time_elapsed() {
-        assert_eq!(format_time_elapsed(1.0), "00:01.00".to_string());
-        assert_eq!(format_time_elapsed(1.1), "00:01.10".to_string());
-        assert_eq!(format_time_elapsed(60.0), "01:00.00".to_string());
-        assert_eq!(format_time_elapsed(61.3), "01:01.30".to_string());
-        assert_eq!(format_time_elapsed(61.03), "01:01.03".to_string());
+        assert_eq!(format_time_elapsed(1.0), "+00:01.00".to_string());
+        assert_eq!(format_time_elapsed(1.1), "+00:01.10".to_string());
+        assert_eq!(format_time_elapsed(60.0), "+01:00.00".to_string());
+        assert_eq!(format_time_elapsed(61.3), "+01:01.30".to_string());
+        assert_eq!(format_time_elapsed(61.03), "+01:01.03".to_string());
         assert_eq!(format_time_elapsed(-61.03), "-01:01.03".to_string());
     }
 }

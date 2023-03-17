@@ -164,19 +164,19 @@ impl App {
                         }
                         KeyCode::Char('y') | KeyCode::Char('z') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.01);
+                                .tempo(self.state.selected_deck, -0.01);
                         }
                         KeyCode::Char('x') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.0001);
+                                .tempo(self.state.selected_deck, -0.0001);
                         }
                         KeyCode::Char('c') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.0001);
+                                .tempo(self.state.selected_deck, 0.0001);
                         }
                         KeyCode::Char('v') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.01);
+                                .tempo(self.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
@@ -197,12 +197,20 @@ impl App {
                             let selected_library_item =
                                 &self.state.library_state.items[self.state.library_state.selected];
                             if let LibraryItem::File(name) = selected_library_item {
-                                let path =
-                                    Path::new(&self.state.library_state.path).join(name.clone());
-                                self.audio_engine_dispatcher.load_clip(
-                                    self.state.selected_deck,
-                                    path.to_string_lossy().to_string(),
-                                );
+                                let deck_index = self.state.library_state.selected;
+                                let path = Path::new(&self.state.library_state.path)
+                                    .join(name.clone())
+                                    .to_string_lossy()
+                                    .to_string();
+
+                                self.audio_engine_dispatcher
+                                    .to_audio_mpsc_tx
+                                    .send(GuiToAudioMessage::LoadFile {
+                                        deck_index,
+                                        path,
+                                        sync_bpm: Some(128.0),
+                                    })
+                                    .expect("GUI to audio channel full!");
                             }
                         }
                         KeyCode::Up => {
