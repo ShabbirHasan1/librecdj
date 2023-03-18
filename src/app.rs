@@ -197,7 +197,7 @@ impl App {
                             let selected_library_item =
                                 &self.state.library_state.items[self.state.library_state.selected];
                             if let LibraryItem::File(name) = selected_library_item {
-                                let deck_index = self.state.library_state.selected;
+                                let deck_index = self.state.selected_deck;
                                 let path = Path::new(&self.state.library_state.path)
                                     .join(name.clone())
                                     .to_string_lossy()

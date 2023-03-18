@@ -31,6 +31,7 @@ pub struct State {
     pub buffer_size_frames: usize,
     pub time_elapsed: f32,
     pub decks: [Deck; 4],
+    pub main_bpm: Option<f32>,
 }
 
 impl Default for State {
@@ -44,6 +45,7 @@ impl Default for State {
             buffer_size_frames: 0,
             time_elapsed: 0.0,
             decks: [deck_a, deck_b, deck_c, deck_d],
+            main_bpm: None,
         }
     }
 }
