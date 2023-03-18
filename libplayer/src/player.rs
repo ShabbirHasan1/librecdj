@@ -248,27 +248,33 @@ impl Player {
         }
     }
 
+    // Update the tempo in state and resampler
+    pub fn set_tempo(&mut self, tempo: f32) {
+        self.state.tempo = tempo;
+        self.resampler.set_tempo(self.state.tempo);
+    }
+
     pub fn action(&mut self, action: PlayerAction) {
         debug!("Processing {:?}", action);
         match action {
-            PlayerAction::Seek(position) => match position {
-                Position::Absolute(position) => {
-                    let sample_rate = self
-                        .state
-                        .file_info
-                        .map_or_else(|| 0, |file_info| file_info.sample_rate as usize);
+            PlayerAction::Seek(position) => {
+                let sample_rate = match self.state.file_info {
+                    Some(file_info) => file_info.sample_rate,
+                    None => {
+                        error!("No file loaded yet!");
+                        return;
+                    }
+                };
 
-                    self.state.playhead_samples = position.to_sample(sample_rate);
+                match position {
+                    Position::Absolute(position) => {
+                        self.state.playhead_samples = position.to_sample(sample_rate);
+                    }
+                    Position::Relative(position) => {
+                        self.state.playhead_samples += position.to_sample(sample_rate);
+                    }
                 }
-                Position::Relative(position) => {
-                    let sample_rate = self
-                        .state
-                        .file_info
-                        .map_or_else(|| 0, |file_info| file_info.sample_rate as usize);
-
-                    self.state.playhead_samples += position.to_sample(sample_rate);
-                }
-            },
+            }
             PlayerAction::Play(play, position) => {
                 if let Some(position) = position {
                     if let Some(file_info) = self.state.file_info {
@@ -317,15 +323,11 @@ impl Player {
                 self.state.reverse = reverse;
             }
             PlayerAction::Tempo(tempo_kind) => {
-                match tempo_kind {
-                    TempoKind::Absolute(tempo_absolute) => {
-                        self.state.tempo = tempo_absolute;
-                    }
-                    TempoKind::Relative(tempo_relative) => {
-                        self.state.tempo += tempo_relative;
-                    }
+                let tempo = match tempo_kind {
+                    TempoKind::Absolute(tempo_absolute) => tempo_absolute,
+                    TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
                 };
-                self.resampler.set_tempo(self.state.tempo);
+                self.set_tempo(tempo);
             }
             PlayerAction::Load(path) => match self.sample_loader.load(path) {
                 Ok(()) => {
@@ -392,35 +394,45 @@ impl Player {
                     tempo_playing,
                     tempo_paused,
                 } => {
-                    if self.state.play {
-                        let backup_tempo = self.state.tempo;
-                        let backup_play = self.state.play;
-                        let backup_reverse = self.state.reverse;
-                        self.is_nudging = Some(Nudging {
-                            backup_tempo,
-                            backup_play,
-                            backup_reverse,
-                        });
-
-                        self.state.tempo *= match direction {
-                            Direction::Forward => tempo_playing,
-                            Direction::Backward => 1.0 - tempo_playing,
-                        };
-                        self.ramping = Some(Ramping::Up)
-                    } else {
-                        let backup_tempo = self.state.tempo;
-                        let backup_play = self.state.play;
-                        let backup_reverse = self.state.reverse;
-                        self.is_nudging = Some(Nudging {
-                            backup_tempo,
-                            backup_play,
-                            backup_reverse,
-                        });
-                        self.state.reverse = direction.to_reverse();
-                        self.state.tempo = tempo_paused;
-                        self.state.play = true;
-                        self.ramping = Some(Ramping::Up);
+                    // Make sure that we are not nudging already
+                    if self.is_nudging.is_some() {
+                        error!("We are already nudging!");
+                        return;
                     }
+
+                    // Backup current parameters that we might affect
+                    let backup_tempo = self.state.tempo;
+                    let backup_play = self.state.play;
+                    let backup_reverse = self.state.reverse;
+                    self.is_nudging = Some(Nudging {
+                        backup_tempo,
+                        backup_play,
+                        backup_reverse,
+                    });
+
+                    let tempo = if self.state.play {
+                        // Calculate tempo
+                        let tempo = self.state.tempo
+                            * match direction {
+                                Direction::Forward => 1.0 + tempo_playing,
+                                Direction::Backward => 1.0 - tempo_playing,
+                            };
+
+                        tempo
+                    } else {
+                        self.state.reverse = direction.to_reverse();
+
+                        self.state.play = true;
+
+                        // Enable ramping to prevent clicks
+                        self.ramping = Some(Ramping::Up);
+
+                        // Calculate tempo
+                        let tempo = self.state.tempo * (1.0 - tempo_paused);
+                        tempo
+                    };
+
+                    self.set_tempo(tempo);
                 }
                 NudgeKind::Disable => {
                     if let Some(Nudging {
@@ -429,12 +441,13 @@ impl Player {
                         backup_reverse,
                     }) = self.is_nudging.take()
                     {
-                        self.state.tempo = backup_tempo;
                         if !backup_play {
                             self.ramping = Some(Ramping::Down);
                             self.should_stop = Some(ShouldStop::Stop);
                         }
                         self.state.reverse = backup_reverse;
+
+                        self.set_tempo(backup_tempo);
                     }
                 }
             },

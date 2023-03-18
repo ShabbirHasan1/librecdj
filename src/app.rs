@@ -109,15 +109,15 @@ impl App {
                             };
                         let tempo_playing =
                             if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
-                                0.1
-                            } else {
                                 0.2
+                            } else {
+                                0.1
                             };
                         let tempo_paused =
                             if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
-                                0.01
-                            } else {
                                 0.2
+                            } else {
+                                0.4
                             };
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
@@ -239,9 +239,10 @@ impl App {
             }
 
             trace!(
-                "screen: {:?}, state: {:?}",
-                self.state.screen,
-                self.audio_engine_dispatcher.state
+                "tempo: {}",
+                self.audio_engine_dispatcher.state.decks[self.state.selected_deck]
+                    .player_state
+                    .tempo
             );
             if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
