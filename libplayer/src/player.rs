@@ -9,27 +9,42 @@ use crate::{
     CueKind, NudgeKind, PlayerAction,
 };
 
-enum ShouldStop {
-    Stop,
-    StopTo(i64),
-}
-
 struct Nudging {
     backup_tempo: f32,
     backup_play: bool,
     backup_reverse: bool,
 }
 
+// AfterEffects are getting executed in the end of [`Player::process()`]
+// This allows to modify [`Player`] for the next time process() is getting called.
+// This way we can stop/pause without clicks for example.
+#[derive(Clone, Copy)]
+enum AfterEffect {
+    SetPlay(bool),
+    SetPlayposition(i64),
+    SetRamping(Ramping),
+}
+
 pub struct Player {
     pub state: PlayerState,
     pub sample_loader: SampleLoader,
     resampler: Resampler,
+
+    // Some temporary buffers that we need for resampling
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
 
-    should_stop: Option<ShouldStop>,
+    // If set this allows to linearly ramp up or down the
+    // volume of the next buffer
     ramping: Option<Ramping>,
     is_nudging: Option<Nudging>,
+
+    // Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
+    //
+    // Currently this is limited to 16 effects and in case of an
+    // overrun the player will panic. We might want to increase this
+    // at some point and probably switch to an rtrb.
+    after_effects: [Option<AfterEffect>; 16],
 }
 
 impl Player {
@@ -50,8 +65,9 @@ impl Player {
             temp_buffer_a_left,
             temp_buffer_a_right,
             ramping: None,
-            should_stop: None,
             is_nudging: None,
+
+            after_effects: [None; 16],
         }
     }
 
@@ -139,16 +155,16 @@ impl Player {
             ramping.apply(buffer_right);
         }
 
-        // Stop happens always with one full buffer delay
-        // So that we can propery ramp out
-        if let Some(should_stop) = self.should_stop.take() {
-            match should_stop {
-                ShouldStop::Stop => {}
-                ShouldStop::StopTo(pos) => {
-                    self.state.playhead_samples = pos;
-                }
-            };
-            self.state.play = false;
+        // Execute all after effects
+        for after_effect in self.after_effects.clone() {
+            if let Some(after_effect) = after_effect {
+                self.execute_after_effect(&after_effect);
+            }
+        }
+
+        // Clear after effect queue
+        for after_effect in self.after_effects.iter_mut() {
+            *after_effect = None;
         }
 
         Ok(())
@@ -248,27 +264,62 @@ impl Player {
         }
     }
 
+    // Add an after effect to the after effects queue
+    fn add_after_effect(&mut self, effect: AfterEffect) {
+        // Find first free slot
+        for queue_pos in self.after_effects.iter_mut() {
+            if queue_pos.is_none() {
+                *queue_pos = Some(effect);
+                return;
+            }
+        }
+        panic!("After effect queue is already full!");
+    }
+
+    // Executes an after effect
+    fn execute_after_effect(&mut self, effect: &AfterEffect) {
+        match effect {
+            // Stop happens always with one full buffer delay
+            // So that we can propery ramp out
+            AfterEffect::SetPlay(play) => {
+                self.state.play = *play;
+            }
+            AfterEffect::SetPlayposition(play_position) => {
+                self.state.playhead_samples = *play_position;
+            }
+            AfterEffect::SetRamping(ramping) => {
+                self.ramping = Some(*ramping);
+            }
+        }
+    }
+
+    // Update the tempo in state and resampler
+    pub fn set_tempo(&mut self, tempo: f32) {
+        self.state.tempo = tempo;
+        self.resampler.set_tempo(self.state.tempo);
+    }
+
     pub fn action(&mut self, action: PlayerAction) {
         debug!("Processing {:?}", action);
         match action {
-            PlayerAction::Seek(position) => match position {
-                Position::Absolute(position) => {
-                    let sample_rate = self
-                        .state
-                        .file_info
-                        .map_or_else(|| 0, |file_info| file_info.sample_rate as usize);
+            PlayerAction::Seek(position) => {
+                let sample_rate = match self.state.file_info {
+                    Some(file_info) => file_info.sample_rate,
+                    None => {
+                        error!("No file loaded yet!");
+                        return;
+                    }
+                };
 
-                    self.state.playhead_samples = position.to_sample(sample_rate);
+                match position {
+                    Position::Absolute(position) => {
+                        self.state.playhead_samples = position.to_sample(sample_rate);
+                    }
+                    Position::Relative(position) => {
+                        self.state.playhead_samples += position.to_sample(sample_rate);
+                    }
                 }
-                Position::Relative(position) => {
-                    let sample_rate = self
-                        .state
-                        .file_info
-                        .map_or_else(|| 0, |file_info| file_info.sample_rate as usize);
-
-                    self.state.playhead_samples += position.to_sample(sample_rate);
-                }
-            },
+            }
             PlayerAction::Play(play, position) => {
                 if let Some(position) = position {
                     if let Some(file_info) = self.state.file_info {
@@ -305,33 +356,23 @@ impl Player {
                 match play {
                     true => {
                         self.state.play = true;
-                        self.should_stop = None;
                     }
-                    false => {
-                        self.state.play = true;
-                        self.should_stop = Some(ShouldStop::Stop);
-                    }
+                    false => self.add_after_effect(AfterEffect::SetPlay(false)),
                 };
             }
             PlayerAction::Reverse(reverse) => {
                 self.state.reverse = reverse;
             }
             PlayerAction::Tempo(tempo_kind) => {
-                match tempo_kind {
-                    TempoKind::Absolute(tempo_absolute) => {
-                        self.state.tempo = tempo_absolute;
-                    }
-                    TempoKind::Relative(tempo_relative) => {
-                        self.state.tempo += tempo_relative;
-                    }
+                let tempo = match tempo_kind {
+                    TempoKind::Absolute(tempo_absolute) => tempo_absolute,
+                    TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
                 };
-                self.resampler.set_tempo(self.state.tempo);
+                self.set_tempo(tempo);
             }
             PlayerAction::Load(path) => match self.sample_loader.load(path) {
                 Ok(()) => {
                     self.state.playhead_samples = 0;
-                    self.state.tempo = 1.0;
-                    self.should_stop = None;
                     self.is_nudging = None;
                     self.state.cue_pos = 0;
                     self.state.cue = false;
@@ -368,8 +409,10 @@ impl Player {
                         true => {
                             // Reset play position to cue position
                             self.state.cue = false;
+
                             self.ramping = Some(Ramping::Down);
-                            self.should_stop = Some(ShouldStop::StopTo(self.state.cue_pos));
+                            self.add_after_effect(AfterEffect::SetPlay(false));
+                            self.add_after_effect(AfterEffect::SetPlayposition(self.state.cue_pos));
                         }
                         false => {
                             // Nothing to do
@@ -378,8 +421,11 @@ impl Player {
                 }
                 CueKind::Reset => match self.state.play {
                     true => {
-                        self.state.playhead_samples = self.state.cue_pos;
                         self.state.cue = false;
+                        self.ramping = Some(Ramping::Down);
+
+                        self.add_after_effect(AfterEffect::SetPlayposition(self.state.cue_pos));
+                        self.add_after_effect(AfterEffect::SetRamping(Ramping::Up))
                     }
                     false => {
                         self.state.playhead_samples = self.state.cue_pos;
@@ -393,35 +439,44 @@ impl Player {
                     tempo_playing,
                     tempo_paused,
                 } => {
-                    if self.state.play {
-                        let backup_tempo = self.state.tempo;
-                        let backup_play = self.state.play;
-                        let backup_reverse = self.state.reverse;
-                        self.is_nudging = Some(Nudging {
-                            backup_tempo,
-                            backup_play,
-                            backup_reverse,
-                        });
+                    // Make sure that we are not nudging already
+                    if self.is_nudging.is_some() {
+                        error!("We are already nudging!");
+                        return;
+                    }
 
-                        self.state.tempo *= match direction {
-                            Direction::Forward => tempo_playing,
+                    // Backup current parameters that we might affect
+                    let backup_tempo = self.state.tempo;
+                    let backup_play = self.state.play;
+                    let backup_reverse = self.state.reverse;
+                    self.is_nudging = Some(Nudging {
+                        backup_tempo,
+                        backup_play,
+                        backup_reverse,
+                    });
+
+                    let tempo = if self.state.play {
+                        // Calculate tempo
+                        let relative_tempo = match direction {
+                            Direction::Forward => 1.0 + tempo_playing,
                             Direction::Backward => 1.0 - tempo_playing,
                         };
-                        self.ramping = Some(Ramping::Up)
+
+                        self.state.tempo * relative_tempo
                     } else {
-                        let backup_tempo = self.state.tempo;
-                        let backup_play = self.state.play;
-                        let backup_reverse = self.state.reverse;
-                        self.is_nudging = Some(Nudging {
-                            backup_tempo,
-                            backup_play,
-                            backup_reverse,
-                        });
                         self.state.reverse = direction.to_reverse();
-                        self.state.tempo = tempo_paused;
+
                         self.state.play = true;
+
+                        // Enable ramping to prevent clicks
                         self.ramping = Some(Ramping::Up);
-                    }
+
+                        // Calculate tempo
+                        let relative_tempo = 1.0 - tempo_paused;
+                        self.state.tempo * relative_tempo
+                    };
+
+                    self.set_tempo(tempo);
                 }
                 NudgeKind::Disable => {
                     if let Some(Nudging {
@@ -430,12 +485,13 @@ impl Player {
                         backup_reverse,
                     }) = self.is_nudging.take()
                     {
-                        self.state.tempo = backup_tempo;
                         if !backup_play {
                             self.ramping = Some(Ramping::Down);
-                            self.should_stop = Some(ShouldStop::Stop);
+                            self.add_after_effect(AfterEffect::SetPlay(false));
                         }
                         self.state.reverse = backup_reverse;
+
+                        self.set_tempo(backup_tempo);
                     }
                 }
             },

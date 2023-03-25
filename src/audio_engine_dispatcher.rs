@@ -31,6 +31,7 @@ pub struct State {
     pub buffer_size_frames: usize,
     pub time_elapsed: f32,
     pub decks: [Deck; 4],
+    pub main_bpm: Option<f32>,
 }
 
 impl Default for State {
@@ -44,6 +45,7 @@ impl Default for State {
             buffer_size_frames: 0,
             time_elapsed: 0.0,
             decks: [deck_a, deck_b, deck_c, deck_d],
+            main_bpm: None,
         }
     }
 }
@@ -52,7 +54,7 @@ pub struct AudioEngineDispatcher {
     stop: Arc<AtomicBool>,
     to_audio_dispatcher_thread: JoinHandle<()>,
     from_audio_dispatcher_thread: JoinHandle<()>,
-    to_audio_mpsc_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
+    pub to_audio_mpsc_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
     from_audio_mpsc_rx: crossbeam::channel::Receiver<AudioEngineToGUIMessage>,
     #[allow(dead_code)]
     from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
@@ -128,7 +130,11 @@ impl AudioEngineDispatcher {
 
     pub fn load_clip(&self, deck_index: usize, path: String) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::LoadFile { deck_index, path })
+            .send(GuiToAudioMessage::LoadFile {
+                deck_index,
+                path,
+                sync_bpm: None,
+            })
             .expect("GUI to audio channel full!");
     }
 

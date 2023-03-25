@@ -93,7 +93,7 @@ impl Resampler {
             if let Some(tempo) = self.set_tempo {
                 resampler_pack
                     .resampler
-                    .set_resample_ratio_relative(tempo as f64, false)
+                    .set_resample_ratio_relative(tempo.powi(-1) as f64, false)
                     .expect("Setting relative resample ratio failed");
                 self.set_tempo.take();
             }

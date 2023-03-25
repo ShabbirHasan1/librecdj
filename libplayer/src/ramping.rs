@@ -1,10 +1,11 @@
+#[derive(Clone, Copy)]
 pub enum Ramping {
     Up,
     Down,
 }
 
 impl Ramping {
-    pub fn apply(&self, buffer: &mut [f32; 1024]) {
+    pub fn apply(&self, buffer: &mut [f32]) {
         let buffer_size = buffer.len();
 
         let (mut i, a) = match self {

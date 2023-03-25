@@ -32,7 +32,11 @@ impl Library {
     pub fn new() -> Self {
         let (action_tx, action_rx) = channel::bounded(2);
         let (state_tx, state_rx) = channel::bounded(2);
-        Self::start_backend("/home/kerle/Musik".to_string(), state_tx, action_rx);
+        Self::start_backend(
+            "/home/kerle/Musik/Techno/2023/März".to_string(),
+            state_tx,
+            action_rx,
+        );
 
         action_tx
             .send(LibraryAction::Refresh)

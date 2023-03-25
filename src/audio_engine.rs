@@ -10,7 +10,11 @@ use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
-    LoadFile { deck_index: usize, path: String },
+    LoadFile {
+        deck_index: usize,
+        path: String,
+        sync_bpm: Option<f32>,
+    },
     Deck(usize, PlayerAction),
 }
 
@@ -92,13 +96,24 @@ impl AudioEngine {
     fn process_gui_messages(&mut self) {
         while self.from_gui_rx.slots() > 0 {
             match self.from_gui_rx.pop().unwrap() {
-                GuiToAudioMessage::LoadFile { deck_index, path } => {
+                GuiToAudioMessage::LoadFile {
+                    deck_index,
+                    path,
+                    sync_bpm,
+                } => {
                     let deck = self
                         .decks
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
 
                     let metadata = read_metadata(&path).unwrap();
+                    let mut tempo = 1.0;
+                    if metadata.bpm > 0.0 {
+                        if let Some(sync_bpm) = sync_bpm {
+                            tempo = calculate_tempo_to_match_bpm(metadata.bpm, sync_bpm);
+                        }
+                    }
+
                     self.to_gui_tx
                         .push(AudioEngineToGUIMessage::MetadataChanged(
                             deck_index, metadata,
@@ -106,6 +121,7 @@ impl AudioEngine {
                         .expect("GUI to audio channel full!");
 
                     deck.action(PlayerAction::Load(path));
+                    deck.action(PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)));
                 }
                 GuiToAudioMessage::Deck(deck_index, player_action) => {
                     let deck = self
@@ -116,5 +132,45 @@ impl AudioEngine {
                 }
             }
         }
+    }
+}
+
+fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
+    target_bpm / original_bpm
+}
+
+fn get_main_bpm(bpms: &Vec<f32>) -> Option<f32> {
+    let mut counters: Vec<(f32, usize)> = vec![];
+
+    for bpm in bpms.into_iter() {
+        if counters.is_empty() {
+            counters.push((*bpm, 1));
+            continue;
+        }
+
+        if let Some(position) = counters.iter().position(|c| c.0 == *bpm) {
+            counters[position].1 += 1;
+        } else {
+            counters.push((*bpm, 1));
+        }
+    }
+
+    counters.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+
+    if let Some((bpm, _count)) = counters.last() {
+        return Some(bpm.clone());
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::audio_engine::calculate_tempo_to_match_bpm;
+
+    #[test]
+    fn test_calculate_tempo_to_match_bpm() {
+        assert_eq!(calculate_tempo_to_match_bpm(100.0, 200.0), 2.0);
+        assert_eq!(calculate_tempo_to_match_bpm(100.0, 50.0), 0.5);
     }
 }

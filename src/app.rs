@@ -4,6 +4,7 @@ use crate::{
 };
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use libplayer::{CueKind, Direction, NudgeKind, PlayerAction};
+use std::collections::HashMap;
 use std::path::Path;
 use std::{
     io,
@@ -21,12 +22,19 @@ pub enum Screen {
     Exit,
 }
 
+#[derive(Default, Debug, Clone, Copy)]
+pub struct BeatState {
+    pub bpm: f32,
+}
+
 #[derive(Default)]
 pub struct AppState {
     pub selected_deck: usize,
     pub library_state: LibraryState,
 
     pub screen: Screen,
+    // 0 - 3 is decks, 4 is main bpm
+    pub beat: [BeatState; 5],
 }
 
 pub struct App {
@@ -59,6 +67,9 @@ impl App {
         let mut last_tick = Instant::now();
         loop {
             self.audio_engine_dispatcher.calculate_state();
+
+            // Recalculate AppState
+            self.calculate_state();
 
             self.library.update(&mut self.state.library_state);
 
@@ -109,15 +120,15 @@ impl App {
                             };
                         let tempo_playing =
                             if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
-                                0.1
-                            } else {
                                 0.2
+                            } else {
+                                0.1
                             };
                         let tempo_paused =
                             if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
-                                0.01
-                            } else {
                                 0.2
+                            } else {
+                                0.4
                             };
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
@@ -164,19 +175,19 @@ impl App {
                         }
                         KeyCode::Char('y') | KeyCode::Char('z') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.01);
+                                .tempo(self.state.selected_deck, -0.01);
                         }
                         KeyCode::Char('x') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.0001);
+                                .tempo(self.state.selected_deck, -0.0001);
                         }
                         KeyCode::Char('c') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.0001);
+                                .tempo(self.state.selected_deck, 0.0001);
                         }
                         KeyCode::Char('v') => {
                             self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.01);
+                                .tempo(self.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
@@ -197,12 +208,26 @@ impl App {
                             let selected_library_item =
                                 &self.state.library_state.items[self.state.library_state.selected];
                             if let LibraryItem::File(name) = selected_library_item {
-                                let path =
-                                    Path::new(&self.state.library_state.path).join(name.clone());
-                                self.audio_engine_dispatcher.load_clip(
-                                    self.state.selected_deck,
-                                    path.to_string_lossy().to_string(),
-                                );
+                                let deck_index = self.state.selected_deck;
+                                let path = Path::new(&self.state.library_state.path)
+                                    .join(name.clone())
+                                    .to_string_lossy()
+                                    .to_string();
+
+                                let main_bpm = self.state.beat[4].bpm;
+                                let sync_bpm = if main_bpm == 0.0 {
+                                    None
+                                } else {
+                                    Some(main_bpm)
+                                };
+                                self.audio_engine_dispatcher
+                                    .to_audio_mpsc_tx
+                                    .send(GuiToAudioMessage::LoadFile {
+                                        deck_index,
+                                        path,
+                                        sync_bpm,
+                                    })
+                                    .expect("GUI to audio channel full!");
                             }
                         }
                         KeyCode::Up => {
@@ -231,14 +256,49 @@ impl App {
             }
 
             trace!(
-                "screen: {:?}, state: {:?}",
-                self.state.screen,
-                self.audio_engine_dispatcher.state
+                "tempo: {}",
+                self.audio_engine_dispatcher.state.decks[self.state.selected_deck]
+                    .player_state
+                    .tempo
             );
             if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
                 last_tick = Instant::now();
             }
+        }
+    }
+
+    fn calculate_state(&mut self) {
+        let mut count_bpm = [(0.0, 0); 4];
+        for i in 0..4 {
+            let original_bpm = self.audio_engine_dispatcher.state.decks[i].metadata.bpm;
+            let tempo = self.audio_engine_dispatcher.state.decks[i]
+                .player_state
+                .tempo;
+            let bpm = original_bpm * tempo;
+            self.state.beat[i].bpm = bpm;
+            if bpm == 0.0 {
+                continue;
+            }
+            for c in 0..4 {
+                if count_bpm[c].0 == bpm {
+                    count_bpm[c].1 += 1;
+                    break;
+                } else if count_bpm[c].0 == 0.0 {
+                    count_bpm[c].0 = bpm;
+                    count_bpm[c].1 = 1;
+                    break;
+                }
+            }
+        }
+
+        count_bpm.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        debug!("count_bpm: {:?}", count_bpm);
+
+        if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
+            self.state.beat[4].bpm = 0.0;
+        } else {
+            self.state.beat[4].bpm = count_bpm.last().unwrap().0;
         }
     }
 }

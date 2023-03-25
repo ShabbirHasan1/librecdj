@@ -7,7 +7,7 @@ use symphonia::core::probe::Hint;
 pub struct Metadata {
     pub artist: String,
     pub title: String,
-    pub bpm: usize,
+    pub bpm: f32,
     pub key: String,
     pub comment: String,
 }
@@ -39,7 +39,7 @@ pub fn read_metadata(file_path: &str) -> Option<Metadata> {
             } else if tag.key == "TIT2" {
                 metadata.title = tag.value.to_string();
             } else if tag.key == "TBPM" {
-                metadata.bpm = tag.value.to_string().parse().unwrap_or(0);
+                metadata.bpm = tag.value.to_string().parse().unwrap_or(0.0);
             } else if tag.key == "TKEY" {
                 metadata.key = tag.value.to_string();
             } else if tag.key == "COMM!eng" {
