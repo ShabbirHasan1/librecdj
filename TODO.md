@@ -1,17 +1,31 @@
 # ToDo
 
-Priority 1
-- [ ] Ramping
+## Done 
+- [x] Ramping
 - [x] Cueing
-- [ ] Nudging
+- [x] Nudging
+- [x] Quantized beat jump
+- [x] BPM Sync on load
+- [x] beat & bar counter
 
-Priority 2
-- [ ] Beat jump
-- [ ] Looping
+## Next
+- [ ] Looping 
+- [ ] Quit dialog
+- [ ] Bug: Beat counter goes up to 5?
+- [ ] Save cue pos to file
 
 
-No Priority
-- [ ] Reverse
+## Ideas
+- Cue pos = first beat pos?
+- State recovery
+  - Save periodically:
+    - selected folder
+    - loaded files
+    - positions
+    - etc
+  - On startup recover
+  - This could help to recover from panics/failures?
+- [ ] Reverse Controls
 - [ ] Slip
 - [ ] Spin Back/Forward
 
