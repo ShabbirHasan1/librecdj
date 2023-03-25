@@ -167,7 +167,7 @@ impl Widget for DeckWidget {
         };
 
         buf.set_string(
-            area.x + 2,
+            area.x + 4,
             area.y + 1,
             format!(
                 "{} / {}",
@@ -185,10 +185,16 @@ impl Widget for DeckWidget {
             Style::default(),
         );
         buf.set_string(
-            area.x + 2,
+            area.x + 4,
             area.y + 2,
+            format_beat_position(self.position),
+            Style::default(),
+        );
+        buf.set_string(
+            area.x + 4,
+            area.y + 3,
             format!(
-                "{}{:.03}% {:.02} BPM ",
+                "{}{:.03}%     {:.02} BPM ",
                 if self.deck.player_state.tempo < 0.0 {
                     '-'
                 } else {
@@ -201,18 +207,7 @@ impl Widget for DeckWidget {
         );
 
         buf.set_string(
-            area.x + 2,
-            area.y + 3,
-            format!(
-                "{:.01}/{:.00}",
-                self.position.beat(),
-                self.position.bar(4.0),
-            ),
-            Style::default(),
-        );
-
-        buf.set_string(
-            area.x + 2,
+            area.x + 4,
             area.y + 4,
             self.deck.metadata.comment,
             Style::default(),
@@ -328,6 +323,14 @@ pub fn format_time_length(time_sec: f32) -> String {
 
 pub fn format_bpm(bpm: f32, tempo: f32) -> String {
     format!("{:.02}", bpm * tempo)
+}
+
+pub fn format_beat_position(beat_position: BeatPosition) -> String {
+    let mut beat = format!("{:.01}", beat_position.beat());
+    if beat == "5.0" {
+        beat = "1.0".to_string();
+    }
+    format!(" {}      / {:.00}", beat, beat_position.bar(4.0),)
 }
 #[cfg(test)]
 mod tests {

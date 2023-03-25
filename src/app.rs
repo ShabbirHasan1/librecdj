@@ -310,6 +310,13 @@ impl App {
         let mut count_bpm = [(0.0, 0); 4];
 
         for i in 0..4 {
+            let is_playing = self.audio_engine_dispatcher.state.decks[i]
+                .player_state
+                .play;
+            if !is_playing {
+                continue;
+            }
+
             let original_bpm = self.audio_engine_dispatcher.state.decks[i].metadata.bpm;
             let tempo = self.audio_engine_dispatcher.state.decks[i]
                 .player_state
