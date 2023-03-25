@@ -16,7 +16,8 @@ struct Nudging {
 }
 
 // AfterEffects are getting executed in the end of [`Player::process()`]
-// This allows to modify the player after the next buffer got filled.
+// This allows to modify [`Player`] for the next time process() is getting called.
+// This way we can stop/pause without clicks for example.
 #[derive(Clone, Copy)]
 enum AfterEffect {
     SetPlay(bool),
@@ -38,7 +39,8 @@ pub struct Player {
     ramping: Option<Ramping>,
     is_nudging: Option<Nudging>,
 
-    // Queue of [`AfterEffect`]
+    // Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
+    //
     // Currently this is limited to 16 effects and in case of an
     // overrun the player will panic. We might want to increase this
     // at some point and probably switch to an rtrb.
