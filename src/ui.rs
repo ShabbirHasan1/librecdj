@@ -218,14 +218,28 @@ impl Widget for DeckWidget {
 #[derive(Debug)]
 pub struct LibraryWidget<'a> {
     library_state: &'a LibraryState,
+    selected_deck_short: char,
 }
 
 impl<'a> LibraryWidget<'a> {
-    fn new(_app: &'a App, library_state: &'a LibraryState) -> Self {
-        LibraryWidget { library_state }
+    fn new(app: &'a App, library_state: &'a LibraryState) -> Self {
+        LibraryWidget {
+            library_state,
+            selected_deck_short: match app.state.selected_deck {
+                0 => 'A',
+                1 => 'B',
+                2 => 'C',
+                3 => 'D',
+                _ => panic!("Invalid selected deck"),
+            },
+        }
     }
     fn render_track_line(&self, selected: bool, item: LibraryItem) -> String {
-        let selected = if selected { ">" } else { " " };
+        let selected = if selected {
+            format!("{}>", self.selected_deck_short).to_string()
+        } else {
+            "  ".to_string()
+        };
         let name = match item {
             LibraryItem::File(name) => name,
             LibraryItem::Dir(name) => name,
