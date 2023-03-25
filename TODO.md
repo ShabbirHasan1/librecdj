@@ -9,21 +9,24 @@
 - [x] beat & bar counter
 - [x] Bug: Beat counter goes up to 5?
 - [x] Bug: Main bpm takes paused tracks into account
+- [x] Quit dialog
 
 ## Next
 - [ ] Looping 
-- [ ] Quit dialog
-- [ ] Escape for ejecting a track?
 - [ ] Save cue pos to file
+- [x] Set first beat pos (maybe just use the cue_pos?)
 
 
 ## Low priority
 - [ ] clicking on loading file
+- [ ] Escape for ejecting a track?
 
 
 ## Ideas
-- Cue pos = first beat pos?
-- State recovery
+- [ ] Reverse Controls
+- [ ] Slip
+- [ ] Spin Back/Forward
+- [ ] State recovery
   - Save periodically:
     - selected folder
     - loaded files
@@ -31,8 +34,3 @@
     - etc
   - On startup recover
   - This could help to recover from panics/failures?
-- [ ] Reverse Controls
-- [ ] Slip
-- [ ] Spin Back/Forward
-
-- 

@@ -36,19 +36,34 @@ where
 {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(5)])
+        .constraints([
+            Constraint::Percentage(33),
+            Constraint::Length(5),
+            Constraint::Percentage(33),
+        ])
         .split(f.size());
 
-    let area = chunks[0];
-    let mut buf = Buffer::empty(area);
+    f.render_widget(ExitPopupWidget {}, chunks[1]);
+}
 
-    let block = Block::default()
-        .title("Decks")
-        .borders(Borders::TOP | Borders::LEFT)
-        .border_type(BorderType::Plain)
-        .border_style(Style::default().fg(Color::Black));
+struct ExitPopupWidget {}
 
-    block.render(area, &mut buf);
+impl Widget for ExitPopupWidget {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let block = Block::default()
+            .title(" QUIT ")
+            .borders(Borders::TOP | Borders::LEFT | Borders::BOTTOM | Borders::RIGHT)
+            .border_type(BorderType::Plain)
+            .border_style(Style::default().fg(Color::Black));
+
+        block.render(area, buf);
+        buf.set_string(
+            area.x + 2,
+            area.y + 2,
+            "Press END again to exit",
+            Style::default(),
+        );
+    }
 }
 
 #[allow(non_snake_case)]
@@ -88,11 +103,11 @@ impl<'a> Skeleton<'a> {
             .direction(Direction::Vertical)
             .constraints([
                 Constraint::Length(1),
-                Constraint::Length(5),
-                Constraint::Length(5),
-                Constraint::Length(5),
-                Constraint::Length(5),
-                Constraint::Length(79),
+                Constraint::Length(6),
+                Constraint::Length(6),
+                Constraint::Length(6),
+                Constraint::Length(6),
+                Constraint::Length(75),
             ])
             .split(f.size());
 
@@ -140,20 +155,22 @@ impl Widget for DeckWidget {
         };
         let block = Block::default()
             .title(title)
-            .borders(Borders::TOP | Borders::LEFT)
+            .borders(Borders::LEFT)
             .border_type(BorderType::Plain)
-            .border_style(if self.is_selected {
-                Style::default().fg(Color::Green)
-            } else {
-                Style::default().fg(Color::Black)
-            });
+            .border_style(Style::default().fg(Color::Black));
 
         block.render(area, buf);
         buf.set_string(
             area.x,
             area.y + 2,
             self.deck.deck_short.to_string(),
-            Style::default().add_modifier(Modifier::BOLD),
+            if self.is_selected {
+                Style::default().add_modifier(Modifier::BOLD).fg(Color::Red)
+            } else {
+                Style::default()
+                    .add_modifier(Modifier::BOLD)
+                    .fg(Color::Black)
+            },
         );
 
         let (position, duration) = if let Some(file_info) = self.deck.player_state.file_info {
@@ -252,7 +269,7 @@ impl<'a> Widget for LibraryWidget<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
             .title(format!(" {} ", self.library_state.path))
-            .borders(Borders::TOP | Borders::LEFT)
+            .borders(Borders::LEFT)
             .border_type(BorderType::Plain);
         debug!("area.height: {}", area.height);
 
@@ -269,7 +286,7 @@ impl<'a> Widget for LibraryWidget<'a> {
                 || track_i < 0
                 || self.library_state.items.is_empty()
             {
-                "".to_string()
+                "   ...".to_string()
             } else {
                 let track_i = track_i as usize;
                 let item = self.library_state.items[track_i].clone();
@@ -307,6 +324,11 @@ impl Widget for TopBar {
 
         let bpm_text = format!("bpm: {:3.02}", self.main_beat.bpm);
 
+        let block = Block::default()
+            .borders(Borders::LEFT)
+            .border_type(BorderType::Plain);
+
+        block.render(area, buf);
         buf.set_string(
             area.x + area.width - bpm_text.len() as u16 - 2,
             area.y,

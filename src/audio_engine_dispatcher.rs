@@ -171,7 +171,7 @@ impl AudioEngineDispatcher {
     }
 
     pub fn jump(&mut self, deck_index: usize, beat: f32) {
-        let bpm = self.state.decks[deck_index].metadata.bpm as f32;
+        let bpm = self.state.decks[deck_index].metadata.bpm;
         if bpm > 0.0 {
             self.deck_action(
                 deck_index,
@@ -185,5 +185,12 @@ impl AudioEngineDispatcher {
         self.to_audio_dispatcher_thread.join()?;
         self.from_audio_dispatcher_thread.join()?;
         Ok(())
+    }
+
+    pub fn sample_rate_of_deck(&self, deck_index: usize) -> Option<usize> {
+        let deck = &self.state.decks[deck_index];
+        deck.player_state
+            .file_info
+            .map(|file_info| file_info.sample_rate)
     }
 }

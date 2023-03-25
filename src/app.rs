@@ -14,7 +14,7 @@ use tui::{backend::Backend, Terminal};
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 30);
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 pub enum Screen {
     #[default]
     Main,
@@ -79,9 +79,16 @@ impl App {
             let timeout = TICK_RATE
                 .checked_sub(last_tick.elapsed())
                 .unwrap_or_else(|| Duration::from_secs(0));
+
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
                     debug!("Key press: {:?} {:?} {:?}", key.code, key.kind, key.state);
+
+                    if self.state.screen == Screen::Exit && key.code != KeyCode::End {
+                        self.state.screen = Screen::Main;
+                        continue;
+                    }
+
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
@@ -144,13 +151,11 @@ impl App {
                         continue;
                     }
                     match key.code {
-                        KeyCode::Esc => {
-                            /*
+                        KeyCode::End => {
                             self.state.screen = match self.state.screen {
                                 Screen::Exit => return Ok(()),
                                 _ => Screen::Exit,
                             }
-                            */
                         }
                         KeyCode::F(1) => {
                             self.state.selected_deck = 0;
@@ -284,21 +289,27 @@ impl App {
                 .player_state
                 .tempo;
             let bpm = (original_bpm * tempo) as f64;
-            let position_secs = if let Some(file_info) = self.audio_engine_dispatcher.state.decks[i]
-                .player_state
-                .file_info
-            {
+            let sample_rate = self.audio_engine_dispatcher.sample_rate_of_deck(i);
+            let position_secs = if let Some(sample_rate) = sample_rate {
                 self.audio_engine_dispatcher.state.decks[i]
                     .player_state
                     .playhead_samples as f64
-                    / file_info.sample_rate as f64
+                    / sample_rate as f64
             } else {
                 0.0
             };
             self.state.beat[i].bpm = bpm as f32;
+            let cue_pos_secs = if let Some(sample_rate) = sample_rate {
+                self.audio_engine_dispatcher.state.decks[i]
+                    .player_state
+                    .cue_pos as f64
+                    / sample_rate as f64
+            } else {
+                0.0
+            };
             self.state.positions[i] = BeatPosition {
                 position_secs,
-                first_beat_secs: 0.0,
+                first_beat_secs: cue_pos_secs,
                 bpm,
             }
         }
