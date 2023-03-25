@@ -81,7 +81,7 @@ impl App {
                 .unwrap_or_else(|| Duration::from_secs(0));
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
-                    debug!("Key press: {:?} {:?}", key.code, key.kind);
+                    debug!("Key press: {:?} {:?} {:?}", key.code, key.kind, key.state);
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                         self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
@@ -145,10 +145,12 @@ impl App {
                     }
                     match key.code {
                         KeyCode::Esc => {
+                            /*
                             self.state.screen = match self.state.screen {
                                 Screen::Exit => return Ok(()),
                                 _ => Screen::Exit,
                             }
+                            */
                         }
                         KeyCode::F(1) => {
                             self.state.selected_deck = 0;
@@ -193,18 +195,30 @@ impl App {
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
                         }
-                        KeyCode::Char('<') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, -32.0),
-                        KeyCode::Char('>') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, 32.0),
-                        KeyCode::Char(',') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, -1.0),
-                        KeyCode::Char('.') => self
+                        KeyCode::Char('m') => self
                             .audio_engine_dispatcher
                             .jump(self.state.selected_deck, 1.0),
+                        KeyCode::Char('M') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, -1.0),
+                        KeyCode::Char(',') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, 4.0),
+                        KeyCode::Char('<') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, -4.0),
+                        KeyCode::Char('.') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, 16.0),
+                        KeyCode::Char('>') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, -16.0),
+                        KeyCode::Char('/') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, 32.0),
+                        KeyCode::Char('?') => self
+                            .audio_engine_dispatcher
+                            .jump(self.state.selected_deck, -32.0),
                         KeyCode::Enter => {
                             let selected_library_item =
                                 &self.state.library_state.items[self.state.library_state.selected];
@@ -256,12 +270,6 @@ impl App {
                 }
             }
 
-            trace!(
-                "tempo: {}",
-                self.audio_engine_dispatcher.state.decks[self.state.selected_deck]
-                    .player_state
-                    .tempo
-            );
             if last_tick.elapsed() >= TICK_RATE {
                 self.on_tick();
                 last_tick = Instant::now();
@@ -322,7 +330,6 @@ impl App {
             }
         }
         count_bpm.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-        debug!("count_bpm: {:?}", count_bpm);
 
         if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
             0.0

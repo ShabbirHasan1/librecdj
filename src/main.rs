@@ -13,7 +13,10 @@ use crossterm::terminal;
 #[macro_use]
 extern crate log;
 
-use std::{error::Error, io};
+use std::{
+    error::Error,
+    io::{self, Stdout},
+};
 use tui::{backend::CrosstermBackend, Terminal};
 
 mod app;
@@ -46,10 +49,29 @@ fn restore_terminal() {
 
     // restore terminal
     terminal::disable_raw_mode().unwrap();
-    execute!(stdout, LeaveAlternateScreen).unwrap();
-    execute!(stdout, DisableMouseCapture).unwrap();
-    execute!(stdout, cursor::Show).unwrap();
-    execute!(stdout, PopKeyboardEnhancementFlags).unwrap();
+    execute!(
+        stdout,
+        LeaveAlternateScreen,
+        DisableMouseCapture,
+        cursor::Show,
+        PopKeyboardEnhancementFlags
+    )
+    .unwrap();
+}
+
+fn init_terminal(stdout: &mut Stdout) -> Result<(), Box<dyn Error>> {
+    // setup terminal
+    enable_raw_mode()?;
+    execute!(
+        stdout,
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES),
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES),
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::REPORT_EVENT_TYPES),
+    )?;
+
+    Ok(())
 }
 
 fn register_panic_hook() {
@@ -60,15 +82,8 @@ fn register_panic_hook() {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // setup terminal
-    enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
-
-    execute!(
-        stdout,
-        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::REPORT_EVENT_TYPES)
-    )?;
+    init_terminal(&mut stdout)?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
