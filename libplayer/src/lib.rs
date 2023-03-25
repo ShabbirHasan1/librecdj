@@ -12,4 +12,4 @@ mod utils;
 pub use action::*;
 pub use player::*;
 pub use state::{FileInfo, PlayerState};
-pub use utils::HHMMSS;
+pub use utils::{BeatPosition, HHMMSS};

@@ -1,3 +1,4 @@
+use libplayer::BeatPosition;
 use tui::{
     backend::Backend,
     buffer::Buffer,
@@ -110,6 +111,7 @@ pub struct DeckWidget {
     is_selected: bool,
     deck: Deck,
     beat: BeatState,
+    position: BeatPosition,
 }
 
 impl DeckWidget {
@@ -117,11 +119,13 @@ impl DeckWidget {
         let is_selected = app.state.selected_deck == i;
         let deck = app.audio_engine_dispatcher.state.decks[i].clone();
         let beat = app.state.beat[i].clone();
+        let position = app.state.positions[i].clone();
 
         DeckWidget {
             deck,
             is_selected,
             beat,
+            position,
         }
     }
 }
@@ -170,12 +174,12 @@ impl Widget for DeckWidget {
                 if let Some(position) = position {
                     format_time_elapsed(position)
                 } else {
-                    "--".to_string()
+                    " --:--:--".to_string()
                 },
                 if let Some(duration) = duration {
                     format_time_length(duration)
                 } else {
-                    "--".to_string()
+                    "--:--".to_string()
                 }
             ),
             Style::default(),
@@ -199,6 +203,17 @@ impl Widget for DeckWidget {
         buf.set_string(
             area.x + 2,
             area.y + 3,
+            format!(
+                "{:.01}/{:.00}",
+                self.position.beat(),
+                self.position.bar(4.0),
+            ),
+            Style::default(),
+        );
+
+        buf.set_string(
+            area.x + 2,
+            area.y + 4,
             self.deck.metadata.comment,
             Style::default(),
         );

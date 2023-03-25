@@ -28,7 +28,7 @@ pub struct Resampler {
 
 impl Resampler {
     pub fn new() -> Self {
-        let (send_request, mut recv_request) = rtrb::RingBuffer::<Request>::new(2);
+        let (send_request, mut recv_request) = rtrb::RingBuffer::<Request>::new(8);
         let (mut send_resampler_pack, recv_resampler_pack) = rtrb::RingBuffer::new(2);
 
         // Spawn thread creating resampler and allocating temporary buffers

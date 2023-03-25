@@ -52,9 +52,54 @@ impl HHMMSS for Duration {
     }
 }
 
+/// This represents the position inside a track if we have bpm and beatgrid/first beat
+/// information.
+/// BPM = Beats per Minute
+/// Bar = 4 beats
+/// Phrase = 4 bars
+#[derive(Default, Debug, Clone, Copy)]
+pub struct BeatPosition {
+    pub position_secs: f64,
+    pub first_beat_secs: f64,
+    pub bpm: f64,
+}
+
+impl BeatPosition {
+    /// Returns the lenght of one beat in seconds
+    fn one_beat_secs(&self) -> f64 {
+        60.0 / self.bpm
+    }
+
+    fn absolute_beat(&self) -> f64 {
+        let one_beat_secs = self.one_beat_secs();
+        let position_sub_first_beat_secs = self.position_secs - self.first_beat_secs;
+
+        1.0 + position_sub_first_beat_secs / one_beat_secs
+    }
+
+    /// Calculate the beat (1,2,3,4) inside the current bar.
+    /// It's a f64 >= 1.0 and <5.0
+    /// 1.0 is the first, 2.0 the second... and 4.0 the fourth.
+    pub fn beat(&self) -> f64 {
+        let beats = self.absolute_beat();
+        1.0 + (beats - 1.0).rem_euclid(4.0)
+    }
+
+    /// Calculates the current bar. It wraps back to zero every time bar_length is reached.
+    pub fn bar(&self, bar_length: f64) -> f64 {
+        let beats = self.absolute_beat();
+        let floored_beats_div_four = ((beats - 1.0) / bar_length).floor();
+        1.0 + floored_beats_div_four.rem_euclid(bar_length)
+    }
+}
+
 #[cfg(test)]
 mod test {
     use crate::utils::fill_buffer;
+
+    use super::BeatPosition;
+
+    const TOLERANCE: f64 = 0.000001;
 
     #[test]
     fn test_fill_buffer() {
@@ -93,5 +138,124 @@ mod test {
         let mut output = [-1.0; 8];
         fill_buffer(16, 8, &input, &mut output);
         assert_eq!(output, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn test_beat_position() {
+        assert_eq!(1.0_f32.rem_euclid(4.0), 1.0);
+        assert_eq!(2.0_f32.rem_euclid(4.0), 2.0);
+        assert_eq!(3.0_f32.rem_euclid(4.0), 3.0);
+        assert_eq!(4.0_f32.rem_euclid(4.0), 0.0);
+        assert_eq!(5.0_f32.rem_euclid(4.0), 1.0);
+        assert_eq!(6.0_f32.rem_euclid(4.0), 2.0);
+        assert_eq!(7.0_f32.rem_euclid(4.0), 3.0);
+        assert_eq!(8.0_f32.rem_euclid(4.0), 0.0);
+        assert_eq!(9.0_f32.rem_euclid(4.0), 1.0);
+
+        let bpm = 138.0;
+        let length_secs = 6.04 * 60.0;
+        let one_beat_secs = 60.0 / bpm;
+
+        let first_beat_secs = 1.2;
+
+        // Test first beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq!(beat_position.absolute_beat(), 1.0);
+        assert_eq!(beat_position.beat(), 1.0);
+        assert_eq!(beat_position.bar(4.0) as i64, 1);
+
+        // Test second beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 1.0 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        println!("{} {}", one_beat_secs, first_beat_secs + one_beat_secs);
+
+        assert_eq!(beat_position.absolute_beat(), 2.0);
+        assert_eq!(beat_position.beat(), 2.0);
+        assert_eq!(beat_position.bar(4.0) as i64, 1);
+
+        // Test third beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 2.0 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq_with_tolerance(beat_position.absolute_beat(), 3.0, TOLERANCE).unwrap();
+        assert_eq_with_tolerance(beat_position.beat(), 3.0, TOLERANCE).unwrap();
+        assert_eq!(beat_position.bar(4.0) as i64, 1);
+
+        // Test fourth beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 3.0 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq_with_tolerance(beat_position.absolute_beat(), 4.0, TOLERANCE).unwrap();
+        assert_eq_with_tolerance(beat_position.beat(), 4.0, TOLERANCE).unwrap();
+        assert_eq!(beat_position.bar(4.0) as i64, 1);
+
+        // Test fourth beat plus a little
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 3.0 * one_beat_secs + 0.5 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq_with_tolerance(beat_position.absolute_beat(), 4.5, TOLERANCE).unwrap();
+        assert_eq_with_tolerance(beat_position.beat(), 4.5, TOLERANCE).unwrap();
+        assert_eq!(beat_position.bar(4.0) as i64, 1);
+
+        // Test fifth beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 4.0 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq_with_tolerance(beat_position.absolute_beat(), 5.0, TOLERANCE).unwrap();
+        assert_eq_with_tolerance(beat_position.beat(), 1.0, TOLERANCE).unwrap();
+        assert_eq!(beat_position.bar(4.0) as i64, 2);
+
+        // Test 16th beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 15.0 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq_with_tolerance(beat_position.absolute_beat(), 16.0, TOLERANCE).unwrap();
+        assert_eq_with_tolerance(beat_position.beat(), 4.0, TOLERANCE).unwrap();
+        assert_eq!(beat_position.bar(4.0) as i64, 4);
+
+        // Test 17th beat
+        let beat_position = BeatPosition {
+            position_secs: first_beat_secs + 16.0 * one_beat_secs,
+            first_beat_secs,
+            bpm,
+        };
+
+        assert_eq_with_tolerance(beat_position.absolute_beat(), 17.0, TOLERANCE).unwrap();
+        assert_eq_with_tolerance(beat_position.beat(), 1.0, TOLERANCE).unwrap();
+        assert_eq!(beat_position.bar(4.0) as i64, 1);
+    }
+
+    fn assert_eq_with_tolerance(a: f64, b: f64, tolerance: f64) -> Result<(), String> {
+        if a < b - tolerance || a > b + tolerance {
+            return Err(format!(
+                "assertion failed: `(left == right)`\n left: `{}`, right: `{}`, tolerance: `{}`,",
+                a, b, tolerance
+            ));
+        }
+        Ok(())
     }
 }

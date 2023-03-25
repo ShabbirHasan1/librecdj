@@ -3,7 +3,7 @@ use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
-use libplayer::{CueKind, Direction, NudgeKind, PlayerAction};
+use libplayer::{BeatPosition, CueKind, Direction, NudgeKind, PlayerAction};
 use std::collections::HashMap;
 use std::path::Path;
 use std::{
@@ -35,6 +35,7 @@ pub struct AppState {
     pub screen: Screen,
     // 0 - 3 is decks, 4 is main bpm
     pub beat: [BeatState; 5],
+    pub positions: [BeatPosition; 5],
 }
 
 pub struct App {
@@ -269,14 +270,43 @@ impl App {
     }
 
     fn calculate_state(&mut self) {
+        for i in 0..4 {
+            let original_bpm = self.audio_engine_dispatcher.state.decks[i].metadata.bpm;
+            let tempo = self.audio_engine_dispatcher.state.decks[i]
+                .player_state
+                .tempo;
+            let bpm = (original_bpm * tempo) as f64;
+            let position_secs = if let Some(file_info) = self.audio_engine_dispatcher.state.decks[i]
+                .player_state
+                .file_info
+            {
+                self.audio_engine_dispatcher.state.decks[i]
+                    .player_state
+                    .playhead_samples as f64
+                    / file_info.sample_rate as f64
+            } else {
+                0.0
+            };
+            self.state.beat[i].bpm = bpm as f32;
+            self.state.positions[i] = BeatPosition {
+                position_secs,
+                first_beat_secs: 0.0,
+                bpm,
+            }
+        }
+
+        self.state.beat[4].bpm = self.calculate_main_bpm();
+    }
+
+    fn calculate_main_bpm(&self) -> f32 {
         let mut count_bpm = [(0.0, 0); 4];
+
         for i in 0..4 {
             let original_bpm = self.audio_engine_dispatcher.state.decks[i].metadata.bpm;
             let tempo = self.audio_engine_dispatcher.state.decks[i]
                 .player_state
                 .tempo;
             let bpm = original_bpm * tempo;
-            self.state.beat[i].bpm = bpm;
             if bpm == 0.0 {
                 continue;
             }
@@ -291,14 +321,13 @@ impl App {
                 }
             }
         }
-
         count_bpm.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
         debug!("count_bpm: {:?}", count_bpm);
 
         if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
-            self.state.beat[4].bpm = 0.0;
+            0.0
         } else {
-            self.state.beat[4].bpm = count_bpm.last().unwrap().0;
+            count_bpm.last().unwrap().0
         }
     }
 }
