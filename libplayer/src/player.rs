@@ -4,7 +4,7 @@ use crate::{
     resampler::Resampler,
     sample_loader::SampleLoader,
     state::FileInfo,
-    state::PlayerState,
+    state::{LoopState, PlayerState},
     utils::fill_buffer,
     CueKind, NudgeKind, PlayerAction,
 };
@@ -112,8 +112,10 @@ impl Player {
             sample_rate_out
         );
 
+        // Update the resampler
         self.resampler.update();
 
+        // We are not playing to fill buffer with zeros and return
         if !self.state.play {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
@@ -494,6 +496,58 @@ impl Player {
                         self.set_tempo(backup_tempo);
                     }
                 }
+            },
+            PlayerAction::Loop(loop_kind) => match loop_kind {
+                crate::LoopKind::Absolute {
+                    position,
+                    length,
+                    enabled,
+                } => {
+                    let sample_rate = match self.state.file_info {
+                        Some(file_info) => file_info.sample_rate,
+                        None => {
+                            error!("No file loaded yet!");
+                            return;
+                        }
+                    };
+                    let start = position.to_sample(sample_rate);
+                    let end = start + length.to_sample(sample_rate);
+                    self.state.looping = Some(LoopState {
+                        start,
+                        end,
+                        enabled,
+                    })
+                }
+                crate::LoopKind::Relative { length, enabled } => {
+                    let sample_rate = match self.state.file_info {
+                        Some(file_info) => file_info.sample_rate,
+                        None => {
+                            error!("No file loaded yet!");
+                            return;
+                        }
+                    };
+                    let start = self.state.playhead_samples;
+                    let end = start + length.to_sample(sample_rate);
+                    self.state.looping = Some(LoopState {
+                        start,
+                        end,
+                        enabled,
+                    })
+                }
+                crate::LoopKind::Enable => match self.state.looping.as_mut() {
+                    Some(loop_state) => loop_state.enabled = true,
+                    None => {
+                        error!("No loop set so can't enable!");
+                        return;
+                    }
+                },
+                crate::LoopKind::Disable => match self.state.looping.as_mut() {
+                    Some(loop_state) => loop_state.enabled = false,
+                    None => {
+                        error!("No loop set so can't disable!");
+                        return;
+                    }
+                },
             },
             _ => todo!(),
         }

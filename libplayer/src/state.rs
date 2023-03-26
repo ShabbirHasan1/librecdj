@@ -12,6 +12,13 @@ pub struct FileInfo {
 }
 
 #[derive(Clone, Debug, Default, Copy)]
+pub struct LoopState {
+    pub start: i64,
+    pub end: i64,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Copy)]
 pub struct PlayerState {
     pub file_info: Option<FileInfo>,
     /// Current playhead position (in samples)
@@ -27,6 +34,9 @@ pub struct PlayerState {
 
     pub cue_pos: i64,
     pub cue: bool,
+
+    /// loop
+    pub looping: Option<LoopState>,
 }
 
 impl PlayerState {

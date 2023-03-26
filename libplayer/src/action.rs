@@ -85,9 +85,23 @@ impl Direction {
 }
 
 #[derive(Debug)]
+pub enum LoopKind {
+    Absolute {
+        position: Unit,
+        length: Unit,
+        enabled: bool,
+    },
+    Relative {
+        length: Unit,
+        enabled: bool,
+    },
+    Enable,
+    Disable,
+}
+
+#[derive(Debug)]
 pub enum PlayerAction {
     Seek(Position),
-    Loop(Unit, Option<Position>),
     Cue(CueKind, Option<Unit>),
     Reverse(bool),
     Slip(bool, Option<Unit>),
@@ -96,4 +110,5 @@ pub enum PlayerAction {
     Tempo(TempoKind),
     Load(String),
     Nudge(NudgeKind),
+    Loop(LoopKind),
 }
