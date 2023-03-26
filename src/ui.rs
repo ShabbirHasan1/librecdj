@@ -1,4 +1,6 @@
-use libplayer::BeatPosition;
+use std::sync::{Arc, Mutex};
+
+use libplayer::{BeatPosition, LoopState};
 use tui::{
     backend::Backend,
     buffer::Buffer,
@@ -7,13 +9,13 @@ use tui::{
     widgets::{Block, BorderType, Borders, Widget},
     Frame,
 };
-use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget};
+use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
 use crate::{App, BeatState, LibraryItem, LibraryState, Screen};
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
     match app.state.screen {
-        Screen::Log => ShowLogPopup(f),
+        Screen::Log => ShowLogPopup(f, &app.state.tui_widget_state),
         Screen::Exit => ShowExitPopup(f),
         Screen::Main => {
             Skeleton {
@@ -67,7 +69,7 @@ impl Widget for ExitPopupWidget {
 }
 
 #[allow(non_snake_case)]
-fn ShowLogPopup<B>(f: &mut Frame<B>)
+fn ShowLogPopup<B>(f: &mut Frame<B>, tui_state: &TuiWidgetState)
 where
     B: tui::backend::Backend,
 {
@@ -82,7 +84,8 @@ where
         .output_level(Some(TuiLoggerLevelOutput::Abbreviated))
         .output_target(true)
         .output_file(true)
-        .output_line(true);
+        .output_line(true)
+        .state(tui_state);
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -229,6 +232,25 @@ impl Widget for DeckWidget {
             self.deck.metadata.comment,
             Style::default(),
         );
+        buf.set_string(
+            area.x + 20,
+            area.y + 4,
+            format_deck_looping(self.deck.player_state.looping),
+            Style::default(),
+        );
+    }
+}
+
+pub fn format_deck_looping(looping: Option<LoopState>) -> String {
+    match looping {
+        None => "Loop: None".to_string(),
+        Some(LoopState {
+            enabled,
+            start,
+            end,
+        }) => {
+            format!("Loop: {} {} {}", start, end, enabled)
+        }
     }
 }
 

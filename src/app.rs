@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tui::{backend::Backend, Terminal};
+use tui_logger::TuiWidgetState;
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 30);
 
@@ -36,6 +37,7 @@ pub struct AppState {
     // 0 - 3 is decks, 4 is main bpm
     pub beat: [BeatState; 5],
     pub positions: [BeatPosition; 5],
+    pub tui_widget_state: TuiWidgetState,
 }
 
 pub struct App {
@@ -200,6 +202,30 @@ impl App {
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
                         }
+                        KeyCode::Char('h') => {
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::HideKey)
+                            }
+                        }
+                        KeyCode::Char('f') => {
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::FocusKey)
+                            }
+                        }
+                        KeyCode::Char('p') => self.audio_engine_dispatcher.deck_action(
+                            self.state.selected_deck,
+                            PlayerAction::Loop(libplayer::LoopKind::Relative {
+                                length: libplayer::Unit::Beat {
+                                    bpm: 142.0,
+                                    beat: 4.0,
+                                },
+                                enabled: true,
+                            }),
+                        ),
                         KeyCode::Char('m') => self
                             .audio_engine_dispatcher
                             .jump(self.state.selected_deck, 1.0),
@@ -225,50 +251,80 @@ impl App {
                             .audio_engine_dispatcher
                             .jump(self.state.selected_deck, -32.0),
                         KeyCode::Enter => {
-                            let selected_library_item =
-                                &self.state.library_state.items[self.state.library_state.selected];
-                            if let LibraryItem::File(name) = selected_library_item {
-                                let deck_index = self.state.selected_deck;
-                                let path = Path::new(&self.state.library_state.path)
-                                    .join(name.clone())
-                                    .to_string_lossy()
-                                    .to_string();
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::SpaceKey)
+                            } else {
+                                let selected_library_item = &self.state.library_state.items
+                                    [self.state.library_state.selected];
+                                if let LibraryItem::File(name) = selected_library_item {
+                                    let deck_index = self.state.selected_deck;
+                                    let path = Path::new(&self.state.library_state.path)
+                                        .join(name.clone())
+                                        .to_string_lossy()
+                                        .to_string();
 
-                                let main_bpm = self.state.beat[4].bpm;
-                                let sync_bpm = if main_bpm == 0.0 {
-                                    None
-                                } else {
-                                    Some(main_bpm)
-                                };
-                                self.audio_engine_dispatcher
-                                    .to_audio_mpsc_tx
-                                    .send(GuiToAudioMessage::LoadFile {
-                                        deck_index,
-                                        path,
-                                        sync_bpm,
-                                    })
-                                    .expect("GUI to audio channel full!");
+                                    let main_bpm = self.state.beat[4].bpm;
+                                    let sync_bpm = if main_bpm == 0.0 {
+                                        None
+                                    } else {
+                                        Some(main_bpm)
+                                    };
+                                    self.audio_engine_dispatcher
+                                        .to_audio_mpsc_tx
+                                        .send(GuiToAudioMessage::LoadFile {
+                                            deck_index,
+                                            path,
+                                            sync_bpm,
+                                        })
+                                        .expect("GUI to audio channel full!");
+                                }
                             }
                         }
                         KeyCode::Up => {
-                            self.library
-                                .dispatch(LibraryAction::Up)
-                                .expect("Dispatch failed");
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::UpKey)
+                            } else {
+                                self.library
+                                    .dispatch(LibraryAction::Up)
+                                    .expect("Dispatch failed");
+                            }
                         }
                         KeyCode::Down => {
-                            self.library
-                                .dispatch(LibraryAction::Down)
-                                .expect("Dispatch failed");
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::DownKey)
+                            } else {
+                                self.library
+                                    .dispatch(LibraryAction::Down)
+                                    .expect("Dispatch failed");
+                            }
                         }
                         KeyCode::Right => {
-                            self.library
-                                .dispatch(LibraryAction::Select)
-                                .expect("Dispatch failed");
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::RightKey)
+                            } else {
+                                self.library
+                                    .dispatch(LibraryAction::Select)
+                                    .expect("Dispatch failed");
+                            }
                         }
                         KeyCode::Left => {
-                            self.library
-                                .dispatch(LibraryAction::Back)
-                                .expect("Dispatch failed");
+                            if self.state.screen == Screen::Log {
+                                self.state
+                                    .tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::LeftKey)
+                            } else {
+                                self.library
+                                    .dispatch(LibraryAction::Back)
+                                    .expect("Dispatch failed");
+                            }
                         }
                         _ => {}
                     }
