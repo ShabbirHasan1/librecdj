@@ -76,8 +76,9 @@ fn init_terminal(stdout: &mut Stdout) -> Result<(), Box<dyn Error>> {
 
 fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
-        better_panic::Settings::auto().create_panic_handler()(panic_info);
         restore_terminal();
+        println!("{}", panic_info);
+        //better_panic::Settings::auto().create_panic_handler()(panic_info);
     }));
 }
 
@@ -88,7 +89,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    //register_panic_hook();
+    register_panic_hook();
 
     tui_logger::init_logger(log::LevelFilter::Trace).unwrap();
     tui_logger::set_default_level(log::LevelFilter::Trace);
