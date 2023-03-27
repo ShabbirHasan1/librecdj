@@ -233,7 +233,7 @@ impl Player {
                 {
                     if enabled && position > start && position <= end {
                         // Looping is enabled & and playhead position is inside the loop.
-                        // This means we need to wrap the loop
+                        // This means we need might need to wrap the loop
                         let count_samples_wrapped = position + input_frames_next as i64 - end;
                         if count_samples_wrapped > 0 {
                             // Yes we have to
@@ -256,9 +256,14 @@ impl Player {
                                         [samples_loop_start_index..samples_loop_end_index],
                                 );
 
-                            // Force set the playhead
+                            // Force set the playhead position so that the next process call
+                            // continues from the end of our wrapping
                             force_set_playhead = Some((samples_loop_end_index + 1) as i64);
+
+                            // Ramp down this buffer
                             self.ramping = Some(Ramping::Down);
+
+                            // Ramp up the next buffer
                             self.add_after_effect(AfterEffect::SetRamping(Ramping::Up))
                         }
                     }
