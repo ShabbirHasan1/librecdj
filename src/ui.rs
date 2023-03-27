@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use libplayer::{BeatPosition, LoopState};
+use tracing::debug;
 use tui::{
     backend::Backend,
     buffer::Buffer,

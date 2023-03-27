@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
+use tracing::debug;
 
 use crate::{AudioEngineToGUIMessage, GuiToAudioMessage};
 

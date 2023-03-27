@@ -12,7 +12,6 @@ basedrop = "0.1.2"
 better-panic = "0.3.0"
 crossbeam = "0.8.1"
 crossterm = "0.26.1"
-log = "0.4.14"
 rand = "0.8.5"
 rtrb = "0.2.2"
 tui = "0.19.0"
@@ -21,7 +20,8 @@ libplayer = { path = "./libplayer" }
 symphonia = { version="0.5.1", features=["mp3"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
 tracing-core = "0.1.30"
-
+tracing = "0.1.37"
+log = "0.4.17"
 
 [target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
 # Load libjack at runtime.

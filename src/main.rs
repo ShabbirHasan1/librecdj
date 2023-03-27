@@ -12,9 +12,6 @@ use crossterm::terminal;
 
 use tracing_subscriber::{prelude::*, registry::Registry, Layer};
 
-#[macro_use]
-extern crate log;
-
 use std::{
     error::Error,
     io::{self, Stdout},

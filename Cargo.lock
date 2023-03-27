@@ -500,6 +500,7 @@ dependencies = [
  "rand",
  "rtrb",
  "symphonia",
+ "tracing",
  "tracing-core",
  "tracing-subscriber",
  "tui",

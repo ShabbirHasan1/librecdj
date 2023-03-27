@@ -1,6 +1,6 @@
 use crate::audio_engine;
 
-use log::info;
+use tracing::info;
 
 /// JackProcessHandler responds to JACK's requests to generate new buffers
 /// of audio to pass to the audio interface (or another JACK client).

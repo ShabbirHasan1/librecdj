@@ -10,6 +10,7 @@ use std::{
     io,
     time::{Duration, Instant},
 };
+use tracing::debug;
 use tui::{backend::Backend, Terminal};
 use tui_logger::TuiWidgetState;
 
