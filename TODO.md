@@ -15,6 +15,7 @@
 - [ ] Looping 
 - [ ] Save cue pos to file
 - [x] Set first beat pos (maybe just use the cue_pos?)
+- [ ] use ratatui over tui
 
 
 ## Low priority
@@ -23,6 +24,7 @@
 
 
 ## Ideas
+- [ ] Use yt-dlp to get track files for tests
 - [ ] Reverse Controls
 - [ ] Slip
 - [ ] Spin Back/Forward

@@ -1,4 +1,4 @@
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Ramping {
     Up,
     Down,
@@ -10,12 +10,12 @@ impl Ramping {
 
         let (mut i, a) = match self {
             Self::Up => (0.0, 1.0),
-            Self::Down => (buffer.len() as f32 - 1.0, -1.0),
+            Self::Down => (buffer.len() as f64 - 1.0, -1.0),
         };
 
-        let step = 1.0 / (buffer_size - 1) as f32;
+        let step = 1.0 / (buffer_size - 1) as f64;
         for val in buffer.iter_mut() {
-            *val *= i * step;
+            *val *= (i * step) as f32;
             i += a;
         }
     }

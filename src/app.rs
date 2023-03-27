@@ -3,7 +3,7 @@ use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
-use libplayer::{BeatPosition, CueKind, Direction, NudgeKind, PlayerAction};
+use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
 use std::collections::HashMap;
 use std::path::Path;
 use std::{
@@ -216,15 +216,24 @@ impl App {
                                     .transition(&tui_logger::TuiWidgetEvent::FocusKey)
                             }
                         }
-                        KeyCode::Char('p') => self.audio_engine_dispatcher.deck_action(
+                        KeyCode::Char('i') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, 1.0),
+                        KeyCode::Char('o') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, 2.0),
+                        KeyCode::Char('p') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, 4.0),
+                        KeyCode::Char('[') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, 8.0),
+                        KeyCode::Char(']') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, 16.0),
+                        KeyCode::Char('\\') => self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
-                            PlayerAction::Loop(libplayer::LoopKind::Relative {
-                                length: libplayer::Unit::Beat {
-                                    bpm: 142.0,
-                                    beat: 4.0,
-                                },
-                                enabled: true,
-                            }),
+                            PlayerAction::Loop(LoopKind::Enable(None)),
                         ),
                         KeyCode::Char('m') => self
                             .audio_engine_dispatcher

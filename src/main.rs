@@ -10,6 +10,8 @@ use crossterm::{
 use crossterm::cursor;
 use crossterm::terminal;
 
+use tracing_subscriber::{prelude::*, registry::Registry, Layer};
+
 #[macro_use]
 extern crate log;
 
@@ -83,6 +85,10 @@ fn register_panic_hook() {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    tracing_subscriber::registry()
+        .with(tui_logger::tracing_subscriber_layer())
+        .init(); // create app and run it
+
     let mut stdout = io::stdout();
     init_terminal(&mut stdout)?;
 
@@ -91,11 +97,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     register_panic_hook();
 
-    tui_logger::init_logger(log::LevelFilter::Trace).unwrap();
     tui_logger::set_default_level(log::LevelFilter::Trace);
     tui_logger::set_log_file("./log").unwrap();
 
-    // create app and run it
     if let Err(err) = App::default().run(&mut terminal) {
         println!("{:?}", err)
     }

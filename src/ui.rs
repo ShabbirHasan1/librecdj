@@ -232,24 +232,43 @@ impl Widget for DeckWidget {
             self.deck.metadata.comment,
             Style::default(),
         );
+
+        let sample_rate = if let Some(file_info) = self.deck.player_state.file_info {
+            file_info.sample_rate
+        } else {
+            0
+        };
         buf.set_string(
-            area.x + 20,
-            area.y + 4,
-            format_deck_looping(self.deck.player_state.looping),
+            area.x + 28,
+            area.y + 1,
+            format_deck_looping(
+                self.deck.player_state.looping,
+                self.beat.bpm,
+                sample_rate as f32,
+            ),
             Style::default(),
         );
     }
 }
 
-pub fn format_deck_looping(looping: Option<LoopState>) -> String {
+pub fn format_deck_looping(looping: Option<LoopState>, bpm: f32, sample_rate: f32) -> String {
     match looping {
-        None => "Loop: None".to_string(),
+        None => "Loop: 00 OFF".to_string(),
         Some(LoopState {
             enabled,
             start,
             end,
         }) => {
-            format!("Loop: {} {} {}", start, end, enabled)
+            if sample_rate == 0.0 {
+                return "Loop: 00 OFF".to_string();
+            }
+            let loop_size_secs = (end - start) as f32 / sample_rate;
+            let loop_size_beats = (loop_size_secs * (bpm / 60.0)).round();
+            format!(
+                "Loop: {:02} {}",
+                loop_size_beats,
+                if enabled { "ON" } else { "OFF" }
+            )
         }
     }
 }

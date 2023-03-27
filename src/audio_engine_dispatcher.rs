@@ -1,5 +1,5 @@
 use crate::Metadata;
-use libplayer::{PlayerAction, PlayerState, Position, TempoKind, Unit};
+use libplayer::{LoopKind, PlayerAction, PlayerState, Position, SetKind, TempoKind, Unit};
 use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -178,6 +178,17 @@ impl AudioEngineDispatcher {
                 PlayerAction::Seek(Position::Relative(Unit::Beat { beat, bpm })),
             );
         }
+    }
+
+    pub fn relative_loop(&mut self, deck_index: usize, beat: f32) {
+        let bpm = self.state.decks[deck_index].metadata.bpm;
+        self.deck_action(
+            deck_index,
+            PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                length: Unit::Beat { bpm, beat },
+                enabled: true,
+            })),
+        )
     }
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {

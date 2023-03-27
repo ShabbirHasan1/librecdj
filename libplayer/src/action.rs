@@ -85,7 +85,13 @@ impl Direction {
 }
 
 #[derive(Debug)]
-pub enum LoopKind {
+pub enum ResizeKind {
+    Multiply(f64),
+    Length(Unit),
+}
+
+#[derive(Debug)]
+pub enum SetKind {
     Absolute {
         position: Unit,
         length: Unit,
@@ -95,8 +101,14 @@ pub enum LoopKind {
         length: Unit,
         enabled: bool,
     },
-    Enable,
-    Disable,
+}
+
+#[derive(Debug)]
+pub enum LoopKind {
+    Set(SetKind),
+    Resize(ResizeKind),
+    Enable(Option<bool>),
+    Move(Unit),
 }
 
 #[derive(Debug)]

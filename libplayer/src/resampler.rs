@@ -112,8 +112,6 @@ impl Resampler {
         wave_in: &[&[f32]; 2],
         wave_out: &mut [&mut [f32]; 2],
     ) -> ResamplerResult {
-        trace!("Hello from resampler");
-
         match &mut self.resampler_pack {
             Some(resampler_pack) => {
                 let chunk_size = wave_out[0].len();

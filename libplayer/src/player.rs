@@ -1,3 +1,5 @@
+use tracing::{span, Level};
+
 use crate::{
     action::{Direction, Position, TempoKind},
     ramping::Ramping,
@@ -6,9 +8,10 @@ use crate::{
     state::FileInfo,
     state::{LoopState, PlayerState},
     utils::fill_buffer,
-    CueKind, NudgeKind, PlayerAction,
+    CueKind, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind, Unit,
 };
 
+#[derive(Clone, Copy, Debug)]
 struct Nudging {
     backup_tempo: f32,
     backup_play: bool,
@@ -18,11 +21,15 @@ struct Nudging {
 // AfterEffects are getting executed in the end of [`Player::process()`]
 // This allows to modify [`Player`] for the next time process() is getting called.
 // This way we can stop/pause without clicks for example.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum AfterEffect {
     SetPlay(bool),
     SetPlayposition(i64),
     SetRamping(Ramping),
+    SetCuePosition(i64),
+    SetCue(bool),
+    SetLoopState(Option<LoopState>),
+    SetIsNudging(Option<Nudging>),
 }
 
 pub struct Player {
@@ -30,9 +37,11 @@ pub struct Player {
     pub sample_loader: SampleLoader,
     resampler: Resampler,
 
-    // Some temporary buffers that we need for resampling
+    // Some temporary buffers that we need for resampling & looping
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
+    temp_buffer_b_left: Vec<f32>,
+    temp_buffer_b_right: Vec<f32>,
 
     // If set this allows to linearly ramp up or down the
     // volume of the next buffer
@@ -53,6 +62,8 @@ impl Player {
         // The length of 4048 is just a generous assumption
         let temp_buffer_a_left = vec![0.0; 4048];
         let temp_buffer_a_right = vec![0.0; 4048];
+        let temp_buffer_b_left = vec![0.0; 4048];
+        let temp_buffer_b_right = vec![0.0; 4048];
 
         Self {
             state: PlayerState {
@@ -62,8 +73,12 @@ impl Player {
             },
             sample_loader: SampleLoader::new(),
             resampler: Resampler::new(),
+
             temp_buffer_a_left,
             temp_buffer_a_right,
+            temp_buffer_b_left,
+            temp_buffer_b_right,
+
             ramping: None,
             is_nudging: None,
 
@@ -79,8 +94,9 @@ impl Player {
         buffer_right: &mut [f32],
         sample_rate_out: usize,
     ) -> Result<(), &str> {
+        let _span = span!(Level::TRACE, "libplayer");
         let frame_size = buffer_left.len();
-        trace!("frame_size: {}", frame_size);
+        //trace!("frame_size: {}", frame_size);
 
         let position = self.state.playhead_samples;
 
@@ -102,15 +118,10 @@ impl Player {
                 buffer_left.fill(0.0);
                 buffer_right.fill(0.0);
 
+                self.process_cleanup();
                 return Ok(());
             }
         };
-
-        trace!(
-            "sample_rate_in: {} sample_rate_out: {}",
-            sample_rate_in,
-            sample_rate_out
-        );
 
         // Update the resampler
         self.resampler.update();
@@ -120,10 +131,11 @@ impl Player {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
 
+            self.process_cleanup();
             return Ok(());
         }
 
-        // Check if resampler is ready
+        // Check if resampler is ready and retrieve the needed sizes for out next frames
         let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
             Ok(result) => result,
             Err(()) => {
@@ -137,6 +149,7 @@ impl Player {
                         &mut [buffer_left, buffer_right],
                     )
                     .ok();
+                self.process_cleanup();
                 return Ok(());
             }
         };
@@ -164,12 +177,17 @@ impl Player {
             }
         }
 
+        self.process_cleanup();
+        Ok(())
+    }
+
+    // This method should always be called before process_and_fill_buffer() returns
+    fn process_cleanup(&mut self) {
         // Clear after effect queue
         for after_effect in self.after_effects.iter_mut() {
-            *after_effect = None;
+            after_effect.take();
         }
-
-        Ok(())
+        trace!("{:?}", self.after_effects);
     }
 
     fn process_play(
@@ -187,9 +205,13 @@ impl Player {
             .samples
             .as_ref()
             .expect("sample_loader.samples was None which should not happen at this point");
+
+        let mut force_set_playhead: Option<i64> = None;
+
         match self.state.reverse {
             // Play track in normal play direction
             false => {
+                // Fill the temp buffer with the next frame
                 fill_buffer(
                     position,
                     input_frames_next,
@@ -202,6 +224,45 @@ impl Player {
                     &samples.samples[1],
                     &mut self.temp_buffer_a_right,
                 );
+
+                if let Some(LoopState {
+                    start,
+                    end,
+                    enabled,
+                }) = self.state.looping
+                {
+                    if enabled && position > start && position <= end {
+                        // Looping is enabled & and playhead position is inside the loop.
+                        // This means we need to wrap the loop
+                        let count_samples_wrapped = position + input_frames_next as i64 - end;
+                        if count_samples_wrapped > 0 {
+                            // Yes we have to
+                            let temp_loop_start_index =
+                                input_frames_next - count_samples_wrapped as usize;
+                            let temp_loop_end_index = input_frames_next;
+
+                            let samples_loop_start_index = start as usize;
+                            let samples_loop_end_index = (start + count_samples_wrapped) as usize;
+
+                            // Stitch the wrapped loop on top of the previous filled buffer
+                            self.temp_buffer_a_left[temp_loop_start_index..temp_loop_end_index]
+                                .clone_from_slice(
+                                    &samples.samples[0]
+                                        [samples_loop_start_index..samples_loop_end_index],
+                                );
+                            self.temp_buffer_a_left[temp_loop_start_index..temp_loop_end_index]
+                                .clone_from_slice(
+                                    &samples.samples[1]
+                                        [samples_loop_start_index..samples_loop_end_index],
+                                );
+
+                            // Force set the playhead
+                            force_set_playhead = Some((samples_loop_end_index + 1) as i64);
+                            self.ramping = Some(Ramping::Down);
+                            self.add_after_effect(AfterEffect::SetRamping(Ramping::Up))
+                        }
+                    }
+                }
 
                 let (count_input_samples, _count_output_samples) = self
                     .resampler
@@ -218,7 +279,10 @@ impl Player {
                     .unwrap();
 
                 // Increment position
-                self.state.playhead_samples += count_input_samples as i64;
+                self.state.playhead_samples = match force_set_playhead {
+                    Some(playhead) => playhead,
+                    None => self.state.playhead_samples + count_input_samples as i64,
+                };
             }
             // Play track in reverse direction
             true => {
@@ -275,7 +339,10 @@ impl Player {
                 return;
             }
         }
-        panic!("After effect queue is already full!");
+        panic!(
+            "After effect queue is already full! {:?}",
+            self.after_effects
+        );
     }
 
     // Executes an after effect
@@ -292,6 +359,10 @@ impl Player {
             AfterEffect::SetRamping(ramping) => {
                 self.ramping = Some(*ramping);
             }
+            AfterEffect::SetCuePosition(cue_position) => self.state.cue_pos = *cue_position,
+            AfterEffect::SetCue(cue) => self.state.cue = *cue,
+            AfterEffect::SetLoopState(loop_state) => self.state.looping = *loop_state,
+            AfterEffect::SetIsNudging(is_nudging) => self.is_nudging = *is_nudging,
         }
     }
 
@@ -374,10 +445,13 @@ impl Player {
             }
             PlayerAction::Load(path) => match self.sample_loader.load(path) {
                 Ok(()) => {
-                    self.state.playhead_samples = 0;
-                    self.is_nudging = None;
-                    self.state.cue_pos = 0;
-                    self.state.cue = false;
+                    self.ramping = Some(Ramping::Down);
+                    self.add_after_effect(AfterEffect::SetPlayposition(0));
+                    self.add_after_effect(AfterEffect::SetPlay(false));
+                    self.add_after_effect(AfterEffect::SetCue(false));
+                    self.add_after_effect(AfterEffect::SetCuePosition(0));
+                    self.add_after_effect(AfterEffect::SetLoopState(None));
+                    self.add_after_effect(AfterEffect::SetIsNudging(None))
                 }
                 Err(err) => {
                     error!("Failed loading file to sample loader: {:?}", err)
@@ -498,53 +572,93 @@ impl Player {
                 }
             },
             PlayerAction::Loop(loop_kind) => match loop_kind {
-                crate::LoopKind::Absolute {
-                    position,
-                    length,
-                    enabled,
-                } => {
+                LoopKind::Set(set_kind) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
                         None => {
-                            error!("No file loaded yet!");
+                            error!("Cannot set loop size as no file is loaded yet!");
                             return;
                         }
                     };
-                    let start = position.to_sample(sample_rate);
-                    let end = start + length.to_sample(sample_rate);
-                    self.state.looping = Some(LoopState {
-                        start,
-                        end,
-                        enabled,
-                    })
-                }
-                crate::LoopKind::Relative { length, enabled } => {
-                    let sample_rate = match self.state.file_info {
-                        Some(file_info) => file_info.sample_rate,
-                        None => {
-                            error!("No file loaded yet!");
-                            return;
+                    match set_kind {
+                        SetKind::Absolute {
+                            position,
+                            length,
+                            enabled,
+                        } => {
+                            let start = position.to_sample(sample_rate);
+                            let end = start + length.to_sample(sample_rate);
+                            self.state.looping = Some(LoopState {
+                                start,
+                                end,
+                                enabled,
+                            })
                         }
-                    };
-                    let start = self.state.playhead_samples;
-                    let end = start + length.to_sample(sample_rate);
-                    self.state.looping = Some(LoopState {
-                        start,
-                        end,
-                        enabled,
-                    })
+                        SetKind::Relative { length, enabled } => {
+                            let start = self.state.playhead_samples;
+                            let end = start + length.to_sample(sample_rate);
+                            self.state.looping = Some(LoopState {
+                                start,
+                                end,
+                                enabled,
+                            })
+                        }
+                    }
                 }
-                crate::LoopKind::Enable => match self.state.looping.as_mut() {
-                    Some(loop_state) => loop_state.enabled = true,
+                LoopKind::Enable(enable) => match self.state.looping.as_mut() {
+                    Some(loop_state) => {
+                        if let Some(enable) = enable {
+                            loop_state.enabled = enable
+                        } else {
+                            // Passing None means invert
+                            loop_state.enabled = !loop_state.enabled
+                        }
+                    }
                     None => {
                         error!("No loop set so can't enable!");
                         return;
                     }
                 },
-                crate::LoopKind::Disable => match self.state.looping.as_mut() {
-                    Some(loop_state) => loop_state.enabled = false,
+                LoopKind::Resize(resize_kind) => match self.state.looping.as_mut() {
+                    Some(loop_state) => match resize_kind {
+                        // TODO: Reposition playhead
+                        ResizeKind::Multiply(multiplier) => {
+                            let length = (loop_state.end - loop_state.start) as f64 * multiplier;
+                            loop_state.end = loop_state.start + length as i64;
+                        }
+                        ResizeKind::Length(length) => {
+                            let sample_rate = match self.state.file_info {
+                                Some(file_info) => file_info.sample_rate,
+                                None => {
+                                    error!("No file loaded yet!");
+                                    return;
+                                }
+                            };
+
+                            loop_state.end = loop_state.start + length.to_sample(sample_rate);
+                        }
+                    },
                     None => {
-                        error!("No loop set so can't disable!");
+                        error!("No loop set so can't resize!");
+                        return;
+                    }
+                },
+                LoopKind::Move(move_by) => match self.state.looping.as_mut() {
+                    Some(loop_state) => {
+                        let sample_rate = match self.state.file_info {
+                            Some(file_info) => file_info.sample_rate,
+                            None => {
+                                error!("No file loaded yet so can't move!");
+                                return;
+                            }
+                        };
+                        let move_by_samples = move_by.to_sample(sample_rate);
+                        loop_state.start += move_by_samples;
+                        loop_state.end += move_by_samples;
+                        // TODO: Reposition playhead
+                    }
+                    None => {
+                        error!("No loop set so can't move!");
                         return;
                     }
                 },
