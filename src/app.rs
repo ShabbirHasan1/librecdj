@@ -2,7 +2,7 @@ use crate::{ui, Library, LibraryAction, LibraryItem, LibraryState};
 use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
-use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
 use std::collections::HashMap;
 use std::path::Path;
@@ -85,7 +85,7 @@ impl App {
 
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
-                    debug!("Key press: {:?} {:?} {:?}", key.code, key.kind, key.state);
+                    debug!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
 
                     if self.state.screen == Screen::Exit && key.code != KeyCode::End {
                         self.state.screen = Screen::Main;
@@ -150,6 +150,35 @@ impl App {
                             }),
                         );
                     }
+
+                    if let KeyEvent {
+                        code: KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right,
+                        kind: KeyEventKind::Press | KeyEventKind::Repeat,
+                        ..
+                    } = key
+                    {
+                        if self.state.screen == Screen::Log {
+                            let transition = match key.code {
+                                KeyCode::Left => tui_logger::TuiWidgetEvent::LeftKey,
+                                KeyCode::Right => tui_logger::TuiWidgetEvent::RightKey,
+                                KeyCode::Up => tui_logger::TuiWidgetEvent::UpKey,
+                                KeyCode::Down => tui_logger::TuiWidgetEvent::DownKey,
+                                _ => unreachable!(),
+                            };
+                            self.state.tui_widget_state.transition(&transition)
+                        } else {
+                            let action = match key.code {
+                                KeyCode::Left => LibraryAction::Back,
+                                KeyCode::Right => LibraryAction::Select,
+                                KeyCode::Up => LibraryAction::Up,
+                                KeyCode::Down => LibraryAction::Down,
+                                _ => unreachable!(),
+                            };
+                            self.library.dispatch(action).expect("Dispatch failed");
+                        }
+                        continue;
+                    }
+
                     if key.kind != KeyEventKind::Press {
                         continue;
                     }
@@ -290,50 +319,6 @@ impl App {
                                         })
                                         .expect("GUI to audio channel full!");
                                 }
-                            }
-                        }
-                        KeyCode::Up => {
-                            if self.state.screen == Screen::Log {
-                                self.state
-                                    .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::UpKey)
-                            } else {
-                                self.library
-                                    .dispatch(LibraryAction::Up)
-                                    .expect("Dispatch failed");
-                            }
-                        }
-                        KeyCode::Down => {
-                            if self.state.screen == Screen::Log {
-                                self.state
-                                    .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::DownKey)
-                            } else {
-                                self.library
-                                    .dispatch(LibraryAction::Down)
-                                    .expect("Dispatch failed");
-                            }
-                        }
-                        KeyCode::Right => {
-                            if self.state.screen == Screen::Log {
-                                self.state
-                                    .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::RightKey)
-                            } else {
-                                self.library
-                                    .dispatch(LibraryAction::Select)
-                                    .expect("Dispatch failed");
-                            }
-                        }
-                        KeyCode::Left => {
-                            if self.state.screen == Screen::Log {
-                                self.state
-                                    .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::LeftKey)
-                            } else {
-                                self.library
-                                    .dispatch(LibraryAction::Back)
-                                    .expect("Dispatch failed");
                             }
                         }
                         _ => {}
