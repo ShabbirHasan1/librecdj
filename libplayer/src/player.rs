@@ -260,7 +260,7 @@ impl Player {
                                 count_samples_wrapped
                             );
                             let start_a = position;
-                            let start_b = start - (input_frames_next as i64 - distance_to_end);
+                            let start_b = start - distance_to_end;
 
                             crossfaded_fill_buffer(
                                 start_a,
@@ -634,15 +634,15 @@ impl Player {
                             })
                         }
                         SetKind::Relative { length, enabled } => {
-                            let length_sample = length.to_sample(sample_rate);
-                            let (start, end) = if length_sample > 0 {
+                            let loop_length_sample = length.to_sample(sample_rate);
+                            let (start, end) = if loop_length_sample > 0 {
                                 let start = self.state.playhead_samples;
-                                let end = start + length_sample;
+                                let end = start + loop_length_sample;
                                 (start, end)
                             } else {
                                 let next_frame_length = 1024;
                                 let end = self.state.playhead_samples + next_frame_length;
-                                let start = end - length_sample;
+                                let start = end - loop_length_sample;
                                 (start, end)
                             };
                             self.state.looping = Some(LoopState {
