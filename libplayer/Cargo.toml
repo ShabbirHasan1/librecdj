@@ -14,3 +14,7 @@ rtrb = "0.2.3"
 symphonia = { version="0.5.1", features=["mp3"] }
 rubato = { git = "https://github.com/HEnquist/rubato", branch = "next-0.13" }
 tracing = "0.1.37"
+
+[dev-dependencies]
+tracing-test = "0.2.4"
+wavegen = "0.4.1"

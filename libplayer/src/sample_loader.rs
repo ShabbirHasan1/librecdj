@@ -19,6 +19,19 @@ pub struct Samples {
     pub rate: usize,
     pub count_samples: usize,
 }
+
+impl Samples {
+    /// Convenient method to create Samples for tests
+    pub fn from_mono(rate: usize, mono_samples: Vec<f32>) -> Self {
+        let count_samples = mono_samples.len();
+        let mut samples = vec![mono_samples.clone(), mono_samples];
+        Self {
+            samples,
+            rate,
+            count_samples,
+        }
+    }
+}
 pub struct SampleLoader {
     pub samples: Option<Samples>,
     recv_samples: Consumer<Samples>,
@@ -56,6 +69,16 @@ impl SampleLoader {
 
         Self {
             samples: None,
+            recv_samples,
+            send_request,
+        }
+    }
+
+    pub fn from_samples(samples: Samples) -> Self {
+        let (send_request, mut recv_request) = rtrb::RingBuffer::<Request>::new(2);
+        let (mut send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
+        Self {
+            samples: Some(samples),
             recv_samples,
             send_request,
         }

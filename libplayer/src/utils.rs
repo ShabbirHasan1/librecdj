@@ -7,6 +7,7 @@ use std::time::Duration;
 /// array, all out of bound elements will be filled with zeroes
 pub fn fill_buffer(start: i64, chunk_size: usize, source: &[f32], destination: &mut [f32]) {
     // TODO: handle start + chunk_size > destination[0].len()
+    //debug!("filling buffer from source: {:?}", source);
     if start < 0 {
         // We are filling buffer before the start of any samples
 
@@ -37,8 +38,39 @@ pub fn fill_buffer(start: i64, chunk_size: usize, source: &[f32], destination: &
         let start = start as usize;
         destination[..chunk_size].clone_from_slice(&source[start..start + chunk_size]);
     }
+    //debug!("filled buffer: {:?}", destination);
 }
 
+pub fn get_sample_or_zero(buffer: &[f32], position: i64) -> f32 {
+    if position > buffer.len() as i64 || position < 0 {
+        return 0.0;
+    }
+
+    buffer[position as usize]
+}
+
+/// Fill buffer with a crossfade between two chunks (chunk_a and chunk_b).
+/// The chunks are defined like this:
+/// chunk_a = &source[start_a..start_+chunk_size]
+/// chunk_b = &source[end_b-chunk_size..end_b]
+/// start_a and end_b can also exceed/preceed the source buffer and then will
+/// get replaced with zeros.
+pub fn crossfaded_fill_buffer(
+    start_a: i64,
+    start_b: i64,
+    chunk_size: usize,
+    source: &[f32],
+    destination: &mut [f32],
+) {
+    let step_size = 1.0 / chunk_size as f32;
+    for i in 0..chunk_size {
+        let i_i64 = i as i64;
+        let sample_a =
+            get_sample_or_zero(&source, start_a + i_i64) * (1.0 - (i_i64 as f32 * step_size));
+        let sample_b = get_sample_or_zero(&source, start_b + i_i64) * (i_i64 as f32 * step_size);
+        destination[i] = sample_a + sample_b;
+    }
+}
 pub trait HHMMSS {
     fn as_hhmmss(&self) -> String;
 }

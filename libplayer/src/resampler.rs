@@ -1,3 +1,4 @@
+use crate::utils::fill_buffer;
 use rtrb::{Consumer, Producer};
 use rubato::{
     SincFixedOut, SincInterpolationParameters, SincInterpolationType, VecResampler, WindowFunction,
@@ -19,7 +20,7 @@ pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationP
 /// A wrapper around rubato resampler to make the usage easier
 /// and lazily allocates a new rubato resampler if needed.
 pub struct Resampler {
-    resampler_pack: Option<ResamplerPack>,
+    pub resampler_pack: Option<ResamplerPack>,
     send_request: Producer<Request>,
     recv_resampler_pack: Consumer<ResamplerPack>,
 
@@ -56,6 +57,20 @@ impl Resampler {
 
             set_tempo: None,
         }
+    }
+
+    // Creates a new resampler without the offloaded allocator thread.
+    // Helpful for testing.
+    pub fn new_preallocated(
+        sample_rate_in: usize,
+        sample_rate_out: usize,
+        chunk_size: usize,
+    ) -> Self {
+        let mut resampler = Self::new();
+        let resampler_pack = ResamplerPack::new(sample_rate_in, sample_rate_out, chunk_size);
+
+        resampler.resampler_pack = Some(resampler_pack);
+        resampler
     }
 
     /// Playback tempo of audio can be changed by modifying the output sample
@@ -112,6 +127,12 @@ impl Resampler {
         wave_in: &[&[f32]; 2],
         wave_out: &mut [&mut [f32]; 2],
     ) -> ResamplerResult {
+        if sample_rate_in == sample_rate_out {
+            debug!("sample_rate_in equals sample_rate_out, simply copying samples and skipping resampling");
+            fill_buffer(0, chunk_size, wave_in[0], wave_out[0]);
+            fill_buffer(0, chunk_size, wave_in[1], wave_out[1]);
+            return Ok((chunk_size, chunk_size));
+        }
         match &mut self.resampler_pack {
             Some(resampler_pack) => {
                 let chunk_size = wave_out[0].len();
@@ -151,7 +172,7 @@ impl Resampler {
                         })
                         .expect("Failed sending request");
                 }
-                trace!("No resampler_pack yet :/");
+                debug!("No resampler_pack yet :/");
                 // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?
                 Err(())
             }
@@ -159,12 +180,15 @@ impl Resampler {
     }
 }
 
+/// Result of resampler.
+/// If Ok, first usize describes the samples read,
+/// second the amount of samples written
 pub type ResamplerResult = Result<(usize, usize), ()>;
 
 /// Container struct holding resampler to easily send this around
 /// TODO: As this is not holding any temporary buffers anymore, this
 /// might be unneccessary and we can just send SincFixedOut around
-struct ResamplerPack {
+pub struct ResamplerPack {
     resampler: SincFixedOut<f32>,
 }
 

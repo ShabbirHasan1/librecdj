@@ -260,7 +260,7 @@ impl App {
                             .relative_loop(self.state.selected_deck, 8.0),
                         KeyCode::Char(']') => self
                             .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, 16.0),
+                            .relative_loop(self.state.selected_deck, -16.0),
                         KeyCode::Char('\\') => self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
                             PlayerAction::Loop(LoopKind::Enable(None)),

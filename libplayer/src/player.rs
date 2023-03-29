@@ -4,10 +4,10 @@ use crate::{
     action::{Direction, Position, TempoKind},
     ramping::Ramping,
     resampler::Resampler,
-    sample_loader::SampleLoader,
+    sample_loader::{SampleLoader, Samples},
     state::FileInfo,
     state::{LoopState, PlayerState},
-    utils::fill_buffer,
+    utils::{crossfaded_fill_buffer, fill_buffer},
     CueKind, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind, Unit,
 };
 
@@ -35,7 +35,7 @@ enum AfterEffect {
 pub struct Player {
     pub state: PlayerState,
     pub sample_loader: SampleLoader,
-    resampler: Resampler,
+    pub resampler: Resampler,
 
     // Some temporary buffers that we need for resampling & looping
     temp_buffer_a_left: Vec<f32>,
@@ -86,6 +86,28 @@ impl Player {
         }
     }
 
+    pub fn from_mono_wave(
+        sample_rate_in: usize,
+        sample_rate_out: usize,
+        chunk_size: usize,
+        wave: Vec<f32>,
+    ) -> Self {
+        let mut player = Player::new();
+        let samples = Samples::from_mono(sample_rate_in, wave.clone());
+
+        let sample_loader = SampleLoader::from_samples(samples);
+        player.sample_loader = sample_loader;
+
+        let resampler = Resampler::new_preallocated(sample_rate_in, sample_rate_in, chunk_size);
+        player.resampler = resampler;
+        player.state.file_info = Some(FileInfo {
+            sample_rate: sample_rate_in,
+            count_samples: wave.len(),
+        });
+
+        player
+    }
+
     /// Proceed the player & fill the buffer
     /// This method is realtime safe, and if not it's a bug.
     pub fn proceed_and_fill_buffer(
@@ -102,6 +124,7 @@ impl Player {
 
         // Update the sample loader if needed
         if self.sample_loader.update() {
+            debug!("Updating sample loader");
             // Sample loader got updated, apply file info to our state
             self.state.file_info = Some(FileInfo {
                 count_samples: self.sample_loader.samples.as_ref().unwrap().count_samples,
@@ -119,6 +142,7 @@ impl Player {
                 buffer_right.fill(0.0);
 
                 self.process_cleanup();
+                debug!("File not loaded yet, filled buffer with zeros. Returning.");
                 return Ok(());
             }
         };
@@ -132,6 +156,7 @@ impl Player {
             buffer_right.fill(0.0);
 
             self.process_cleanup();
+            debug!("state.play is false, filled buffer with zeros. Returning.");
             return Ok(());
         }
 
@@ -166,6 +191,7 @@ impl Player {
 
         // Apply any ramping
         if let Some(ramping) = self.ramping.take() {
+            debug!("Applying ramping to buffer: {:?}", ramping);
             ramping.apply(buffer_left);
             ramping.apply(buffer_right);
         }
@@ -211,62 +237,69 @@ impl Player {
         match self.state.reverse {
             // Play track in normal play direction
             false => {
-                // Fill the temp buffer with the next frame
-                fill_buffer(
-                    position,
-                    input_frames_next,
-                    &samples.samples[0],
-                    &mut self.temp_buffer_a_left,
-                );
-                fill_buffer(
-                    position,
-                    input_frames_next,
-                    &samples.samples[1],
-                    &mut self.temp_buffer_a_right,
-                );
-
+                // Handle loops
+                let mut buffer_already_filled = false;
                 if let Some(LoopState {
                     start,
                     end,
                     enabled,
                 }) = self.state.looping
                 {
-                    if enabled && position > start && position <= end {
+                    if enabled && position >= start && position <= end {
                         // Looping is enabled & and playhead position is inside the loop.
-                        // This means we need might need to wrap the loop
-                        let count_samples_wrapped = position + input_frames_next as i64 - end;
-                        if count_samples_wrapped > 0 {
+                        // This means we might need to wrap the loop
+                        debug!(
+                            "Check loop wrapping: position={} frame_size={} end={}",
+                            position, input_frames_next, end
+                        );
+                        let distance_to_end: i64 = end - position;
+                        if distance_to_end >= 0 && distance_to_end <= input_frames_next as i64 {
                             // Yes we have to
-                            let temp_loop_start_index =
-                                input_frames_next - count_samples_wrapped as usize;
-                            let temp_loop_end_index = input_frames_next;
+                            debug!(
+                                "For looping we have to wrap {} samples",
+                                count_samples_wrapped
+                            );
+                            let start_a = position;
+                            let start_b = start - (input_frames_next as i64 - distance_to_end);
 
-                            let samples_loop_start_index = start as usize;
-                            let samples_loop_end_index = (start + count_samples_wrapped) as usize;
+                            crossfaded_fill_buffer(
+                                start_a,
+                                start_b,
+                                input_frames_next,
+                                &samples.samples[0],
+                                &mut self.temp_buffer_a_left,
+                            );
+                            crossfaded_fill_buffer(
+                                start_a,
+                                start_b,
+                                input_frames_next,
+                                &samples.samples[1],
+                                &mut self.temp_buffer_a_right,
+                            );
 
-                            // Stitch the wrapped loop on top of the previous filled buffer
-                            self.temp_buffer_a_left[temp_loop_start_index..temp_loop_end_index]
-                                .clone_from_slice(
-                                    &samples.samples[0]
-                                        [samples_loop_start_index..samples_loop_end_index],
-                                );
-                            self.temp_buffer_a_left[temp_loop_start_index..temp_loop_end_index]
-                                .clone_from_slice(
-                                    &samples.samples[1]
-                                        [samples_loop_start_index..samples_loop_end_index],
-                                );
+                            // Don't fill buffer again
+                            buffer_already_filled = true;
 
-                            // Force set the playhead position so that the next process call
-                            // continues from the end of our wrapping
-                            force_set_playhead = Some((samples_loop_end_index + 1) as i64);
-
-                            // Ramp down this buffer
-                            self.ramping = Some(Ramping::Down);
-
-                            // Ramp up the next buffer
-                            self.add_after_effect(AfterEffect::SetRamping(Ramping::Up))
+                            // Set playheader to position + outputted samples
+                            force_set_playhead = Some(start_b)
                         }
                     }
+                }
+
+                if buffer_already_filled == false {
+                    // Fill the temp buffer with the next frame
+                    fill_buffer(
+                        position,
+                        input_frames_next,
+                        &samples.samples[0],
+                        &mut self.temp_buffer_a_left,
+                    );
+                    fill_buffer(
+                        position,
+                        input_frames_next,
+                        &samples.samples[1],
+                        &mut self.temp_buffer_a_right,
+                    );
                 }
 
                 let (count_input_samples, _count_output_samples) = self
@@ -284,9 +317,10 @@ impl Player {
                     .unwrap();
 
                 // Increment position
-                self.state.playhead_samples = match force_set_playhead {
-                    Some(playhead) => playhead,
-                    None => self.state.playhead_samples + count_input_samples as i64,
+                self.state.playhead_samples = if let Some(force_set_playhead) = force_set_playhead {
+                    force_set_playhead + count_input_samples as i64
+                } else {
+                    self.state.playhead_samples + count_input_samples as i64
                 };
             }
             // Play track in reverse direction
@@ -600,8 +634,17 @@ impl Player {
                             })
                         }
                         SetKind::Relative { length, enabled } => {
-                            let start = self.state.playhead_samples;
-                            let end = start + length.to_sample(sample_rate);
+                            let length_sample = length.to_sample(sample_rate);
+                            let (start, end) = if length_sample > 0 {
+                                let start = self.state.playhead_samples;
+                                let end = start + length_sample;
+                                (start, end)
+                            } else {
+                                let next_frame_length = 1024;
+                                let end = self.state.playhead_samples + next_frame_length;
+                                let start = end - length_sample;
+                                (start, end)
+                            };
                             self.state.looping = Some(LoopState {
                                 start,
                                 end,
@@ -670,5 +713,139 @@ impl Player {
             },
             _ => todo!(),
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use crate::{
+        ramping::Ramping,
+        sample_loader::{SampleLoader, Samples},
+        LoopKind, Player, PlayerAction, SetKind, Unit,
+    };
+
+    use wavegen::{sine, square, wf, PeriodicFunction};
+
+    #[test]
+    #[tracing_test::traced_test]
+    fn should_properly_ramp_first_buffer() {
+        let RATE: usize = 44100;
+        let BUFFER_SIZE: usize = 1024;
+
+        let mut wave = wf!(f32, RATE as f32, PeriodicFunction::custom(|x| 1.0))
+            .iter()
+            .take(2 * BUFFER_SIZE)
+            .collect::<Vec<f32>>();
+        let mut player = Player::from_mono_wave(RATE, RATE, BUFFER_SIZE, wave.clone());
+
+        let mut buffer_left = vec![0.0; BUFFER_SIZE];
+        let mut buffer_right = vec![0.0; BUFFER_SIZE];
+
+        player.action(PlayerAction::Play(Some(true), None));
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE as usize);
+
+        println!("{:?}", buffer_left);
+
+        // First buffer should be ramped
+        let ramping_step_size = 1.0 / (BUFFER_SIZE - 1) as f32;
+        for i in 0..BUFFER_SIZE {
+            let ramped_wave_sample = wave[i] * (ramping_step_size * i as f32) as f32;
+            println!(
+                "i: {} wave[i] (ramped): {} left[i]: {} right[i]: {}",
+                i, ramped_wave_sample, buffer_left[i], buffer_right[i]
+            );
+            let i2 = i as f32;
+            assert_eq!(buffer_left[i], ramped_wave_sample);
+            assert_eq!(buffer_right[i], ramped_wave_sample);
+        }
+
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE as usize);
+
+        // Second buffer shouldn't be ramped
+        for i in 0..BUFFER_SIZE {
+            let sample = wave[BUFFER_SIZE + i];
+            println!(
+                "i: {} wave[BUFFER_SIZE+i]: {} left[i]: {} right[i]: {}",
+                i, sample, buffer_left[i], buffer_right[i]
+            );
+            assert_eq!(buffer_left[i], sample);
+            assert_eq!(buffer_right[i], sample);
+        }
+
+        println!("{:?}", buffer_left);
+    }
+
+    #[test]
+    #[tracing_test::traced_test]
+    fn should_properly_loop() {
+        let RATE: usize = 44100;
+        let BUFFER_SIZE: usize = 64;
+        let BPM = 120.0;
+
+        // Generate 1 minute of a sine wave with BPM / 60.0hz
+        let mut wave = wf!(f32, RATE as f32, PeriodicFunction::custom(|x| 1.0))
+            .iter()
+            .take(BUFFER_SIZE * 4)
+            .collect::<Vec<f32>>();
+        let mut player = Player::from_mono_wave(RATE, RATE, BUFFER_SIZE, wave.clone());
+
+        let mut buffer_left = vec![0.0; BUFFER_SIZE];
+        let mut buffer_right = vec![0.0; BUFFER_SIZE];
+
+        player.action(PlayerAction::Play(Some(true), None));
+        player.action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+            length: Unit::Sample((BUFFER_SIZE * 3) as i64),
+            enabled: true,
+        })));
+
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE as usize);
+
+        println!("{:?}", buffer_left);
+
+        // First buffer should be ramped
+        let ramping_step_size = 1.0 / (BUFFER_SIZE - 1) as f32;
+        for i in 0..BUFFER_SIZE {
+            let ramped_wave_sample = wave[i] * (ramping_step_size * i as f32) as f32;
+            println!(
+                "i: {} wave[i] (ramped): {} left[i]: {} right[i]: {}",
+                i, ramped_wave_sample, buffer_left[i], buffer_right[i]
+            );
+            let i2 = i as f32;
+            assert_eq!(buffer_left[i], ramped_wave_sample);
+            assert_eq!(buffer_right[i], ramped_wave_sample);
+        }
+
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE as usize);
+
+        // Second buffer shouldn't be ramped
+        for i in 0..BUFFER_SIZE {
+            let sample = wave[BUFFER_SIZE + i];
+            println!(
+                "i: {} wave[BUFFER_SIZE+i]: {} left[i]: {} right[i]: {}",
+                i, sample, buffer_left[i], buffer_right[i]
+            );
+            assert_eq!(buffer_left[i], sample);
+            assert_eq!(buffer_right[i], sample);
+        }
+
+        println!("{:?}", buffer_left);
+
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE as usize);
+
+        // Third buffer shouldn't be ramped
+        for i in 0..BUFFER_SIZE {
+            let ramped_wave_sample =
+                wave[2 * BUFFER_SIZE + i] * (1.0 - (ramping_step_size as f64 * i as f64) as f32);
+            println!(
+                "i: {} wave[2*BUFFER_SIZE+i] (ramped): {} left[i]: {} right[i]: {}",
+                i, ramped_wave_sample, buffer_left[i], buffer_right[i]
+            );
+            let i2 = i as f32;
+            let DELTA = 0.0000000000000001;
+            assert_delta!(buffer_left[i], ramped_wave_sample + 1.0, DELTA);
+            assert_delta!(buffer_right[i], ramped_wave_sample, DELTA);
+        }
+
+        println!("{:?}", buffer_left);
     }
 }
