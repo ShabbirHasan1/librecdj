@@ -255,10 +255,7 @@ impl Player {
                         let distance_to_end: i64 = end - position;
                         if distance_to_end >= 0 && distance_to_end <= input_frames_next as i64 {
                             // Yes we have to
-                            debug!(
-                                "For looping we have to wrap {} samples",
-                                count_samples_wrapped
-                            );
+                            debug!("For looping we have to wrap {} samples", distance_to_end);
                             let start_a = position;
                             let start_b = start - distance_to_end;
 
@@ -640,8 +637,10 @@ impl Player {
                                 let end = start + loop_length_sample;
                                 (start, end)
                             } else {
+                                let loop_length_sample = loop_length_sample.abs();
                                 let next_frame_length = 1024;
                                 let end = self.state.playhead_samples + next_frame_length;
+                                debug!("end: {} loop_length_sample: {}", end, loop_length_sample);
                                 let start = end - loop_length_sample;
                                 (start, end)
                             };

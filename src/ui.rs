@@ -243,6 +243,7 @@ impl Widget for DeckWidget {
             area.x + 28,
             area.y + 1,
             format_deck_looping(
+                self.deck.player_state.playhead_samples,
                 self.deck.player_state.looping,
                 self.beat.bpm,
                 sample_rate as f32,
@@ -252,7 +253,12 @@ impl Widget for DeckWidget {
     }
 }
 
-pub fn format_deck_looping(looping: Option<LoopState>, bpm: f32, sample_rate: f32) -> String {
+pub fn format_deck_looping(
+    playhead_samples: i64,
+    looping: Option<LoopState>,
+    bpm: f32,
+    sample_rate: f32,
+) -> String {
     match looping {
         None => "Loop: 00 OFF".to_string(),
         Some(LoopState {
@@ -265,6 +271,7 @@ pub fn format_deck_looping(looping: Option<LoopState>, bpm: f32, sample_rate: f3
             }
             let loop_size_secs = (end - start) as f32 / sample_rate;
             let loop_size_beats = (loop_size_secs * (bpm / 60.0)).round();
+            let enabled = enabled && playhead_samples >= start && playhead_samples <= end;
             format!(
                 "Loop: {:02} {}",
                 loop_size_beats,

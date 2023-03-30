@@ -260,6 +260,21 @@ impl App {
                             .relative_loop(self.state.selected_deck, 8.0),
                         KeyCode::Char(']') => self
                             .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, 16.0),
+                        KeyCode::Char('I') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, -1.0),
+                        KeyCode::Char('O') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, -2.0),
+                        KeyCode::Char('P') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, -4.0),
+                        KeyCode::Char('{') => self
+                            .audio_engine_dispatcher
+                            .relative_loop(self.state.selected_deck, -8.0),
+                        KeyCode::Char('}') => self
+                            .audio_engine_dispatcher
                             .relative_loop(self.state.selected_deck, -16.0),
                         KeyCode::Char('\\') => self.audio_engine_dispatcher.deck_action(
                             self.state.selected_deck,
