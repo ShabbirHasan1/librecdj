@@ -10,11 +10,12 @@
 - [x] Bug: Beat counter goes up to 5?
 - [x] Bug: Main bpm takes paused tracks into account
 - [x] Quit dialog
+- [x] Looping 
+- [x] Set first beat pos (maybe just use the cue_pos?)
+- [x] Shift + loop set loop end to current position
 
 ## Next
-- [ ] Looping 
 - [ ] Save cue pos to file
-- [x] Set first beat pos (maybe just use the cue_pos?)
 - [ ] use ratatui over tui
 
 

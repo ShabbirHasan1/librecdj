@@ -622,8 +622,16 @@ impl Player {
                             length,
                             enabled,
                         } => {
-                            let start = position.to_sample(sample_rate);
-                            let end = start + length.to_sample(sample_rate);
+                            let loop_length_sample = length.to_sample(sample_rate);
+                            let (start, end) = if loop_length_sample > 0 {
+                                let start = position.to_sample(sample_rate);
+                                let end = start + length.to_sample(sample_rate);
+                                (start, end)
+                            } else {
+                                let end = position.to_sample(sample_rate);
+                                let start = end - loop_length_sample.abs();
+                                (start, end)
+                            };
                             self.state.looping = Some(LoopState {
                                 start,
                                 end,
@@ -637,11 +645,8 @@ impl Player {
                                 let end = start + loop_length_sample;
                                 (start, end)
                             } else {
-                                let loop_length_sample = loop_length_sample.abs();
-                                let next_frame_length = 1024;
-                                let end = self.state.playhead_samples + next_frame_length;
-                                debug!("end: {} loop_length_sample: {}", end, loop_length_sample);
-                                let start = end - loop_length_sample;
+                                let end = self.state.playhead_samples;
+                                let start = end - loop_length_sample.abs();
                                 (start, end)
                             };
                             self.state.looping = Some(LoopState {
