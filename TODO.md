@@ -16,6 +16,15 @@
 
 ## Next
 - [ ] Save cue pos to file
+  - [ ] write_metadata method
+- [ ] change tempo of all decks
+- [ ] better library
+  - [ ] async load metadata
+  - [ ] window on top of library view
+- [ ] deck cloning
+  - [ ] Arc<> the buffer
+- [ ] render waveform
+  - [ ] Arc<> the buffer
 - [ ] use ratatui over tui
 
 
