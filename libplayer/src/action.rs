@@ -117,7 +117,9 @@ pub enum PlayerAction {
     Cue(CueKind, Option<Unit>),
     Reverse(bool),
     Slip(bool, Option<Unit>),
-    /// Play Deck. First parameter overwrites play state. True for playing, false for paused. None for inverting.
+    /// Play Deck.
+    /// First parameter overwrites play state. True for playing, false for paused. None for inverting.
+    /// Second parameter is for setting a position to play from.
     Play(Option<bool>, Option<Unit>),
     Tempo(TempoKind),
     Load(String),

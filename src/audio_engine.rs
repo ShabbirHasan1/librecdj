@@ -1,4 +1,5 @@
 use libplayer::{Player, PlayerAction, PlayerState};
+use tracing::debug;
 
 use crate::read_metadata;
 use crate::Metadata;
@@ -88,6 +89,8 @@ impl AudioEngine {
             states[i] = self.decks[i].state;
         }
 
+        //debug!("player0 state: {:?}", states[0]);
+
         self.to_gui_tx
             .push(AudioEngineToGUIMessage::PlayerStates(states))
             .ok();
@@ -143,7 +146,9 @@ fn get_main_bpm(bpms: &Vec<f32>) -> Option<f32> {
     let mut counters: Vec<(f32, usize)> = vec![];
 
     for bpm in bpms.into_iter() {
+        // We only want and need a precision of 2 decimal places
         let bpm = (bpm * 100.0).round();
+
         if counters.is_empty() {
             counters.push((bpm, 1));
             continue;
@@ -159,7 +164,9 @@ fn get_main_bpm(bpms: &Vec<f32>) -> Option<f32> {
     counters.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
 
     if let Some((bpm, _count)) = counters.last() {
-        return Some(*bpm / 100.0);
+        // Get the 2 decimal places back
+        let bpm = *bpm / 100.0;
+        return Some(bpm);
     }
 
     None
