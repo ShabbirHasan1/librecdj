@@ -143,22 +143,23 @@ fn get_main_bpm(bpms: &Vec<f32>) -> Option<f32> {
     let mut counters: Vec<(f32, usize)> = vec![];
 
     for bpm in bpms.into_iter() {
+        let bpm = (bpm * 100.0).round();
         if counters.is_empty() {
-            counters.push((*bpm, 1));
+            counters.push((bpm, 1));
             continue;
         }
 
-        if let Some(position) = counters.iter().position(|c| c.0 == *bpm) {
+        if let Some(position) = counters.iter().position(|c| c.0 == bpm) {
             counters[position].1 += 1;
         } else {
-            counters.push((*bpm, 1));
+            counters.push((bpm, 1));
         }
     }
 
     counters.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
 
     if let Some((bpm, _count)) = counters.last() {
-        return Some(bpm.clone());
+        return Some(*bpm / 100.0);
     }
 
     None
@@ -166,11 +167,17 @@ fn get_main_bpm(bpms: &Vec<f32>) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use crate::audio_engine::calculate_tempo_to_match_bpm;
+    use crate::audio_engine::{calculate_tempo_to_match_bpm, get_main_bpm};
 
     #[test]
     fn test_calculate_tempo_to_match_bpm() {
         assert_eq!(calculate_tempo_to_match_bpm(100.0, 200.0), 2.0);
         assert_eq!(calculate_tempo_to_match_bpm(100.0, 50.0), 0.5);
+    }
+
+    #[test]
+    fn test_get_main_bpm() {
+        assert_eq!(get_main_bpm(&vec![142.0, 142.0, 83.4]), Some(142.0));
+        assert_eq!(get_main_bpm(&vec![142.40001, 142.4001, 83.4]), Some(142.40));
     }
 }
