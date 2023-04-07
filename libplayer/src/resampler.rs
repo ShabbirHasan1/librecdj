@@ -20,6 +20,7 @@ pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationP
 /// A wrapper around rubato resampler to make the usage easier
 /// and lazily allocates a new rubato resampler if needed.
 pub struct Resampler {
+    pub ready: bool,
     pub resampler_pack: Option<ResamplerPack>,
     send_request: Producer<Request>,
     recv_resampler_pack: Consumer<ResamplerPack>,
@@ -51,6 +52,7 @@ impl Resampler {
         });
 
         Self {
+            ready: false,
             resampler_pack: None,
             send_request,
             recv_resampler_pack,
@@ -83,7 +85,15 @@ impl Resampler {
 
     /// Return the amount of frames needed on input & output
     /// for the next resampling
-    pub fn frames_next(&self) -> Result<(usize, usize), ()> {
+    pub fn frames_next(
+        &self,
+        sample_rate_in: usize,
+        sample_rate_out: usize,
+        chunk_size: usize,
+    ) -> Result<(usize, usize), ()> {
+        if sample_rate_in == sample_rate_out {
+            return Ok((chunk_size, chunk_size));
+        }
         match &self.resampler_pack {
             Some(ResamplerPack { resampler, .. }) => Ok((
                 resampler.input_frames_next(),
@@ -131,6 +141,7 @@ impl Resampler {
             debug!("sample_rate_in equals sample_rate_out, simply copying samples and skipping resampling");
             fill_buffer(0, chunk_size, wave_in[0], wave_out[0]);
             fill_buffer(0, chunk_size, wave_in[1], wave_out[1]);
+            self.ready = true;
             return Ok((chunk_size, chunk_size));
         }
         match &mut self.resampler_pack {
@@ -151,16 +162,19 @@ impl Resampler {
 
                     // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?
                     trace!("Resampler does not fit, requested a new one");
+                    self.ready = false;
                     return Err(());
                 }
 
-                Ok(rubato::Resampler::process_into_buffer(
+                let result = rubato::Resampler::process_into_buffer(
                     &mut resampler_pack.resampler,
                     wave_in,
                     wave_out,
                     None,
                 )
-                .expect("Resampling failed"))
+                .expect("Resampling failed");
+                self.ready = true;
+                Ok(result)
             }
             None => {
                 if self.resampler_pack.is_none() {
@@ -174,6 +188,7 @@ impl Resampler {
                 }
                 debug!("No resampler_pack yet :/");
                 // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?
+                self.ready = false;
                 Err(())
             }
         }

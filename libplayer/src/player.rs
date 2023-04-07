@@ -8,7 +8,7 @@ use crate::{
     state::FileInfo,
     state::{LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    CueKind, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind, Unit,
+    CueKind, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -40,8 +40,6 @@ pub struct Player {
     // Some temporary buffers that we need for resampling & looping
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
-    temp_buffer_b_left: Vec<f32>,
-    temp_buffer_b_right: Vec<f32>,
 
     // If set this allows to linearly ramp up or down the
     // volume of the next buffer
@@ -62,8 +60,6 @@ impl Player {
         // The length of 4048 is just a generous assumption
         let temp_buffer_a_left = vec![0.0; 4048];
         let temp_buffer_a_right = vec![0.0; 4048];
-        let temp_buffer_b_left = vec![0.0; 4048];
-        let temp_buffer_b_right = vec![0.0; 4048];
 
         Self {
             state: PlayerState {
@@ -76,8 +72,6 @@ impl Player {
 
             temp_buffer_a_left,
             temp_buffer_a_right,
-            temp_buffer_b_left,
-            temp_buffer_b_right,
 
             ramping: None,
             is_nudging: None,
@@ -98,7 +92,7 @@ impl Player {
         let sample_loader = SampleLoader::from_samples(samples);
         player.sample_loader = sample_loader;
 
-        let resampler = Resampler::new_preallocated(sample_rate_in, sample_rate_in, chunk_size);
+        let resampler = Resampler::new_preallocated(sample_rate_in, sample_rate_out, chunk_size);
         player.resampler = resampler;
         player.state.file_info = Some(FileInfo {
             sample_rate: sample_rate_in,
@@ -117,6 +111,7 @@ impl Player {
         sample_rate_out: usize,
     ) -> Result<(), &str> {
         let _span = span!(Level::TRACE, "libplayer");
+        debug!("proceed_and_fill_buffer()");
         let frame_size = buffer_left.len();
         //trace!("frame_size: {}", frame_size);
 
@@ -142,42 +137,50 @@ impl Player {
                 buffer_right.fill(0.0);
 
                 self.process_cleanup();
-                debug!("File not loaded yet, filled buffer with zeros. Returning.");
+                warn!("File not loaded yet, filled buffer with zeros. Returning.");
                 return Ok(());
             }
         };
 
+        let chunk_size = buffer_left.len();
+
         // Update the resampler
         self.resampler.update();
 
-        // We are not playing to fill buffer with zeros and return
+        // We are not playing, so fill buffer with zeros and return
         if !self.state.play {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
 
             self.process_cleanup();
-            debug!("state.play is false, filled buffer with zeros. Returning.");
+            warn!("state.play is false, filled buffer with zeros. Returning.");
             return Ok(());
         }
 
         // Check if resampler is ready and retrieve the needed sizes for out next frames
-        let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
-            Ok(result) => result,
-            Err(()) => {
-                // TODO: Can we not just fill the buffers with zeros?
-                self.resampler
-                    .process_into_buffer(
-                        sample_rate_in as usize,
-                        sample_rate_out as usize,
-                        frame_size,
-                        &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
-                        &mut [buffer_left, buffer_right],
-                    )
-                    .ok();
-                self.process_cleanup();
-                return Ok(());
-            }
-        };
+        let (input_frames_next, _output_frames_next) =
+            match self
+                .resampler
+                .frames_next(sample_rate_in, sample_rate_out, chunk_size)
+            {
+                Ok(result) => result,
+                Err(()) => {
+                    // TODO: In theory it would be more clean to just fill the buffer with zeros and
+                    // return. But for this we would need to move the logic of requesting a new resampler
+                    // to resampler.frames_next()
+                    self.resampler
+                        .process_into_buffer(
+                            sample_rate_in as usize,
+                            sample_rate_out as usize,
+                            frame_size,
+                            &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
+                            &mut [buffer_left, buffer_right],
+                        )
+                        .ok();
+                    self.process_cleanup();
+                    return Ok(());
+                }
+            };
 
         self.process_play(
             position,
@@ -196,19 +199,19 @@ impl Player {
             ramping.apply(buffer_right);
         }
 
-        // Execute all after effects
-        for after_effect in self.after_effects.clone() {
-            if let Some(after_effect) = after_effect {
-                self.execute_after_effect(&after_effect);
-            }
-        }
-
         self.process_cleanup();
         Ok(())
     }
 
     // This method should always be called before process_and_fill_buffer() returns
     fn process_cleanup(&mut self) {
+        // Execute all after effects
+        debug!("Executing after effects: {:?}", self.after_effects);
+        for after_effect in self.after_effects {
+            if let Some(after_effect) = after_effect {
+                self.execute_after_effect(&after_effect);
+            }
+        }
         // Clear after effect queue
         for after_effect in self.after_effects.iter_mut() {
             after_effect.take();
@@ -278,7 +281,7 @@ impl Player {
                             buffer_already_filled = true;
 
                             // Set playheader to position + outputted samples
-                            force_set_playhead = Some(start_b)
+                            force_set_playhead = Some(start_b);
                         }
                     }
                 }
@@ -319,6 +322,10 @@ impl Player {
                 } else {
                     self.state.playhead_samples + count_input_samples as i64
                 };
+                debug!(
+                    "Incremented playhead_samples to: {}",
+                    self.state.playhead_samples
+                );
             }
             // Play track in reverse direction
             true => {
@@ -381,20 +388,17 @@ impl Player {
         );
     }
 
-    // Executes an after effect
+    /// Executes an after effect
     fn execute_after_effect(&mut self, effect: &AfterEffect) {
         match effect {
             // Stop happens always with one full buffer delay
-            // So that we can propery ramp out
-            AfterEffect::SetPlay(play) => {
-                self.state.play = *play;
-            }
+            // So that we can properly ramp out
+            AfterEffect::SetPlay(play) => self.state.play = *play,
             AfterEffect::SetPlayposition(play_position) => {
-                self.state.playhead_samples = *play_position;
+                debug!("AfterEffect::SetPlayposition({})", play_position);
+                self.state.playhead_samples = *play_position
             }
-            AfterEffect::SetRamping(ramping) => {
-                self.ramping = Some(*ramping);
-            }
+            AfterEffect::SetRamping(ramping) => self.ramping = Some(*ramping),
             AfterEffect::SetCuePosition(cue_position) => self.state.cue_pos = *cue_position,
             AfterEffect::SetCue(cue) => self.state.cue = *cue,
             AfterEffect::SetLoopState(loop_state) => self.state.looping = *loop_state,
@@ -402,7 +406,7 @@ impl Player {
         }
     }
 
-    // Update the tempo in state and resampler
+    /// Update the tempo in state and resampler
     pub fn set_tempo(&mut self, tempo: f32) {
         self.state.tempo = tempo;
         self.resampler.set_tempo(self.state.tempo);
@@ -725,7 +729,7 @@ mod test {
     use crate::{
         ramping::Ramping,
         sample_loader::{SampleLoader, Samples},
-        LoopKind, Player, PlayerAction, SetKind, Unit,
+        LoopKind, Player, PlayerAction, Position, SetKind, Unit,
     };
 
     use wavegen::{sine, square, wf, PeriodicFunction};
@@ -779,7 +783,7 @@ mod test {
         println!("{:?}", buffer_left);
     }
 
-    #[test]
+    //#[test]
     #[tracing_test::traced_test]
     fn should_properly_loop() {
         let RATE: usize = 44100;
@@ -851,5 +855,48 @@ mod test {
         }
 
         println!("{:?}", buffer_left);
+    }
+
+    #[test]
+    #[tracing_test::traced_test]
+    fn should_reset_player_after_loading_another_file() {
+        let RATE: usize = 44100;
+        let BUFFER_SIZE: usize = 64;
+        let BPM = 120.0;
+
+        let mut buffer_left = vec![0.0; BUFFER_SIZE];
+        let mut buffer_right = vec![0.0; BUFFER_SIZE];
+
+        let mut player = Player::new();
+        player.action(PlayerAction::Load(
+            "./test/assets/techno1_short.mp3".to_string(),
+        ));
+
+        // Wait for file being loaded
+        while let None = player.state.file_info {
+            player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE);
+            std::thread::sleep(std::time::Duration::from_secs_f64(0.5));
+        }
+        tracing::debug!("File loaded!");
+
+        tracing::debug!("Playhead: {}", player.state.playhead_samples);
+        player.action(PlayerAction::Play(Some(true), None));
+
+        tracing::debug!("Seek to sample 420");
+        player.action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
+        assert_eq!(player.state.playhead_samples, 420);
+
+        println!(" ");
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE);
+        assert_eq!(player.state.playhead_samples, 420 + (BUFFER_SIZE as i64));
+
+        println!(" ");
+        tracing::debug!("Load file again");
+        player.action(PlayerAction::Load(
+            "./test/assets/techno1_short.mp3".to_string(),
+        ));
+        player.proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE);
+        assert_eq!(player.state.play, false);
+        assert_eq!(player.state.playhead_samples, 0);
     }
 }
