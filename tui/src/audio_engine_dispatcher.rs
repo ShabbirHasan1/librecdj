@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 use tracing::debug;
+use waveform::Waveform;
 
 use crate::{AudioEngineToGUIMessage, GuiToAudioMessage};
 
@@ -15,6 +16,7 @@ pub struct Deck {
     pub deck_short: char,
     pub metadata: Metadata,
     pub player_state: PlayerState,
+    pub waveform: Option<Waveform>,
 }
 
 impl Deck {
@@ -121,22 +123,16 @@ impl AudioEngineDispatcher {
                         self.state.decks[deck_index].player_state = player_states[deck_index];
                     }
                 }
+                AudioEngineToGUIMessage::Waveform(deck_index, waveform) => {
+                    debug!("Received waveform for deck {}", deck_index);
+                    self.state.decks[deck_index].waveform = Some(waveform);
+                }
             }
         }
 
         if state_changed {
             //debug!("calculate_state: state_changed: {:?}", self.state);
         }
-    }
-
-    pub fn load_clip(&self, deck_index: usize, path: String) {
-        self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::LoadFile {
-                deck_index,
-                path,
-                sync_bpm: None,
-            })
-            .expect("GUI to audio channel full!");
     }
 
     pub fn play_pause(&mut self, deck_index: usize) {

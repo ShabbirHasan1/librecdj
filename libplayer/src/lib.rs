@@ -2,7 +2,9 @@
 mod macros;
 mod action;
 mod constants;
+mod event;
 mod player;
+mod queue;
 mod ramping;
 mod resampler;
 mod sample_loader;
@@ -10,6 +12,7 @@ mod state;
 mod utils;
 
 pub use action::*;
+pub use event::*;
 pub use player::*;
 pub use state::{FileInfo, LoopState, PlayerState};
 pub use utils::{BeatPosition, HHMMSS};

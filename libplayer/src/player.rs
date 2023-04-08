@@ -2,13 +2,14 @@ use tracing::{span, Level};
 
 use crate::{
     action::{Direction, Position, TempoKind},
+    queue::Queue,
     ramping::Ramping,
     resampler::Resampler,
     sample_loader::{SampleLoader, Samples},
     state::FileInfo,
     state::{LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    CueKind, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind,
+    CueKind, Event, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -51,7 +52,8 @@ pub struct Player {
     // Currently this is limited to 16 effects and in case of an
     // overrun the player will panic. We might want to increase this
     // at some point and probably switch to an rtrb.
-    after_effects: [Option<AfterEffect>; 16],
+    after_effects: Queue<AfterEffect, 16>,
+    events: Queue<Event, 16>,
 }
 
 impl Player {
@@ -76,7 +78,8 @@ impl Player {
             ramping: None,
             is_nudging: None,
 
-            after_effects: [None; 16],
+            after_effects: Queue::new(),
+            events: Queue::new(),
         }
     }
 
@@ -127,6 +130,9 @@ impl Player {
             });
             // Also enable ramping to make sure we are not getting any clicks
             self.ramping = Some(Ramping::Up);
+
+            // Also add event
+            self.events.push(Event::FileLoaded).unwrap();
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
@@ -207,14 +213,8 @@ impl Player {
     fn process_cleanup(&mut self) {
         // Execute all after effects
         debug!("Executing after effects: {:?}", self.after_effects);
-        for after_effect in self.after_effects {
-            if let Some(after_effect) = after_effect {
-                self.execute_after_effect(&after_effect);
-            }
-        }
-        // Clear after effect queue
-        for after_effect in self.after_effects.iter_mut() {
-            after_effect.take();
+        while let Some(after_effect) = self.after_effects.pop() {
+            self.execute_after_effect(&after_effect);
         }
         trace!("{:?}", self.after_effects);
     }
@@ -375,17 +375,12 @@ impl Player {
 
     // Add an after effect to the after effects queue
     fn add_after_effect(&mut self, effect: AfterEffect) {
-        // Find first free slot
-        for queue_pos in self.after_effects.iter_mut() {
-            if queue_pos.is_none() {
-                *queue_pos = Some(effect);
-                return;
-            }
+        if let Err(_err) = self.after_effects.push(effect) {
+            panic!(
+                "After effect queue is already full! {:?}",
+                self.after_effects
+            );
         }
-        panic!(
-            "After effect queue is already full! {:?}",
-            self.after_effects
-        );
     }
 
     /// Executes an after effect
@@ -410,6 +405,10 @@ impl Player {
     pub fn set_tempo(&mut self, tempo: f32) {
         self.state.tempo = tempo;
         self.resampler.set_tempo(self.state.tempo);
+    }
+
+    pub fn event(&mut self) -> Option<Event> {
+        self.events.pop()
     }
 
     pub fn action(&mut self, action: PlayerAction) {

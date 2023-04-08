@@ -1,5 +1,6 @@
 use libplayer::{Player, PlayerAction, PlayerState};
 use tracing::debug;
+use waveform::{calculate_waveform, Waveform};
 
 use crate::read_metadata;
 use crate::Metadata;
@@ -8,6 +9,8 @@ use crate::Metadata;
 use std::arch::x86::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
+use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
@@ -23,7 +26,10 @@ pub enum GuiToAudioMessage {
 pub enum AudioEngineToGUIMessage {
     MetadataChanged(usize, Metadata),
     PlayerStates([PlayerState; 4]),
+    Waveform(usize, Waveform),
 }
+
+const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 10);
 
 /// AudioEngine is the central entry point into the audio processing code.
 /// When the audio backend API (currently only JACK) requests new buffers
@@ -33,9 +39,13 @@ pub enum AudioEngineToGUIMessage {
 /// JackProcessHandler).
 pub struct AudioEngine {
     decks: [Player; 4],
+    waveforms: [Option<Waveform>; 4],
 
     to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+
+    send_job: rtrb::Producer<Job>,
+    recv_job_result: rtrb::Consumer<JobResult>,
 }
 
 impl AudioEngine {
@@ -45,10 +55,38 @@ impl AudioEngine {
     ) -> AudioEngine {
         let decks = [Player::new(), Player::new(), Player::new(), Player::new()];
 
+        let (send_job, recv_job) = rtrb::RingBuffer::new(8);
+        let (send_job_result, recv_job_result) = rtrb::RingBuffer::new(8);
+
+        std::thread::spawn(move || {
+            let mut recv_job = recv_job;
+            let mut send_job_result = send_job_result;
+
+            loop {
+                if let Ok(job) = recv_job.pop() {
+                    match job {
+                        Job::CalculateWaveform(deck_index, stereo_samples) => {
+                            let waveform = calculate_waveform(stereo_samples, 128);
+                            send_job_result
+                                .push(JobResult::Waveform(deck_index, waveform))
+                                .expect("Failed sending job result");
+                        }
+                    }
+                } else {
+                    std::thread::sleep(JOB_LOOP_SLEEP);
+                }
+            }
+        });
+
         AudioEngine {
             decks,
             to_gui_tx,
             from_gui_rx,
+
+            waveforms: [None, None, None, None],
+
+            send_job,
+            recv_job_result,
         }
     }
 
@@ -86,10 +124,32 @@ impl AudioEngine {
         ];
 
         for i in 0..4 {
+            while let Some(event) = self.decks[i].event() {
+                debug!("Event {:?} on deck {}", event, i);
+                match event {
+                    libplayer::Event::FileLoaded => {
+                        if let Some(samples) = &self.decks[i].sample_loader.samples {
+                            self.send_job
+                                .push(Job::CalculateWaveform(i, samples.samples.clone()))
+                                .expect("Failed sending job");
+                        }
+                        debug!("Fil");
+                    }
+                    libplayer::Event::ResamplerReady => todo!(),
+                }
+            }
             states[i] = self.decks[i].state;
         }
 
-        //debug!("player0 state: {:?}", states[0]);
+        while let Ok(job_result) = self.recv_job_result.pop() {
+            match job_result {
+                JobResult::Waveform(deck_index, waveform) => {
+                    self.to_gui_tx
+                        .push(AudioEngineToGUIMessage::Waveform(deck_index, waveform))
+                        .ok();
+                }
+            }
+        }
 
         self.to_gui_tx
             .push(AudioEngineToGUIMessage::PlayerStates(states))
@@ -142,49 +202,21 @@ fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
     target_bpm / original_bpm
 }
 
-fn get_main_bpm(bpms: &Vec<f32>) -> Option<f32> {
-    let mut counters: Vec<(f32, usize)> = vec![];
+enum Job {
+    CalculateWaveform(usize, Arc<Vec<Vec<f32>>>),
+}
 
-    for bpm in bpms.into_iter() {
-        // We only want and need a precision of 2 decimal places
-        let bpm = (bpm * 100.0).round();
-
-        if counters.is_empty() {
-            counters.push((bpm, 1));
-            continue;
-        }
-
-        if let Some(position) = counters.iter().position(|c| c.0 == bpm) {
-            counters[position].1 += 1;
-        } else {
-            counters.push((bpm, 1));
-        }
-    }
-
-    counters.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-
-    if let Some((bpm, _count)) = counters.last() {
-        // Get the 2 decimal places back
-        let bpm = *bpm / 100.0;
-        return Some(bpm);
-    }
-
-    None
+enum JobResult {
+    Waveform(usize, Waveform),
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::audio_engine::{calculate_tempo_to_match_bpm, get_main_bpm};
+    use crate::audio_engine::calculate_tempo_to_match_bpm;
 
     #[test]
     fn test_calculate_tempo_to_match_bpm() {
         assert_eq!(calculate_tempo_to_match_bpm(100.0, 200.0), 2.0);
         assert_eq!(calculate_tempo_to_match_bpm(100.0, 50.0), 0.5);
-    }
-
-    #[test]
-    fn test_get_main_bpm() {
-        assert_eq!(get_main_bpm(&vec![142.0, 142.0, 83.4]), Some(142.0));
-        assert_eq!(get_main_bpm(&vec![142.40001, 142.4001, 83.4]), Some(142.40));
     }
 }

@@ -1,6 +1,7 @@
 use std::{
     fs::File,
     path::Path,
+    sync::Arc,
     time::{Duration, SystemTime},
 };
 
@@ -15,7 +16,7 @@ use symphonia::core::{
 const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
 
 pub struct Samples {
-    pub samples: Vec<Vec<f32>>,
+    pub samples: Arc<Vec<Vec<f32>>>,
     pub rate: usize,
     pub count_samples: usize,
 }
@@ -24,7 +25,7 @@ impl Samples {
     /// Convenient method to create Samples for tests
     pub fn from_mono(rate: usize, mono_samples: Vec<f32>) -> Self {
         let count_samples = mono_samples.len();
-        let mut samples = vec![mono_samples.clone(), mono_samples];
+        let samples = Arc::new(vec![mono_samples.clone(), mono_samples]);
         Self {
             samples,
             rate,
@@ -199,7 +200,7 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
     debug!("Sample count: {}", samples[0].len());
     let count_samples = samples[0].len();
     Ok(Samples {
-        samples,
+        samples: Arc::new(samples),
         rate,
         count_samples,
     })

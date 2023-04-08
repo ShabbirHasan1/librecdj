@@ -10,7 +10,7 @@ use std::{
     io,
     time::{Duration, Instant},
 };
-use tracing::debug;
+use tracing::{debug, trace};
 use tui::{backend::Backend, Terminal};
 use tui_logger::TuiWidgetState;
 
@@ -85,7 +85,7 @@ impl App {
 
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
-                    debug!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
+                    trace!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
 
                     if self.state.screen == Screen::Exit && key.code != KeyCode::End {
                         self.state.screen = Screen::Main;
@@ -333,6 +333,9 @@ impl App {
                                             sync_bpm,
                                         })
                                         .expect("GUI to audio channel full!");
+                                    self.audio_engine_dispatcher.state.decks[deck_index]
+                                        .waveform
+                                        .take();
                                 }
                             }
                         }
@@ -402,6 +405,8 @@ impl App {
             if bpm == 0.0 {
                 continue;
             }
+            // We only want and need a precision of 2 decimal places
+            let bpm = (bpm * 100.0).round();
             for c in 0..4 {
                 if count_bpm[c].0 == bpm {
                     count_bpm[c].1 += 1;
@@ -418,7 +423,7 @@ impl App {
         if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
             0.0
         } else {
-            count_bpm.last().unwrap().0
+            count_bpm.last().unwrap().0 / 100.0
         }
     }
 }

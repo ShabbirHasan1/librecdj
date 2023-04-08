@@ -85,6 +85,8 @@ impl Resampler {
 
     /// Return the amount of frames needed on input & output
     /// for the next resampling
+    /// This method also checks if the current resampler fits
+    /// the buffer requirements and if not requests a new one.
     pub fn frames_next(
         &self,
         sample_rate_in: usize,

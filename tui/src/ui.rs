@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use libplayer::{BeatPosition, LoopState};
-use tracing::debug;
+use tracing::{debug, trace};
 use tui::{
     backend::Backend,
     buffer::Buffer,
@@ -11,6 +11,7 @@ use tui::{
     Frame,
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
+use waveform::Waveform;
 
 use crate::{App, BeatState, LibraryItem, LibraryState, Screen};
 
@@ -250,6 +251,65 @@ impl Widget for DeckWidget {
             ),
             Style::default(),
         );
+
+        let margin = 45;
+        let waveform_width = area.width - margin - 2;
+        let waveform_width_playheader: i32 =
+            if let Some(file_info) = self.deck.player_state.file_info {
+                debug!(
+                    "waveform_width_playheader: {}",
+                    self.deck.player_state.playhead_samples as f32 / file_info.count_samples as f32
+                );
+                let playhead_samples = self.deck.player_state.playhead_samples;
+                if playhead_samples >= file_info.count_samples as i64 {
+                    waveform_width as i32
+                } else if playhead_samples < 0 {
+                    -1
+                } else {
+                    ((playhead_samples as f32 / file_info.count_samples as f32)
+                        * waveform_width as f32) as i32
+                }
+            } else {
+                0
+            };
+        if let Some(waveform) = &self.deck.waveform {
+            debug!("waveform: {:?}", waveform);
+            let waveform_len = waveform.len();
+            let summary_chunk_size = waveform_len / waveform_width as usize;
+            for i in 0..waveform_width {
+                let mut summed = 0.0;
+                for c in 0..summary_chunk_size {
+                    summed += waveform[(summary_chunk_size * i as usize) + c];
+                }
+
+                let summed = summed / summary_chunk_size as f32;
+
+                let style = if i as i32 <= waveform_width_playheader {
+                    Style::fg(Style::default(), Color::Gray)
+                } else {
+                    Style::default()
+                };
+                if summed >= 0.45 {
+                    buf.set_string(area.x + margin + i, area.y + 1, "#", style);
+                }
+                if summed >= 0.35 {
+                    buf.set_string(area.x + margin + i, area.y + 2, "#", style);
+                }
+                if summed >= 0.25 {
+                    buf.set_string(area.x + margin + i, area.y + 3, "#", style);
+                }
+                if summed >= 0.15 {
+                    buf.set_string(area.x + margin + i, area.y + 4, "#", style);
+                }
+                if summed < 0.15 {
+                    buf.set_string(area.x + margin + i, area.y + 4, "-", style);
+                }
+            }
+        } else {
+            for i in 0..waveform_width {
+                buf.set_string(area.x + margin + i, area.y + 4, "#", Style::default());
+            }
+        }
     }
 }
 
@@ -320,7 +380,7 @@ impl<'a> Widget for LibraryWidget<'a> {
             .title(format!(" {} ", self.library_state.path))
             .borders(Borders::LEFT)
             .border_type(BorderType::Plain);
-        debug!("area.height: {}", area.height);
+        trace!("area.height: {}", area.height);
 
         let virtual_list_range = {
             let half_area_height = (area.height) / 2;
@@ -369,7 +429,7 @@ impl TopBar {
 
 impl Widget for TopBar {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        debug!("area.height: {}", area.height);
+        trace!("area.height: {}", area.height);
 
         let bpm_text = format!("bpm: {:3.02}", self.main_beat.bpm);
 
