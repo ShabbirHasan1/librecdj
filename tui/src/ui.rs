@@ -256,10 +256,10 @@ impl Widget for DeckWidget {
         let waveform_width = area.width - margin - 2;
         let waveform_width_playheader: i32 =
             if let Some(file_info) = self.deck.player_state.file_info {
-                debug!(
+                /*debug!(
                     "waveform_width_playheader: {}",
                     self.deck.player_state.playhead_samples as f32 / file_info.count_samples as f32
-                );
+                );*/
                 let playhead_samples = self.deck.player_state.playhead_samples;
                 if playhead_samples >= file_info.count_samples as i64 {
                     waveform_width as i32
@@ -273,7 +273,6 @@ impl Widget for DeckWidget {
                 0
             };
         if let Some(waveform) = &self.deck.waveform {
-            debug!("waveform: {:?}", waveform);
             let waveform_len = waveform.len();
             let summary_chunk_size = waveform_len / waveform_width as usize;
             for i in 0..waveform_width {
@@ -285,29 +284,44 @@ impl Widget for DeckWidget {
                 let summed = summed / summary_chunk_size as f32;
 
                 let style = if i as i32 <= waveform_width_playheader {
-                    Style::fg(Style::default(), Color::Gray)
+                    Style::fg(Style::default(), Color::Rgb(211, 211, 211))
                 } else {
                     Style::default()
                 };
-                if summed >= 0.45 {
-                    buf.set_string(area.x + margin + i, area.y + 1, "#", style);
-                }
-                if summed >= 0.35 {
-                    buf.set_string(area.x + margin + i, area.y + 2, "#", style);
-                }
-                if summed >= 0.25 {
-                    buf.set_string(area.x + margin + i, area.y + 3, "#", style);
-                }
-                if summed >= 0.15 {
-                    buf.set_string(area.x + margin + i, area.y + 4, "#", style);
-                }
-                if summed < 0.15 {
-                    buf.set_string(area.x + margin + i, area.y + 4, "-", style);
+
+                let step_size = 0.075;
+                let bars = [
+                    tui::symbols::bar::FULL,
+                    tui::symbols::bar::SEVEN_EIGHTHS,
+                    tui::symbols::bar::THREE_QUARTERS,
+                    tui::symbols::bar::FIVE_EIGHTHS,
+                    tui::symbols::bar::HALF,
+                    tui::symbols::bar::THREE_EIGHTHS,
+                    tui::symbols::bar::ONE_QUARTER,
+                    tui::symbols::bar::ONE_EIGHTH,
+                ];
+                for y in (0..4).rev() {
+                    let treshold = 0.36 - (step_size * y as f32);
+
+                    for s in 0..bars.len() {
+                        if summed >= treshold - (s as f32 * (step_size as f32 / bars.len() as f32))
+                        {
+                            buf.set_string(area.x + margin + i, area.y + (y + 1), bars[s], style);
+                            break;
+                        } else if s == bars.len() - 1 && y == 3 {
+                            buf.set_string(area.x + margin + i, area.y + (y + 1), bars[s], style);
+                        }
+                    }
                 }
             }
         } else {
             for i in 0..waveform_width {
-                buf.set_string(area.x + margin + i, area.y + 4, "#", Style::default());
+                buf.set_string(
+                    area.x + margin + i,
+                    area.y + 4,
+                    tui::symbols::bar::ONE_EIGHTH,
+                    Style::default(),
+                );
             }
         }
     }

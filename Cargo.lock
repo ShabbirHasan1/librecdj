@@ -60,12 +60,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "basedrop"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47611e530cf21bb89fbfe322aa8b1feae1ace33ff65f8ebf40fe3b4b99b7c9a2"
-
-[[package]]
 name = "better-panic"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -492,7 +486,6 @@ name = "librecdj"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
- "basedrop",
  "better-panic",
  "crossbeam",
  "crossterm 0.26.1",
@@ -1370,6 +1363,9 @@ checksum = "0046fef7e28c3804e5e38bfa31ea2a0f73905319b677e57ebe37e49358989b5d"
 [[package]]
 name = "waveform"
 version = "0.1.0"
+dependencies = [
+ "tracing",
+]
 
 [[package]]
 name = "wavegen"

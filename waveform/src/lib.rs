@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use tracing::debug;
 
 pub type Waveform = Vec<f32>;
 
@@ -26,5 +27,6 @@ pub fn calculate_waveform(
             sum_window = 0.0;
         }
     }
+
     window_sums
 }
