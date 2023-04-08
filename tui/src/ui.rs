@@ -284,7 +284,8 @@ impl Widget for DeckWidget {
                 let summed = summed / summary_chunk_size as f32;
 
                 let style = if i as i32 <= waveform_width_playheader {
-                    Style::fg(Style::default(), Color::Rgb(211, 211, 211))
+                    let rgb = 150;
+                    Style::fg(Style::default(), Color::Rgb(rgb, rgb, rgb))
                 } else {
                     Style::default()
                 };
