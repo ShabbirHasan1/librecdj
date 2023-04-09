@@ -13,6 +13,9 @@
 - [x] Looping 
 - [x] Set first beat pos (maybe just use the cue_pos?)
 - [x] Shift + loop set loop end to current position
+- [x] Overview waveforms
+- [x] render waveform
+  - [x] Arc<> the buffer
 
 ## Next
 - [ ] Save cue pos to file
@@ -22,9 +25,6 @@
   - [ ] async load metadata
   - [ ] window on top of library view
 - [ ] deck cloning
-  - [ ] Arc<> the buffer
-- [ ] render waveform
-  - [ ] Arc<> the buffer
 - [ ] use ratatui over tui
 
 

@@ -2,6 +2,7 @@ use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+use tracing::error;
 
 #[derive(Default, Debug, Clone)]
 pub struct Metadata {
@@ -27,9 +28,14 @@ pub fn read_metadata(file_path: &str) -> Option<Metadata> {
     let fmt_opts: FormatOptions = Default::default();
 
     // Probe the media source.
-    let mut probed = symphonia::default::get_probe()
-        .format(&hint, mss, &fmt_opts, &meta_opts)
-        .expect("unsupported format");
+    let mut probed = match symphonia::default::get_probe().format(&hint, mss, &fmt_opts, &meta_opts)
+    {
+        Ok(probed) => probed,
+        Err(_) => {
+            error!("Unsupported format");
+            return None;
+        }
+    };
 
     let mut metadata = Metadata::default();
     if let Some(metadata_rev) = probed.metadata.get().as_ref().and_then(|m| m.current()) {

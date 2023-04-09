@@ -11,6 +11,8 @@ use waveform::Waveform;
 
 use crate::{AudioEngineToGUIMessage, GuiToAudioMessage};
 
+const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
+
 #[derive(Clone, Default, Debug)]
 pub struct Deck {
     pub deck_short: char,
@@ -93,7 +95,7 @@ impl AudioEngineDispatcher {
                 if let Ok(message) = from_audio_rx.pop() {
                     from_audio_mpsc_tx_clone.send(message).unwrap();
                 } else {
-                    std::thread::sleep(Duration::from_millis(30));
+                    std::thread::sleep(FROM_AUDIO_RECV_LOOP_SLEEP);
                 }
             }
             debug!("from_audio_dispatcher_thread stopped");

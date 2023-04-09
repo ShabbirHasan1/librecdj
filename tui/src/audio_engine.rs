@@ -12,6 +12,8 @@ use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 use std::sync::Arc;
 use std::time::Duration;
 
+const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
+
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
     LoadFile {
@@ -28,8 +30,6 @@ pub enum AudioEngineToGUIMessage {
     PlayerStates([PlayerState; 4]),
     Waveform(usize, Waveform),
 }
-
-const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 10);
 
 /// AudioEngine is the central entry point into the audio processing code.
 /// When the audio backend API (currently only JACK) requests new buffers
