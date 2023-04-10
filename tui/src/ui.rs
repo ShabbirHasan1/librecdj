@@ -341,6 +341,8 @@ impl Widget for DeckWidget {
                         Some(6)
                     } else if summed >= tresholds[y * 8 + 7] {
                         Some(7)
+                    } else if y == 3 {
+                        Some(7)
                     } else {
                         None
                     };
