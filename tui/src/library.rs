@@ -3,10 +3,15 @@ use tracing::debug;
 
 use crossbeam::channel::{self, Receiver, Sender};
 
+use crate::{read_metadata, Metadata};
+
 #[derive(Debug, Clone)]
 pub enum LibraryItem {
     Dir(String),
-    File(String),
+    File {
+        name: String,
+        metadata: Option<Metadata>,
+    },
 }
 
 #[derive(Default, Debug)]
@@ -129,7 +134,8 @@ fn refresh(path: &Path) -> Vec<LibraryItem> {
                     return Some(if file_type.is_dir() {
                         LibraryItem::Dir(name)
                     } else {
-                        LibraryItem::File(name)
+                        let metadata = read_metadata(path.join(&name).to_str().unwrap());
+                        LibraryItem::File { name, metadata }
                     });
                 }
 

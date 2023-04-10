@@ -436,7 +436,24 @@ impl<'a> LibraryWidget<'a> {
             "  ".to_string()
         };
         let name = match item {
-            LibraryItem::File(name) => name,
+            LibraryItem::File {
+                name,
+                metadata: None,
+            } => name,
+            LibraryItem::File {
+                name,
+                metadata: Some(metadata),
+            } => {
+                let (artist, title) = (&metadata.artist, &metadata.title);
+                if artist.is_empty() && title.is_empty() {
+                    name
+                } else {
+                    format!(
+                        "{} - {} | {}bpm | {}",
+                        metadata.artist, metadata.title, metadata.bpm, metadata.comment
+                    )
+                }
+            }
             LibraryItem::Dir(name) => name,
         };
         format!("{} {}", selected, name)
