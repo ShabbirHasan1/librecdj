@@ -66,7 +66,7 @@ impl AudioEngine {
                 if let Ok(job) = recv_job.pop() {
                     match job {
                         Job::CalculateWaveform(deck_index, stereo_samples) => {
-                            let waveform = calculate_waveform(stereo_samples, 128);
+                            let waveform = calculate_waveform(stereo_samples, 64);
                             send_job_result
                                 .push(JobResult::Waveform(deck_index, waveform))
                                 .expect("Failed sending job result");

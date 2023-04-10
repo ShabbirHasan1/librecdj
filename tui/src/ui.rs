@@ -275,43 +275,95 @@ impl Widget for DeckWidget {
         if let Some(waveform) = &self.deck.waveform {
             let waveform_len = waveform.len();
             let summary_chunk_size = waveform_len / waveform_width as usize;
-            for i in 0..waveform_width {
-                let mut summed = 0.0;
-                for c in 0..summary_chunk_size {
-                    summed += waveform[(summary_chunk_size * i as usize) + c];
-                }
 
-                let summed = summed / summary_chunk_size as f32;
+            let mut max_sum = -70.0;
+            let resampled: Vec<f32> = vec![0.0; waveform_width as usize]
+                .iter()
+                .enumerate()
+                .map(|(i, _)| {
+                    let mut summed = 0.0;
+                    for c in 0..summary_chunk_size {
+                        summed += waveform[(summary_chunk_size * i) + c];
+                    }
 
-                let style = if i as i32 <= waveform_width_playheader {
+                    let summed = summed / summary_chunk_size as f32;
+
+                    if summed >= max_sum {
+                        max_sum = summed;
+                    }
+                    summed
+                })
+                .collect();
+
+            let gain = 0.0 - max_sum;
+            let resampled: Vec<f32> = resampled.iter().map(|s| s + gain).collect();
+
+            let bars = [
+                tui::symbols::bar::FULL,
+                tui::symbols::bar::SEVEN_EIGHTHS,
+                tui::symbols::bar::THREE_QUARTERS,
+                tui::symbols::bar::FIVE_EIGHTHS,
+                tui::symbols::bar::HALF,
+                tui::symbols::bar::THREE_EIGHTHS,
+                tui::symbols::bar::ONE_QUARTER,
+                tui::symbols::bar::ONE_EIGHTH,
+            ];
+
+            let tresholds: Vec<f32> = [0.0; 32]
+                .iter()
+                .enumerate()
+                .map(|(i, _)| 0.0 - (0.025 * (i as f32).powi(2)))
+                .collect();
+
+            for (x, summed) in resampled.iter().enumerate() {
+                let summed = *summed;
+                let style = if x as i32 <= waveform_width_playheader {
                     let rgb = 150;
                     Style::fg(Style::default(), Color::Rgb(rgb, rgb, rgb))
                 } else {
                     Style::default()
                 };
 
-                let step_size = 0.075;
-                let bars = [
-                    tui::symbols::bar::FULL,
-                    tui::symbols::bar::SEVEN_EIGHTHS,
-                    tui::symbols::bar::THREE_QUARTERS,
-                    tui::symbols::bar::FIVE_EIGHTHS,
-                    tui::symbols::bar::HALF,
-                    tui::symbols::bar::THREE_EIGHTHS,
-                    tui::symbols::bar::ONE_QUARTER,
-                    tui::symbols::bar::ONE_EIGHTH,
-                ];
-                for y in (0..4).rev() {
-                    let treshold = 0.36 - (step_size * y as f32);
+                for y in 0..4 {
+                    let b: Option<usize> = if summed >= tresholds[y * 8] {
+                        Some(0)
+                    } else if summed >= tresholds[y * 8 + 1] {
+                        Some(1)
+                    } else if summed >= tresholds[y * 8 + 2] {
+                        Some(2)
+                    } else if summed >= tresholds[y * 8 + 3] {
+                        Some(3)
+                    } else if summed >= tresholds[y * 8 + 4] {
+                        Some(4)
+                    } else if summed >= tresholds[y * 8 + 5] {
+                        Some(5)
+                    } else if summed >= tresholds[y * 8 + 6] {
+                        Some(6)
+                    } else if summed >= tresholds[y * 8 + 7] {
+                        Some(7)
+                    } else {
+                        None
+                    };
 
-                    for s in 0..bars.len() {
-                        if summed >= treshold - (s as f32 * (step_size as f32 / bars.len() as f32))
-                        {
-                            buf.set_string(area.x + margin + i, area.y + (y + 1), bars[s], style);
-                            break;
-                        } else if s == bars.len() - 1 && y == 3 {
-                            buf.set_string(area.x + margin + i, area.y + (y + 1), bars[s], style);
-                        }
+                    /*
+                    trace!(
+                        "x: {} y: {} summed: {} b: {:?}, treshold range: {}-{}",
+                        x,
+                        y,
+                        summed,
+                        b,
+                        tresholds[y * 8],
+                        tresholds[y * 8 + 7]
+                    );
+                    */
+
+                    if let Some(b) = b {
+                        buf.set_string(
+                            area.x + margin + (x as u16),
+                            area.y + (y as u16),
+                            bars[b],
+                            style,
+                        );
                     }
                 }
             }

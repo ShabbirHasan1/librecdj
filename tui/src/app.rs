@@ -69,6 +69,8 @@ impl App {
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         let mut last_tick = Instant::now();
+
+        let mut enter_is_press = false;
         loop {
             self.audio_engine_dispatcher.calculate_state();
 
@@ -85,6 +87,22 @@ impl App {
 
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
+                    // Quick&dirty fix to get press&release on enter key
+                    let key = if key.code == KeyCode::Enter {
+                        enter_is_press = !enter_is_press;
+                        KeyEvent {
+                            code: key.code,
+                            modifiers: key.modifiers,
+                            kind: if enter_is_press {
+                                KeyEventKind::Press
+                            } else {
+                                KeyEventKind::Release
+                            },
+                            state: key.state,
+                        }
+                    } else {
+                        key
+                    };
                     trace!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
 
                     if self.state.screen == Screen::Exit && key.code != KeyCode::End {
@@ -152,7 +170,13 @@ impl App {
                     }
 
                     if let KeyEvent {
-                        code: KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right,
+                        code:
+                            KeyCode::Up
+                            | KeyCode::Down
+                            | KeyCode::Left
+                            | KeyCode::Right
+                            | KeyCode::PageUp
+                            | KeyCode::PageDown,
                         kind: KeyEventKind::Press | KeyEventKind::Repeat,
                         ..
                     } = key
@@ -163,6 +187,8 @@ impl App {
                                 KeyCode::Right => tui_logger::TuiWidgetEvent::RightKey,
                                 KeyCode::Up => tui_logger::TuiWidgetEvent::UpKey,
                                 KeyCode::Down => tui_logger::TuiWidgetEvent::DownKey,
+                                KeyCode::PageUp => tui_logger::TuiWidgetEvent::PrevPageKey,
+                                KeyCode::PageDown => tui_logger::TuiWidgetEvent::NextPageKey,
                                 _ => unreachable!(),
                             };
                             self.state.tui_widget_state.transition(&transition)
@@ -172,6 +198,8 @@ impl App {
                                 KeyCode::Right => LibraryAction::Select,
                                 KeyCode::Up => LibraryAction::Up,
                                 KeyCode::Down => LibraryAction::Down,
+                                KeyCode::PageUp => LibraryAction::Up,
+                                KeyCode::PageDown => LibraryAction::Down,
                                 _ => unreachable!(),
                             };
                             self.library.dispatch(action).expect("Dispatch failed");
@@ -239,13 +267,7 @@ impl App {
                                     .transition(&tui_logger::TuiWidgetEvent::HideKey)
                             }
                         }
-                        KeyCode::Char('f') => {
-                            if self.state.screen == Screen::Log {
-                                self.state
-                                    .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::FocusKey)
-                            }
-                        }
+                        KeyCode::Char('f') => if self.state.screen == Screen::Log {},
                         KeyCode::Char('i') => self
                             .audio_engine_dispatcher
                             .relative_loop(self.state.selected_deck, 1.0),
@@ -306,9 +328,10 @@ impl App {
                             .jump(self.state.selected_deck, -32.0),
                         KeyCode::Enter => {
                             if self.state.screen == Screen::Log {
+                                debug!("Enter! {:?}", key.kind);
                                 self.state
                                     .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::SpaceKey)
+                                    .transition(&tui_logger::TuiWidgetEvent::FocusKey)
                             } else {
                                 let selected_library_item = &self.state.library_state.items
                                     [self.state.library_state.selected];

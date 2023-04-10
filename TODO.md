@@ -17,6 +17,9 @@
 - [x] render waveform
   - [x] Arc<> the buffer
 
+## Bugs
+- [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
+
 ## Next
 - [ ] Save cue pos to file
   - [ ] write_metadata method

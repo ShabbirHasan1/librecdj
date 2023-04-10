@@ -28,5 +28,8 @@ pub fn calculate_waveform(
         }
     }
 
+    let window_sums: Vec<f32> = window_sums.iter().map(|s| 20.0 * s.log(10.0)).collect();
+
+    debug!("window_sums: {:?}", &window_sums[5000..5200]);
     window_sums
 }

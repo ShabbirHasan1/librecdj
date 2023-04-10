@@ -94,7 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     register_panic_hook();
 
-    tui_logger::set_default_level(log::LevelFilter::Debug);
+    tui_logger::set_default_level(log::LevelFilter::Trace);
     tui_logger::set_log_file("./log").unwrap();
 
     if let Err(err) = App::default().run(&mut terminal) {
