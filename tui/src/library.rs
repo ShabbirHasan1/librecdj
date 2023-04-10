@@ -69,9 +69,20 @@ impl Library {
                         }
                         LibraryAction::Back => {
                             if let Some(parent) = path.parent() {
+                                let parent_name =
+                                    path.file_name().unwrap().to_string_lossy().to_string();
                                 path = parent.to_path_buf();
                                 items = refresh(&path);
-                                selected = 0;
+                                selected = items
+                                    .iter()
+                                    .position(|p| {
+                                        if let LibraryItem::Dir(p) = p {
+                                            *p == parent_name
+                                        } else {
+                                            false
+                                        }
+                                    })
+                                    .unwrap_or(0);
                             };
                         }
                         LibraryAction::Up => {
