@@ -2,7 +2,7 @@ use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use tracing::error;
+use tracing::{debug, error};
 
 #[derive(Default, Debug, Clone)]
 pub struct Metadata {
@@ -52,6 +52,8 @@ pub fn read_metadata(file_path: &str) -> Option<Metadata> {
                 metadata.comment = tag.value.to_string();
             }
         }
+    } else {
+        return None;
     }
 
     Some(metadata)

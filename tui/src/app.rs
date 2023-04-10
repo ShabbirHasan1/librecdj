@@ -335,12 +335,8 @@ impl App {
                             } else {
                                 let selected_library_item = &self.state.library_state.items
                                     [self.state.library_state.selected];
-                                if let LibraryItem::File { name, .. } = selected_library_item {
+                                if let LibraryItem::File { path, .. } = selected_library_item {
                                     let deck_index = self.state.selected_deck;
-                                    let path = Path::new(&self.state.library_state.path)
-                                        .join(name.clone())
-                                        .to_string_lossy()
-                                        .to_string();
 
                                     let main_bpm = self.state.beat[4].bpm;
                                     let sync_bpm = if main_bpm == 0.0 {
@@ -352,7 +348,7 @@ impl App {
                                         .to_audio_mpsc_tx
                                         .send(GuiToAudioMessage::LoadFile {
                                             deck_index,
-                                            path,
+                                            path: path.clone(),
                                             sync_bpm,
                                         })
                                         .expect("GUI to audio channel full!");

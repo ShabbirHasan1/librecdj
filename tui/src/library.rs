@@ -1,5 +1,9 @@
-use std::path::{Path, PathBuf};
-use tracing::debug;
+use std::{
+    fs::File,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+};
+use tracing::{debug, error};
 
 use crossbeam::channel::{self, Receiver, Sender};
 
@@ -10,6 +14,7 @@ pub enum LibraryItem {
     Dir(String),
     File {
         name: String,
+        path: String,
         metadata: Option<Metadata>,
     },
 }
@@ -66,10 +71,22 @@ impl Library {
                 if let Ok(action) = action_rx.recv() {
                     match action {
                         LibraryAction::Select => {
-                            if let LibraryItem::Dir(name) = &items[selected] {
-                                path = path.join(name);
-                                items = refresh(&path);
-                                selected = 0;
+                            match &items[selected] {
+                                LibraryItem::Dir(name) => {
+                                    path = path.join(name);
+                                    items = refresh_folder(&path);
+                                }
+                                LibraryItem::File { name, .. } => {
+                                    if name.ends_with(".m3u") {
+                                        let m3u_path = path.join(name);
+                                        if let Ok(m3u_items) = refresh_m3u(&m3u_path) {
+                                            path = m3u_path;
+                                            items = m3u_items;
+                                            selected = 0;
+                                        }
+                                    }
+                                }
+                                _ => {}
                             };
                         }
                         LibraryAction::Back => {
@@ -77,7 +94,7 @@ impl Library {
                                 let parent_name =
                                     path.file_name().unwrap().to_string_lossy().to_string();
                                 path = parent.to_path_buf();
-                                items = refresh(&path);
+                                items = refresh_folder(&path);
                                 selected = items
                                     .iter()
                                     .position(|p| {
@@ -95,14 +112,13 @@ impl Library {
                             debug!("selected {}", selected);
                         }
                         LibraryAction::Down => selected = (selected + 1).min(items.len() - 1),
-                        LibraryAction::Refresh => items = refresh(&path),
+                        LibraryAction::Refresh => items = refresh_folder(&path),
                     }
                     let current_state = LibraryState {
                         path: path.to_string_lossy().into_owned(),
                         selected,
                         items: items.clone(),
                     };
-                    debug!("LibraryState: {:?}", current_state);
                     state_tx
                         .send(current_state)
                         .expect("Error sending library state");
@@ -124,7 +140,7 @@ impl Library {
         }
     }
 }
-fn refresh(path: &Path) -> Vec<LibraryItem> {
+fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
     if let Ok(dir_items) = path.read_dir() {
         return dir_items
             .filter_map(|f| {
@@ -134,8 +150,13 @@ fn refresh(path: &Path) -> Vec<LibraryItem> {
                     return Some(if file_type.is_dir() {
                         LibraryItem::Dir(name)
                     } else {
-                        let metadata = read_metadata(path.join(&name).to_str().unwrap());
-                        LibraryItem::File { name, metadata }
+                        let path = path.join(&name).to_string_lossy().to_string();
+                        let metadata = read_metadata(&path);
+                        LibraryItem::File {
+                            name,
+                            metadata,
+                            path,
+                        }
                     });
                 }
 
@@ -144,4 +165,34 @@ fn refresh(path: &Path) -> Vec<LibraryItem> {
             .collect();
     };
     vec![]
+}
+fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
+    if !path.is_file() {
+        error!("path is not file: {:?}", path);
+        return Err(());
+    }
+
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(err) => {
+            error!("failed opening file: {}", err);
+            return Err(());
+        }
+    };
+    let reader = BufReader::new(file);
+    let mut items = vec![];
+    for file_path_str in reader.lines() {
+        let file_path_str = file_path_str.unwrap();
+        let file_path = Path::new(&file_path_str);
+        if !file_path.is_file() {
+            continue;
+        }
+        let metadata = read_metadata(&file_path_str);
+        items.push(LibraryItem::File {
+            name: file_path.file_name().unwrap().to_string_lossy().to_string(),
+            path: file_path_str,
+            metadata,
+        });
+    }
+    Ok(items)
 }

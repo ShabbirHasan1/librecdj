@@ -438,10 +438,12 @@ impl<'a> LibraryWidget<'a> {
         let name = match item {
             LibraryItem::File {
                 name,
+                path: _,
                 metadata: None,
             } => name,
             LibraryItem::File {
                 name,
+                path: _,
                 metadata: Some(metadata),
             } => {
                 let (artist, title) = (&metadata.artist, &metadata.title);
