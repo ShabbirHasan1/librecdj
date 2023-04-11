@@ -65,8 +65,12 @@ impl AudioEngine {
             loop {
                 if let Ok(job) = recv_job.pop() {
                     match job {
-                        Job::CalculateWaveform(deck_index, stereo_samples) => {
-                            let waveform = calculate_waveform(stereo_samples, 64);
+                        Job::CalculateWaveform {
+                            deck_index,
+                            stereo_samples,
+                            sample_rate,
+                        } => {
+                            let waveform = calculate_waveform(stereo_samples, sample_rate, 64);
                             send_job_result
                                 .push(JobResult::Waveform(deck_index, waveform))
                                 .expect("Failed sending job result");
@@ -129,8 +133,14 @@ impl AudioEngine {
                 match event {
                     libplayer::Event::FileLoaded => {
                         if let Some(samples) = &self.decks[i].sample_loader.samples {
+                            let stereo_samples = samples.samples.clone();
+                            let sample_rate = samples.rate;
                             self.send_job
-                                .push(Job::CalculateWaveform(i, samples.samples.clone()))
+                                .push(Job::CalculateWaveform {
+                                    deck_index: i,
+                                    stereo_samples,
+                                    sample_rate,
+                                })
                                 .expect("Failed sending job");
                         }
                         debug!("Fil");
@@ -203,7 +213,11 @@ fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
 }
 
 enum Job {
-    CalculateWaveform(usize, Arc<Vec<Vec<f32>>>),
+    CalculateWaveform {
+        deck_index: usize,
+        stereo_samples: Arc<Vec<Vec<f32>>>,
+        sample_rate: usize,
+    },
 }
 
 enum JobResult {

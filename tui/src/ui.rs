@@ -18,8 +18,8 @@ pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
     match app.state.screen {
-        Screen::Log => ShowLogPopup(f, &app.state.tui_widget_state),
-        Screen::Exit => ShowExitPopup(f),
+        Screen::Log => ShowLogScreen(f, &app.state.tui_widget_state),
+        Screen::Exit => ShowExitScreen(f),
         Screen::Main => {
             Skeleton {
                 top_bar: TopBar::new(&app),
@@ -36,7 +36,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
     };
 }
 #[allow(non_snake_case)]
-fn ShowExitPopup<B>(f: &mut Frame<B>)
+fn ShowExitScreen<B>(f: &mut Frame<B>)
 where
     B: tui::backend::Backend,
 {
@@ -73,7 +73,7 @@ impl Widget for ExitPopupWidget {
 }
 
 #[allow(non_snake_case)]
-fn ShowLogPopup<B>(f: &mut Frame<B>, tui_state: &TuiWidgetState)
+fn ShowLogScreen<B>(f: &mut Frame<B>, tui_state: &TuiWidgetState)
 where
     B: tui::backend::Backend,
 {
@@ -136,6 +136,7 @@ impl<'a> Skeleton<'a> {
                     f.render_widget(Clear, area); //this clears out the background
                     let mut buf = Buffer::empty(area);
                     buf.set_string(area.x + 2, area.y + 2, "Test", Style::default());
+                    //block.render(area, &mut buf);
                     f.render_widget(block, area);
                 }
             }
@@ -327,7 +328,7 @@ impl Widget for DeckWidget {
                 .map(|(i, _)| {
                     let mut summed = 0.0;
                     for c in 0..summary_chunk_size {
-                        summed += waveform[(summary_chunk_size * i) + c];
+                        summed += waveform[(summary_chunk_size * i) + c].iter().sum::<f32>();
                     }
 
                     let summed = summed / summary_chunk_size as f32;
