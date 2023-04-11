@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use libplayer::{BeatPosition, LoopState};
-use tracing::trace;
+use tracing::{debug, trace};
 use tui::{
     backend::Backend,
     buffer::Buffer,
@@ -321,97 +321,112 @@ impl Widget for DeckWidget {
             let waveform_len = waveform.len();
             let summary_chunk_size = waveform_len / waveform_width as usize;
 
-            let mut max_sum = -70.0;
-            let resampled: Vec<f32> = vec![0.0; waveform_width as usize]
+            let mut max_sum_lo: f32 = -70.0;
+            let mut max_sum_mi: f32 = -70.0;
+            let mut max_sum_hi: f32 = -70.0;
+            let resampled: Vec<[f32; 3]> = vec![0.0; waveform_width as usize]
                 .iter()
                 .enumerate()
                 .map(|(i, _)| {
-                    let mut summed = 0.0;
+                    let mut summed_lo = 0.0;
+                    let mut summed_mi = 0.0;
+                    let mut summed_hi = 0.0;
                     for c in 0..summary_chunk_size {
-                        summed += waveform[(summary_chunk_size * i) + c].iter().sum::<f32>();
+                        let chunk_bands = waveform[(summary_chunk_size * i) + c];
+                        summed_lo += chunk_bands[0];
+                        summed_mi += chunk_bands[1];
+                        summed_hi += chunk_bands[2];
                     }
 
-                    let summed = summed / summary_chunk_size as f32;
+                    let summed_lo = summed_lo / summary_chunk_size as f32;
+                    let summed_mi = summed_mi / summary_chunk_size as f32;
+                    let summed_hi = summed_hi / summary_chunk_size as f32;
 
-                    if summed >= max_sum {
-                        max_sum = summed;
-                    }
-                    summed
+                    max_sum_lo = max_sum_lo.max(summed_lo);
+                    max_sum_mi = max_sum_mi.max(summed_mi);
+                    max_sum_hi = max_sum_hi.max(summed_hi);
+                    [summed_lo, summed_mi, summed_hi]
                 })
                 .collect();
 
-            let gain = 0.0 - max_sum;
-            let resampled: Vec<f32> = resampled.iter().map(|s| s + gain).collect();
-
-            let bars = [
-                tui::symbols::bar::FULL,
-                tui::symbols::bar::SEVEN_EIGHTHS,
-                tui::symbols::bar::THREE_QUARTERS,
-                tui::symbols::bar::FIVE_EIGHTHS,
-                tui::symbols::bar::HALF,
-                tui::symbols::bar::THREE_EIGHTHS,
-                tui::symbols::bar::ONE_QUARTER,
-                tui::symbols::bar::ONE_EIGHTH,
-            ];
-
-            let tresholds: Vec<f32> = [0.0; 32]
+            let gain_lo = 0.0 - max_sum_lo;
+            let gain_mi = 0.0 - max_sum_mi;
+            let gain_hi = 0.0 - max_sum_hi;
+            debug!("max_sum_lo: {} {}", max_sum_lo, gain_lo);
+            debug!("max_sum_hi: {} {}", max_sum_hi, gain_hi);
+            let resampled: Vec<[f32; 3]> = resampled
                 .iter()
-                .enumerate()
-                .map(|(i, _)| 0.0 - (0.025 * (i as f32).powi(2)))
+                .map(|[l, m, h]| [l + gain_lo, m + gain_mi, h + gain_hi])
                 .collect();
 
-            for (x, summed) in resampled.iter().enumerate() {
-                let summed = *summed;
-                let style = if x as i32 <= waveform_width_playheader {
-                    let rgb = 150;
-                    Style::fg(Style::default(), Color::Rgb(rgb, rgb, rgb))
-                } else {
-                    Style::default()
-                };
+            let bars = [
+                tui::symbols::block::FULL,
+                tui::symbols::block::SEVEN_EIGHTHS,
+                tui::symbols::block::THREE_QUARTERS,
+                tui::symbols::block::FIVE_EIGHTHS,
+                tui::symbols::block::HALF,
+                tui::symbols::block::THREE_EIGHTHS,
+                tui::symbols::block::ONE_QUARTER,
+                tui::symbols::block::ONE_EIGHTH,
+            ];
 
-                for y in 0..4 {
-                    let b: Option<usize> = if summed >= tresholds[y * 8] {
-                        Some(0)
-                    } else if summed >= tresholds[y * 8 + 1] {
-                        Some(1)
-                    } else if summed >= tresholds[y * 8 + 2] {
-                        Some(2)
-                    } else if summed >= tresholds[y * 8 + 3] {
-                        Some(3)
-                    } else if summed >= tresholds[y * 8 + 4] {
-                        Some(4)
-                    } else if summed >= tresholds[y * 8 + 5] {
-                        Some(5)
-                    } else if summed >= tresholds[y * 8 + 6] {
-                        Some(6)
-                    } else if summed >= tresholds[y * 8 + 7] {
-                        Some(7)
-                    } else if y == 3 {
-                        Some(7)
-                    } else {
-                        None
-                    };
+            let tresholds: Vec<f32> = [0.0; 128]
+                .iter()
+                .enumerate()
+                .map(|(i, _)| 0.0 - (0.0015 * (i as f32).powi(2)))
+                .collect();
 
-                    /*
-                    trace!(
-                        "x: {} y: {} summed: {} b: {:?}, treshold range: {}-{}",
-                        x,
-                        y,
-                        summed,
-                        b,
-                        tresholds[y * 8],
-                        tresholds[y * 8 + 7]
-                    );
-                    */
+            debug!("treshold min: {}", tresholds.last().unwrap());
 
-                    if let Some(b) = b {
-                        buf.set_string(
-                            area.x + margin + (x as u16),
-                            area.y + (y as u16),
-                            bars[b],
-                            style,
+            for (x, bands) in resampled.iter().enumerate() {
+                for y in 0..3 {
+                    let summed = bands[2 - y];
+                    let mut b: usize = tresholds.len() - 1;
+                    for i in 0..tresholds.len() {
+                        if summed >= tresholds[i] {
+                            b = i;
+                            break;
+                        }
+                    }
+
+                    if x as i32 == waveform_width_playheader {
+                        trace!(
+                            "x: {} lo: {} mi: {} hi: {}",
+                            x,
+                            bands[0],
+                            bands[1],
+                            bands[2]
                         );
                     }
+
+                    let mut block_type = 0;
+                    let style = {
+                        if x as i32 == waveform_width_playheader {
+                            block_type = 2;
+                        }
+                        let brightness = 128 + b as u8;
+                        let color = if b == 127 {
+                            Color::Rgb(255, 255, 255)
+                        } else if y == 0 {
+                            Color::Rgb(0, 0, brightness)
+                        } else if y == 1 {
+                            Color::Rgb(0, brightness, 0)
+                        } else {
+                            Color::Rgb(brightness, 0, 0)
+                        };
+                        Style::fg(Style::default(), color).bg(if b == 127 {
+                            Color::Black
+                        } else {
+                            Color::White
+                        })
+                    };
+
+                    buf.set_string(
+                        area.x + margin + (x as u16),
+                        area.y + 1 + (y as u16),
+                        bars[block_type],
+                        style,
+                    );
                 }
             }
         } else {

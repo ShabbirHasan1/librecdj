@@ -1,4 +1,7 @@
+mod crossover;
+
 use biquad::*;
+use crossover::{CrossoverFaust, FaustDsp};
 use std::sync::Arc;
 use tracing::debug;
 
@@ -12,7 +15,7 @@ pub fn calculate_waveform(
     let len_samples = stereo_audio_samples[0].len();
 
     // Initialize 3band crossover
-    let mut crossover = ThreeWayCrossover::new(sample_rate as f32, 300.0, 3000.0);
+    let mut crossover = Crossover::new(sample_rate);
 
     let mut sum_window_lo = 0.0;
     let mut sum_window_mi = 0.0;
@@ -21,12 +24,13 @@ pub fn calculate_waveform(
 
     let mut window_sums = Vec::with_capacity(len_samples / window_size);
     // Iterate over all stereo samples
+
     for i in 0..stereo_audio_samples[0].len() {
         // Turn stereo signal into mono signal
-        let mono_sample = (stereo_audio_samples[0][i] + stereo_audio_samples[1][i]) / 2.0;
+        let (sample_l, sample_r) = (stereo_audio_samples[0][i], stereo_audio_samples[1][i]);
 
         // Split mono signal into the low/mid/high bands with the crossover
-        let [mono_lo, mono_mi, mono_hi] = crossover.run(mono_sample);
+        let [mono_lo, mono_mi, mono_hi] = crossover.run(sample_l, sample_r);
 
         // Calculate the square value of each band. Square = to the power of 2
         let (mono_lo_sqr, mono_mi_sqr, mono_hi_sqr) =
@@ -74,62 +78,27 @@ pub fn calculate_waveform(
     window_sums
 }
 
-struct ThreeWayCrossover {
-    biquad_f0_lp: DirectForm2Transposed<f32>,
-    biquad_f0_hp: DirectForm2Transposed<f32>,
-    biquad_f1_lp: DirectForm2Transposed<f32>,
-    biquad_f1_hp: DirectForm2Transposed<f32>,
+struct Crossover {
+    dsp: CrossoverFaust,
 }
 
-impl ThreeWayCrossover {
-    fn new(sample_rate: f32, f0: f32, f1: f32) -> Self {
-        let coeffs_f0_lp = Coefficients::<f32>::from_params(
-            Type::LowPass,
-            sample_rate.hz(),
-            f0.hz(),
-            Q_BUTTERWORTH_F32,
-        )
-        .unwrap();
-        let coeffs_f0_hp = Coefficients::<f32>::from_params(
-            Type::HighPass,
-            sample_rate.hz(),
-            f0.hz(),
-            Q_BUTTERWORTH_F32,
-        )
-        .unwrap();
-        let coeffs_f1_lp = Coefficients::<f32>::from_params(
-            Type::LowPass,
-            sample_rate.hz(),
-            f1.hz(),
-            Q_BUTTERWORTH_F32,
-        )
-        .unwrap();
-        let coeffs_f1_hp = Coefficients::<f32>::from_params(
-            Type::LowPass,
-            sample_rate.hz(),
-            f1.hz(),
-            Q_BUTTERWORTH_F32,
-        )
-        .unwrap();
-
-        let biquad_f0_lp = DirectForm2Transposed::<f32>::new(coeffs_f0_lp);
-        let biquad_f0_hp = DirectForm2Transposed::<f32>::new(coeffs_f0_hp);
-        let biquad_f1_lp = DirectForm2Transposed::<f32>::new(coeffs_f1_lp);
-        let biquad_f1_hp = DirectForm2Transposed::<f32>::new(coeffs_f1_hp);
-
-        Self {
-            biquad_f0_lp,
-            biquad_f0_hp,
-            biquad_f1_lp,
-            biquad_f1_hp,
-        }
+impl Crossover {
+    pub fn new(sample_rate: usize) -> Self {
+        let mut dsp = CrossoverFaust::new();
+        dsp.init(sample_rate as i32);
+        Self { dsp }
     }
-    fn run(&mut self, sample: f32) -> [f32; 3] {
-        let lo = self.biquad_f0_lp.run(sample);
-        let mi_and_hi = self.biquad_f0_hp.run(sample);
-        let mi = self.biquad_f1_lp.run(mi_and_hi);
-        let hi = self.biquad_f1_hp.run(mi_and_hi);
 
-        [lo, mi, hi]
+    pub fn run(&mut self, sample_l: f32, sample_r: f32) -> [f32; 3] {
+        let mut lo = [0.0];
+        let mut mi = [0.0];
+        let mut hi = [0.0];
+
+        self.dsp.compute(
+            1,
+            &[&[sample_l], &[sample_r]],
+            &mut [&mut lo, &mut mi, &mut hi],
+        );
+        [lo[0], mi[0], hi[0]]
     }
 }
