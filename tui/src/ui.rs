@@ -1,19 +1,20 @@
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use libplayer::{BeatPosition, LoopState};
-use tracing::{debug, trace};
+use tracing::trace;
 use tui::{
     backend::Backend,
     buffer::Buffer,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    widgets::{Block, BorderType, Borders, Widget},
+    widgets::{Block, BorderType, Borders, Clear, Widget},
     Frame,
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
-use waveform::Waveform;
 
-use crate::{App, BeatState, LibraryItem, LibraryState, Screen};
+use crate::{App, BeatState, LibraryItem, LibraryState, PopupState, Screen};
+
+pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
     match app.state.screen {
@@ -28,6 +29,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
                     .try_into()
                     .unwrap(),
                 library: LibraryWidget::new(app, &app.state.library_state),
+                popup: &app.state.popup,
             }
             .show(f);
         }
@@ -100,6 +102,7 @@ struct Skeleton<'a> {
     top_bar: TopBar,
     decks: [DeckWidget; 4],
     library: LibraryWidget<'a>,
+    popup: &'a Option<PopupState>,
 }
 
 impl<'a> Skeleton<'a> {
@@ -122,9 +125,50 @@ impl<'a> Skeleton<'a> {
             f.render_widget(deck, chunks[i + 1]);
         }
         f.render_widget(self.library, chunks[5]);
+
+        if let Some(popup) = self.popup {
+            match popup {
+                PopupState::AddToPlaylist { items, selected } => {
+                    let block = Block::default()
+                        .title(" Add to Playlist")
+                        .borders(Borders::ALL);
+                    let area = centered_rect(60, 20, f.size());
+                    f.render_widget(Clear, area); //this clears out the background
+                    let mut buf = Buffer::empty(area);
+                    buf.set_string(area.x + 2, area.y + 2, "Test", Style::default());
+                    f.render_widget(block, area);
+                }
+            }
+        }
     }
 }
 
+/// helper function to create a centered rect using up certain percentage of the available rect `r`
+fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
+    let popup_layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Percentage((100 - percent_y) / 2),
+                Constraint::Percentage(percent_y),
+                Constraint::Percentage((100 - percent_y) / 2),
+            ]
+            .as_ref(),
+        )
+        .split(r);
+
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints(
+            [
+                Constraint::Percentage((100 - percent_x) / 2),
+                Constraint::Percentage(percent_x),
+                Constraint::Percentage((100 - percent_x) / 2),
+            ]
+            .as_ref(),
+        )
+        .split(popup_layout[1])[1]
+}
 use crate::audio_engine_dispatcher::Deck;
 #[derive(Default, Debug)]
 pub struct DeckWidget {
@@ -464,6 +508,9 @@ impl<'a> LibraryWidget<'a> {
 
 impl<'a> Widget for LibraryWidget<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
+        // Little hack to hand out the library height
+        LIBRARY_HEIGHT.store(area.height, Ordering::Relaxed);
+
         let block = Block::default()
             .title(format!(" {} ", self.library_state.path))
             .borders(Borders::LEFT)

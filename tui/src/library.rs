@@ -1,6 +1,6 @@
 use std::{
-    fs::File,
-    io::{BufRead, BufReader},
+    fs::{File, OpenOptions},
+    io::{BufRead, BufReader, LineWriter, Write},
     path::{Path, PathBuf},
 };
 use tracing::{debug, error};
@@ -26,12 +26,17 @@ pub struct LibraryState {
     pub items: Vec<LibraryItem>,
 }
 
+pub enum Position {
+    Relative(i32),
+    Start,
+    End,
+}
 pub enum LibraryAction {
     Select,
     Back,
-    Up,
-    Down,
     Refresh,
+    Move(Position),
+    MoveItem(Position),
 }
 
 pub struct Library {
@@ -67,6 +72,7 @@ impl Library {
             let mut path = PathBuf::from(path);
             let mut items: Vec<LibraryItem> = vec![];
             let mut selected = 0;
+            let mut is_playlist = false;
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
@@ -75,14 +81,17 @@ impl Library {
                                 LibraryItem::Dir(name) => {
                                     path = path.join(name);
                                     items = refresh_folder(&path);
+                                    selected = 0;
+                                    is_playlist = false;
                                 }
                                 LibraryItem::File { name, .. } => {
-                                    if name.ends_with(".m3u") {
+                                    if name.ends_with(".m3u") || name.ends_with(".m3u8") {
                                         let m3u_path = path.join(name);
                                         if let Ok(m3u_items) = refresh_m3u(&m3u_path) {
                                             path = m3u_path;
                                             items = m3u_items;
                                             selected = 0;
+                                            is_playlist = true;
                                         }
                                     }
                                 }
@@ -105,14 +114,45 @@ impl Library {
                                         }
                                     })
                                     .unwrap_or(0);
+                                is_playlist = false;
                             };
                         }
-                        LibraryAction::Up => {
-                            selected = if selected > 0 { selected - 1 } else { 0 };
-                            debug!("selected {}", selected);
+                        LibraryAction::Move(position) => {
+                            selected = match position {
+                                Position::Relative(relative) => (selected as i32 + relative)
+                                    .clamp(0, items.len() as i32 - 1)
+                                    as usize,
+                                Position::Start => 0,
+                                Position::End => items.len() - 1,
+                            };
                         }
-                        LibraryAction::Down => selected = (selected + 1).min(items.len() - 1),
-                        LibraryAction::Refresh => items = refresh_folder(&path),
+                        LibraryAction::MoveItem(position) => {
+                            if !is_playlist {
+                                continue;
+                            }
+                            let items_len = items.len() as i32;
+                            let item = items.remove(selected);
+                            let insert_pos = match position {
+                                Position::Relative(relative) => {
+                                    let insert_pos = (selected as i32 + relative)
+                                        .clamp(0, items_len - 1)
+                                        as usize;
+                                    selected = insert_pos;
+                                    insert_pos
+                                }
+                                Position::Start => 0,
+                                Position::End => (items_len - 1) as usize,
+                            };
+                            items.insert(insert_pos, item);
+                            write_m3u(&path, &items);
+                        }
+                        LibraryAction::Refresh => {
+                            items = if is_playlist {
+                                refresh_m3u(&path).unwrap()
+                            } else {
+                                refresh_folder(&path)
+                            }
+                        }
                     }
                     let current_state = LibraryState {
                         path: path.to_string_lossy().into_owned(),
@@ -183,6 +223,10 @@ fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
     let mut items = vec![];
     for file_path_str in reader.lines() {
         let file_path_str = file_path_str.unwrap();
+
+        if file_path_str.starts_with('#') {
+            continue;
+        }
         let file_path = Path::new(&file_path_str);
         if !file_path.is_file() {
             continue;
@@ -195,4 +239,34 @@ fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
         });
     }
     Ok(items)
+}
+
+fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
+    if !m3u_path.is_file() {
+        error!("path is not file: {:?}", m3u_path);
+        return Err(());
+    }
+
+    let file = match OpenOptions::new().write(true).open(m3u_path) {
+        Ok(file) => file,
+        Err(err) => {
+            error!("failed opening file: {}", err);
+            return Err(());
+        }
+    };
+    let mut file = LineWriter::new(file);
+
+    for item in items {
+        if let LibraryItem::File {
+            name: _,
+            path,
+            metadata: _,
+        } = &item
+        {
+            if let Err(err) = file.write_all(format!("{}\n", path).as_bytes()) {
+                error!("failed writing: {} {:?}", err, m3u_path);
+            }
+        }
+    }
+    Ok(())
 }

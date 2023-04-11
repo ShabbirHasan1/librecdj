@@ -21,19 +21,29 @@
 - [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
 
 ## Next
-- [ ] Save cue pos to file
+- [ ] metadata
+  - [ ] Save cue pos to file
   - [ ] write_metadata method
+  - [ ] track color
 - [ ] change tempo of all decks
 - [ ] better library
-  - [ ] async load metadata
-  - [ ] window on top of library view
+  - [ ] search library
+  - [/] playlist support
+    - [x] display playlists
+    - [x] move items in playlist
+    - [x] move item to begin/end
+    - [ ] add track to playlist`
+    - [ ] remove track from playlist`
 - [ ] deck cloning
-- [ ] use ratatui over tui
+- [ ] quantized jump to position
 
 
 ## Low priority
 - [ ] clicking on loading file
 - [ ] Escape for ejecting a track?
+- [ ] use ratatui over tui
+- [ ] async load metadata
+- [ ] window on top of library view??
 
 
 ## Ideas

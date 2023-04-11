@@ -1,8 +1,8 @@
-use crate::{ui, Library, LibraryAction, LibraryItem, LibraryState};
+use crate::{ui, Library, LibraryAction, LibraryItem, LibraryState, Position};
 use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
 use std::collections::HashMap;
 use std::path::Path;
@@ -29,6 +29,34 @@ pub struct BeatState {
     pub bpm: f32,
 }
 
+pub struct Playlist {
+    path: String,
+    name: String,
+}
+
+pub enum PopupState {
+    AddToPlaylist {
+        selected: usize,
+        items: Vec<Playlist>,
+    },
+}
+
+impl PopupState {
+    pub fn load_playlists() -> Vec<Playlist> {
+        vec![Playlist {
+            name: "Haunted Dungeon".to_string(),
+            path: "/home/kerle/Musik/Techno/Playlists/Haunted Dungeon.m3u".to_string(),
+        }]
+    }
+
+    pub fn open_add_to_playlist() -> Option<Self> {
+        Some(Self::AddToPlaylist {
+            selected: 0,
+            items: PopupState::load_playlists(),
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct AppState {
     pub selected_deck: usize,
@@ -39,6 +67,7 @@ pub struct AppState {
     pub beat: [BeatState; 5],
     pub positions: [BeatPosition; 5],
     pub tui_widget_state: TuiWidgetState,
+    pub popup: Option<PopupState>,
 }
 
 pub struct App {
@@ -169,6 +198,11 @@ impl App {
                         );
                     }
 
+                    if let Some(popup) = &mut self.state.popup {
+                        match popup {
+                            PopupState::AddToPlaylist { selected, items } => {}
+                        }
+                    }
                     if let KeyEvent {
                         code:
                             KeyCode::Up
@@ -196,10 +230,40 @@ impl App {
                             let action = match key.code {
                                 KeyCode::Left => LibraryAction::Back,
                                 KeyCode::Right => LibraryAction::Select,
-                                KeyCode::Up => LibraryAction::Up,
-                                KeyCode::Down => LibraryAction::Down,
-                                KeyCode::PageUp => LibraryAction::Up,
-                                KeyCode::PageDown => LibraryAction::Down,
+                                KeyCode::Up => {
+                                    if key.modifiers == KeyModifiers::ALT {
+                                        LibraryAction::MoveItem(Position::Relative(-1))
+                                    } else {
+                                        LibraryAction::Move(Position::Relative(-1))
+                                    }
+                                }
+                                KeyCode::Down => {
+                                    if key.modifiers == KeyModifiers::ALT {
+                                        LibraryAction::MoveItem(Position::Relative(1))
+                                    } else {
+                                        LibraryAction::Move(Position::Relative(1))
+                                    }
+                                }
+                                KeyCode::PageUp => {
+                                    if key.modifiers == KeyModifiers::ALT {
+                                        LibraryAction::MoveItem(Position::Start)
+                                    } else {
+                                        let library_height = crate::LIBRARY_HEIGHT
+                                            .load(std::sync::atomic::Ordering::Relaxed)
+                                            as i32;
+                                        LibraryAction::Move(Position::Relative(-library_height))
+                                    }
+                                }
+                                KeyCode::PageDown => {
+                                    if key.modifiers == KeyModifiers::ALT {
+                                        LibraryAction::MoveItem(Position::End)
+                                    } else {
+                                        let library_height = crate::LIBRARY_HEIGHT
+                                            .load(std::sync::atomic::Ordering::Relaxed)
+                                            as i32;
+                                        LibraryAction::Move(Position::Relative(library_height))
+                                    }
+                                }
                                 _ => unreachable!(),
                             };
                             self.library.dispatch(action).expect("Dispatch failed");
@@ -235,6 +299,10 @@ impl App {
                                 _ => Screen::Log,
                             }
                         }
+                        KeyCode::Esc => {
+                            self.state.popup = None;
+                        }
+                        KeyCode::Char('b') => self.state.popup = PopupState::open_add_to_playlist(),
                         KeyCode::Char('w') => {
                             self.audio_engine_dispatcher.deck_action(
                                 self.state.selected_deck,

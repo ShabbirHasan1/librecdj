@@ -169,8 +169,8 @@ impl AudioEngine {
                         .get_mut(deck_index)
                         .expect("Tried to load a clip to a deck that does not exist.");
 
-                    let metadata = read_metadata(&path).unwrap();
                     let mut tempo = 1.0;
+                    let metadata = read_metadata(&path).unwrap_or_default();
                     if metadata.bpm > 0.0 {
                         if let Some(sync_bpm) = sync_bpm {
                             tempo = calculate_tempo_to_match_bpm(metadata.bpm, sync_bpm);
