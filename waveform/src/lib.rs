@@ -1,5 +1,6 @@
 mod crossover;
 
+use biquad::{Biquad, Coefficients, DirectForm2Transposed, ToHertz, Type, Q_BUTTERWORTH_F32};
 use crossover::{CrossoverFaust, FaustDsp};
 use std::sync::Arc;
 
@@ -18,7 +19,8 @@ pub fn calculate_waveform(
     let len_samples = stereo_audio_samples[0].len();
 
     // Initialize 3band crossover
-    let mut crossover = Crossover::new(sample_rate);
+    //let mut crossover = Crossover::new(sample_rate);
+    let mut crossover = BiquadCrossover::new(sample_rate as f32, 80.0, 14000.0);
 
     let mut sum_window_lo = 0.0;
     let mut sum_window_mi = 0.0;
@@ -36,9 +38,10 @@ pub fn calculate_waveform(
     for i in 0..stereo_audio_samples[0].len() {
         // Turn stereo signal into mono signal
         let (sample_l, sample_r) = (stereo_audio_samples[0][i], stereo_audio_samples[1][i]);
+        let mono_sample = (sample_l + sample_r) / 2.0;
 
         // Split mono signal into the low/mid/high bands with the crossover
-        let [mono_lo, mono_mi, mono_hi] = crossover.run(sample_l, sample_r);
+        let [mono_lo, mono_mi, mono_hi] = crossover.run(mono_sample);
 
         // Calculate the square value of each band. Square = to the power of 2
         let (mono_lo_sqr, mono_mi_sqr, mono_hi_sqr) =
@@ -90,17 +93,17 @@ pub fn calculate_waveform(
 
     // We want to gain stage all bands
     let gain_lo = if max_sum_window_lo > -70.0 {
-        0.0 - max_sum_window_lo
+        -6.0 - max_sum_window_lo
     } else {
         0.0
     };
-    let gain_mi = if max_sum_window_mi > -70.0 {
-        0.0 - max_sum_window_mi
+    let gain_mi = if max_sum_window_mi > -140.0 {
+        15.0 - max_sum_window_mi
     } else {
         0.0
     };
-    let gain_hi = if max_sum_window_hi > -70.0 {
-        0.0 - max_sum_window_hi
+    let gain_hi = if max_sum_window_hi > -140.0 {
+        30.0 - max_sum_window_hi
     } else {
         0.0
     };
@@ -116,28 +119,62 @@ pub fn calculate_waveform(
         bands: Arc::new(window_sums),
     }
 }
-
-struct Crossover {
-    dsp: CrossoverFaust,
+struct BiquadCrossover {
+    biquad_f0_lp: DirectForm2Transposed<f32>,
+    biquad_f0_hp: DirectForm2Transposed<f32>,
+    biquad_f1_lp: DirectForm2Transposed<f32>,
+    biquad_f1_hp: DirectForm2Transposed<f32>,
 }
 
-impl Crossover {
-    pub fn new(sample_rate: usize) -> Self {
-        let mut dsp = CrossoverFaust::new();
-        dsp.init(sample_rate as i32);
-        Self { dsp }
+impl BiquadCrossover {
+    fn new(sample_rate: f32, f0: f32, f1: f32) -> Self {
+        let coeffs_f0_lp = Coefficients::<f32>::from_params(
+            Type::LowPass,
+            sample_rate.hz(),
+            f0.hz(),
+            Q_BUTTERWORTH_F32,
+        )
+        .unwrap();
+        let coeffs_f0_hp = Coefficients::<f32>::from_params(
+            Type::HighPass,
+            sample_rate.hz(),
+            f0.hz(),
+            Q_BUTTERWORTH_F32,
+        )
+        .unwrap();
+        let coeffs_f1_lp = Coefficients::<f32>::from_params(
+            Type::LowPass,
+            sample_rate.hz(),
+            f1.hz(),
+            Q_BUTTERWORTH_F32,
+        )
+        .unwrap();
+        let coeffs_f1_hp = Coefficients::<f32>::from_params(
+            Type::HighPass,
+            sample_rate.hz(),
+            f1.hz(),
+            Q_BUTTERWORTH_F32,
+        )
+        .unwrap();
+
+        let biquad_f0_lp = DirectForm2Transposed::<f32>::new(coeffs_f0_lp);
+        let biquad_f0_hp = DirectForm2Transposed::<f32>::new(coeffs_f0_hp);
+        let biquad_f1_lp = DirectForm2Transposed::<f32>::new(coeffs_f1_lp);
+        let biquad_f1_hp = DirectForm2Transposed::<f32>::new(coeffs_f1_hp);
+
+        Self {
+            biquad_f0_lp,
+            biquad_f0_hp,
+            biquad_f1_lp,
+            biquad_f1_hp,
+        }
     }
+    fn run(&mut self, sample: f32) -> [f32; 3] {
+        let lo = self.biquad_f0_lp.run(sample);
+        let mi_and_hi = self.biquad_f0_hp.run(sample);
+        let mi = self.biquad_f1_lp.run(mi_and_hi);
+        let hi = self.biquad_f1_hp.run(mi_and_hi);
 
-    pub fn run(&mut self, sample_l: f32, sample_r: f32) -> [f32; 3] {
-        let mut lo = [0.0];
-        let mut mi = [0.0];
-        let mut hi = [0.0];
-
-        self.dsp.compute(
-            1,
-            &[&[sample_l], &[sample_r]],
-            &mut [&mut lo, &mut mi, &mut hi],
-        );
-        [lo[0], mi[0], hi[0]]
+        [lo, mi, hi]
     }
 }
