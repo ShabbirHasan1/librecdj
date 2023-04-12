@@ -1,11 +1,14 @@
 mod crossover;
 
-use biquad::*;
 use crossover::{CrossoverFaust, FaustDsp};
 use std::sync::Arc;
-use tracing::debug;
 
-pub type Waveform = Vec<[f32; 3]>;
+#[derive(Debug, Clone)]
+pub struct Waveform {
+    pub sample_rate: usize,
+    pub window_size: usize,
+    pub bands: Arc<Vec<[f32; 3]>>,
+}
 
 pub fn calculate_waveform(
     stereo_audio_samples: Arc<Vec<Vec<f32>>>,
@@ -75,7 +78,11 @@ pub fn calculate_waveform(
         }
     }
 
-    window_sums
+    Waveform {
+        sample_rate,
+        window_size,
+        bands: Arc::new(window_sums),
+    }
 }
 
 struct Crossover {

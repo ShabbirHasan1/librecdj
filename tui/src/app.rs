@@ -14,7 +14,7 @@ use tracing::{debug, trace};
 use tui::{backend::Backend, Terminal};
 use tui_logger::TuiWidgetState;
 
-const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
+const TICK_RATE: Duration = Duration::from_millis(1000 / 20);
 
 #[derive(Default, Debug, PartialEq)]
 pub enum Screen {
