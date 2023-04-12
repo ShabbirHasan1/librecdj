@@ -177,6 +177,7 @@ pub struct DeckWidget {
     deck: Deck,
     beat: BeatState,
     position: BeatPosition,
+    zoom: usize,
 }
 
 impl DeckWidget {
@@ -185,12 +186,14 @@ impl DeckWidget {
         let deck = app.audio_engine_dispatcher.state.decks[i].clone();
         let beat = app.state.beat[i].clone();
         let position = app.state.positions[i].clone();
+        let zoom = app.state.zoom;
 
         DeckWidget {
             deck,
             is_selected,
             beat,
             position,
+            zoom,
         }
     }
 }
@@ -302,9 +305,7 @@ impl Widget for DeckWidget {
         let playhead_samples = self.deck.player_state.playhead_samples;
 
         if let Some(waveform) = &self.deck.waveform {
-            let zoom = 16;
-
-            let waveform_width_playheader: i32 = if zoom == 1 {
+            let waveform_width_playheader: i32 = if self.zoom == 1 {
                 if let Some(file_info) = self.deck.player_state.file_info {
                     if playhead_samples >= file_info.count_samples as i64 {
                         waveform_width as i32
@@ -325,10 +326,7 @@ impl Widget for DeckWidget {
 
             let waveform_len = waveform.bands.len();
 
-            let mut max_sum_lo: f32 = -70.0;
-            let mut max_sum_mi: f32 = -70.0;
-            let mut max_sum_hi: f32 = -70.0;
-            let resampled: Vec<[f32; 3]> = if zoom == 1 {
+            let resampled: Vec<[f32; 3]> = if self.zoom == 1 {
                 let summary_chunk_size = waveform_len / waveform_width as usize;
                 vec![0.0; waveform_width as usize]
                     .iter()
@@ -348,16 +346,15 @@ impl Widget for DeckWidget {
                         let summed_mi = summed_mi / summary_chunk_size as f32;
                         let summed_hi = summed_hi / summary_chunk_size as f32;
 
-                        max_sum_lo = max_sum_lo.max(summed_lo);
-                        max_sum_mi = max_sum_mi.max(summed_mi);
-                        max_sum_hi = max_sum_hi.max(summed_hi);
                         [summed_lo, summed_mi, summed_hi]
                     })
                     .collect()
             } else {
-                let summary_chunk_size = waveform_len / waveform_width as usize / zoom;
-                let waveform_playhead_index =
-                    playhead_samples.div_euclid(waveform.window_size as i64) as i64;
+                let summary_chunk_size = waveform_len / self.zoom / waveform_width as usize;
+                let waveform_playhead_index = (playhead_samples / waveform.window_size as i64)
+                    .div_euclid(summary_chunk_size as i64)
+                    * summary_chunk_size as i64;
+                debug!("xxx: {}", waveform_playhead_index);
                 let waveform_start_index: i64 = waveform_playhead_index
                     - (waveform_width / 2) as i64 * summary_chunk_size as i64;
                 vec![0.0; waveform_width as usize]
@@ -369,10 +366,10 @@ impl Widget for DeckWidget {
                         let mut summed_hi = 0.0;
                         let waveform_sum_index: i64 =
                             waveform_start_index + summary_chunk_size as i64 * i as i64;
-                        debug!(
+                        /*debug!(
                             "waveform_sum_index: {} waveform_len: {}",
                             waveform_sum_index, waveform_len
-                        );
+                        );*/
                         if waveform_sum_index >= 0
                             && waveform_sum_index < waveform_len as i64 - summary_chunk_size as i64
                         {
@@ -386,10 +383,6 @@ impl Widget for DeckWidget {
                             summed_lo = summed_lo / summary_chunk_size as f32;
                             summed_mi = summed_mi / summary_chunk_size as f32;
                             summed_hi = summed_hi / summary_chunk_size as f32;
-
-                            max_sum_lo = max_sum_lo.max(summed_lo);
-                            max_sum_mi = max_sum_mi.max(summed_mi);
-                            max_sum_hi = max_sum_hi.max(summed_hi);
                         } else {
                             summed_lo = -70.0;
                             summed_mi = -70.0;
@@ -400,28 +393,6 @@ impl Widget for DeckWidget {
                     })
                     .collect()
             };
-
-            let gain_lo = if max_sum_lo > -70.0 {
-                0.0 - max_sum_lo
-            } else {
-                0.0
-            };
-            let gain_mi = if max_sum_mi > -70.0 {
-                0.0 - max_sum_mi
-            } else {
-                0.0
-            };
-            let gain_hi = if max_sum_hi > -70.0 {
-                0.0 - max_sum_hi
-            } else {
-                0.0
-            };
-            debug!("max_sum_lo: {} {}", max_sum_lo, gain_lo);
-            debug!("max_sum_hi: {} {}", max_sum_hi, gain_hi);
-            let resampled: Vec<[f32; 3]> = resampled
-                .iter()
-                .map(|[l, m, h]| [l + gain_lo, m + gain_mi, h + 66.6])
-                .collect();
 
             let bars = [
                 tui::symbols::block::FULL,

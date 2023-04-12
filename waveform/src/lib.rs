@@ -23,7 +23,12 @@ pub fn calculate_waveform(
     let mut sum_window_lo = 0.0;
     let mut sum_window_mi = 0.0;
     let mut sum_window_hi = 0.0;
+
     let mut c_sum_window = 0;
+
+    let mut max_sum_window_lo: f32 = -70.0;
+    let mut max_sum_window_mi: f32 = -70.0;
+    let mut max_sum_window_hi: f32 = -70.0;
 
     let mut window_sums = Vec::with_capacity(len_samples / window_size);
     // Iterate over all stereo samples
@@ -63,6 +68,11 @@ pub fn calculate_waveform(
             let sum_window_mi_average_db = sum_window_mi_average_sqrt.log(10.0) * 20.0;
             let sum_window_hi_average_db = sum_window_hi_average_sqrt.log(10.0) * 20.0;
 
+            // Check if we found a new max sum
+            max_sum_window_lo = max_sum_window_lo.max(sum_window_lo_average_db);
+            max_sum_window_mi = max_sum_window_mi.max(sum_window_mi_average_db);
+            max_sum_window_hi = max_sum_window_hi.max(sum_window_hi_average_db);
+
             // Add the sums to our window_sums vector
             window_sums.push([
                 sum_window_lo_average_db,
@@ -77,6 +87,28 @@ pub fn calculate_waveform(
             sum_window_hi = 0.0;
         }
     }
+
+    // We want to gain stage all bands
+    let gain_lo = if max_sum_window_lo > -70.0 {
+        0.0 - max_sum_window_lo
+    } else {
+        0.0
+    };
+    let gain_mi = if max_sum_window_mi > -70.0 {
+        0.0 - max_sum_window_mi
+    } else {
+        0.0
+    };
+    let gain_hi = if max_sum_window_hi > -70.0 {
+        0.0 - max_sum_window_hi
+    } else {
+        0.0
+    };
+    window_sums.iter_mut().for_each(|[lo, mi, hi]| {
+        *lo += gain_lo;
+        *mi += gain_mi;
+        *hi += gain_hi;
+    });
 
     Waveform {
         sample_rate,
