@@ -196,6 +196,166 @@ impl DeckWidget {
             zoom,
         }
     }
+
+    fn render_waveform(&self, area: Rect, buf: &mut Buffer) {
+        let margin = 45;
+        let waveform_width = area.width - margin - 2;
+        let playhead_samples = self.deck.player_state.playhead_samples;
+
+        if let Some(waveform) = &self.deck.waveform {
+            let waveform_width_playheader: i32 = if self.zoom == 1 {
+                if let Some(file_info) = self.deck.player_state.file_info {
+                    if playhead_samples >= file_info.count_samples as i64 {
+                        waveform_width as i32
+                    } else if playhead_samples == 0 {
+                        -1
+                    } else if playhead_samples < 0 {
+                        -2
+                    } else {
+                        ((playhead_samples as f32 / file_info.count_samples as f32)
+                            * waveform_width as f32) as i32
+                    }
+                } else {
+                    -1
+                }
+            } else {
+                (waveform_width / 2).into()
+            };
+
+            let waveform_len = waveform.bands.len();
+
+            let resampled: Vec<[f32; 3]> = if self.zoom == 1 {
+                let summary_chunk_size = waveform_len / waveform_width as usize;
+                vec![0.0; waveform_width as usize]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| {
+                        let [mut summed_lo, mut summed_mi, mut summed_hi] = [0.0; 3];
+
+                        for c in 0..summary_chunk_size {
+                            let chunk_pos = summary_chunk_size * i + c;
+                            let chunk_bands = waveform.bands[chunk_pos];
+                            for (i, sum) in [&mut summed_lo, &mut summed_mi, &mut summed_hi]
+                                .iter_mut()
+                                .enumerate()
+                            {
+                                **sum += chunk_bands[i];
+                            }
+                        }
+
+                        for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
+                            *sum /= summary_chunk_size as f32;
+                        }
+
+                        [summed_lo, summed_mi, summed_hi]
+                    })
+                    .collect()
+            } else {
+                let summary_chunk_size: i64 =
+                    waveform_len as i64 / self.zoom as i64 / waveform_width as i64;
+
+                let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
+                    .div_euclid(summary_chunk_size)
+                    * summary_chunk_size;
+
+                let waveform_start_pos: i64 =
+                    waveform_playhead_pos - (waveform_width / 2) as i64 * summary_chunk_size;
+
+                //
+                vec![0.0; waveform_width as usize]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| {
+                        let [mut summed_lo, mut summed_mi, mut summed_hi] = [0.0; 3];
+
+                        let waveform_sum_pos: i64 =
+                            waveform_start_pos + summary_chunk_size * i as i64;
+
+                        if waveform_sum_pos >= 0
+                            && waveform_sum_pos < waveform_len as i64 - summary_chunk_size
+                        {
+                            let waveform_sum_pos = waveform_sum_pos as usize;
+                            for c in 0..summary_chunk_size {
+                                let chunk_bands = waveform.bands[waveform_sum_pos + c as usize];
+                                for (i, sum) in [&mut summed_lo, &mut summed_mi, &mut summed_hi]
+                                    .iter_mut()
+                                    .enumerate()
+                                {
+                                    **sum += chunk_bands[i];
+                                }
+                            }
+
+                            for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
+                                *sum /= summary_chunk_size as f32;
+                            }
+                        } else {
+                            for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
+                                *sum -= -70.0;
+                            }
+                        }
+
+                        [summed_lo, summed_mi, summed_hi]
+                    })
+                    .collect()
+            };
+
+            let tresholds: Vec<f32> = [0.0; 128]
+                .iter()
+                .enumerate()
+                .map(|(i, _)| 0.0 - (0.0015 * (i as f32).powi(2)))
+                .collect();
+
+            for (x, bands) in resampled.iter().enumerate() {
+                for y in 0..3 {
+                    let summed = bands[2 - y];
+                    let b = tresholds
+                        .iter()
+                        .position(|t| summed >= *t)
+                        .unwrap_or(tresholds.len() - 1);
+
+                    let style = {
+                        let brightness = 128 + b as u8;
+
+                        let color = if b == 127 {
+                            Color::Rgb(255, 255, 255)
+                        } else if y == 0 {
+                            Color::Rgb(0, 0, brightness)
+                        } else if y == 1 {
+                            Color::Rgb(0, brightness, 0)
+                        } else {
+                            Color::Rgb(brightness, 0, 0)
+                        };
+
+                        let background = if b == 127 { Color::Black } else { Color::White };
+                        Style::fg(Style::default(), color).bg(background)
+                    };
+
+                    let bar = if x as i32 == waveform_width_playheader {
+                        tui::symbols::block::THREE_QUARTERS
+                    } else {
+                        tui::symbols::block::FULL
+                    };
+
+                    buf.set_string(
+                        area.x + margin + (x as u16),
+                        area.y + 1 + (y as u16),
+                        bar,
+                        style,
+                    );
+                }
+            }
+            if waveform_width_playheader == -1 {
+                for y in 0..3 {
+                    buf.set_string(
+                        area.x + margin - 1,
+                        area.y + 1 + (y as u16),
+                        tui::symbols::block::THREE_QUARTERS,
+                        Style::fg(Style::default(), Color::White).bg(Color::Black),
+                    )
+                }
+            }
+        }
+    }
 }
 
 impl Widget for DeckWidget {
@@ -279,7 +439,7 @@ impl Widget for DeckWidget {
         buf.set_string(
             area.x + 4,
             area.y + 4,
-            self.deck.metadata.comment,
+            self.deck.metadata.comment.clone(),
             Style::default(),
         );
 
@@ -300,182 +460,7 @@ impl Widget for DeckWidget {
             Style::default(),
         );
 
-        let margin = 45;
-        let waveform_width = area.width - margin - 2;
-        let playhead_samples = self.deck.player_state.playhead_samples;
-
-        if let Some(waveform) = &self.deck.waveform {
-            let waveform_width_playheader: i32 = if self.zoom == 1 {
-                if let Some(file_info) = self.deck.player_state.file_info {
-                    if playhead_samples >= file_info.count_samples as i64 {
-                        waveform_width as i32
-                    } else if playhead_samples <= 0 {
-                        -1
-                    } else if playhead_samples < 0 {
-                        -2
-                    } else {
-                        ((playhead_samples as f32 / file_info.count_samples as f32)
-                            * waveform_width as f32) as i32
-                    }
-                } else {
-                    -1
-                }
-            } else {
-                (waveform_width / 2).into()
-            };
-
-            let waveform_len = waveform.bands.len();
-
-            let resampled: Vec<[f32; 3]> = if self.zoom == 1 {
-                let summary_chunk_size = waveform_len / waveform_width as usize;
-                vec![0.0; waveform_width as usize]
-                    .iter()
-                    .enumerate()
-                    .map(|(i, _)| {
-                        let mut summed_lo = 0.0;
-                        let mut summed_mi = 0.0;
-                        let mut summed_hi = 0.0;
-                        for c in 0..summary_chunk_size {
-                            let chunk_bands = waveform.bands[(summary_chunk_size * i) + c];
-                            summed_lo += chunk_bands[0];
-                            summed_mi += chunk_bands[1];
-                            summed_hi += chunk_bands[2];
-                        }
-
-                        let summed_lo = summed_lo / summary_chunk_size as f32;
-                        let summed_mi = summed_mi / summary_chunk_size as f32;
-                        let summed_hi = summed_hi / summary_chunk_size as f32;
-
-                        [summed_lo, summed_mi, summed_hi]
-                    })
-                    .collect()
-            } else {
-                let summary_chunk_size = waveform_len / self.zoom / waveform_width as usize;
-                let waveform_playhead_index = (playhead_samples / waveform.window_size as i64)
-                    .div_euclid(summary_chunk_size as i64)
-                    * summary_chunk_size as i64;
-                debug!("xxx: {}", waveform_playhead_index);
-                let waveform_start_index: i64 = waveform_playhead_index
-                    - (waveform_width / 2) as i64 * summary_chunk_size as i64;
-                vec![0.0; waveform_width as usize]
-                    .iter()
-                    .enumerate()
-                    .map(|(i, _)| {
-                        let mut summed_lo = 0.0;
-                        let mut summed_mi = 0.0;
-                        let mut summed_hi = 0.0;
-                        let waveform_sum_index: i64 =
-                            waveform_start_index + summary_chunk_size as i64 * i as i64;
-                        /*debug!(
-                            "waveform_sum_index: {} waveform_len: {}",
-                            waveform_sum_index, waveform_len
-                        );*/
-                        if waveform_sum_index >= 0
-                            && waveform_sum_index < waveform_len as i64 - summary_chunk_size as i64
-                        {
-                            let waveform_sum_index = waveform_sum_index as usize;
-                            for c in 0..summary_chunk_size {
-                                let chunk_bands = waveform.bands[waveform_sum_index + c];
-                                summed_lo += chunk_bands[0];
-                                summed_mi += chunk_bands[1];
-                                summed_hi += chunk_bands[2];
-                            }
-                            summed_lo = summed_lo / summary_chunk_size as f32;
-                            summed_mi = summed_mi / summary_chunk_size as f32;
-                            summed_hi = summed_hi / summary_chunk_size as f32;
-                        } else {
-                            summed_lo = -70.0;
-                            summed_mi = -70.0;
-                            summed_hi = -70.0;
-                        }
-
-                        [summed_lo, summed_mi, summed_hi]
-                    })
-                    .collect()
-            };
-
-            let bars = [
-                tui::symbols::block::FULL,
-                tui::symbols::block::SEVEN_EIGHTHS,
-                tui::symbols::block::THREE_QUARTERS,
-                tui::symbols::block::FIVE_EIGHTHS,
-                tui::symbols::block::HALF,
-                tui::symbols::block::THREE_EIGHTHS,
-                tui::symbols::block::ONE_QUARTER,
-                tui::symbols::block::ONE_EIGHTH,
-            ];
-
-            let tresholds: Vec<f32> = [0.0; 128]
-                .iter()
-                .enumerate()
-                .map(|(i, _)| 0.0 - (0.0015 * (i as f32).powi(2)))
-                .collect();
-
-            debug!("treshold min: {}", tresholds.last().unwrap());
-
-            for (x, bands) in resampled.iter().enumerate() {
-                for y in 0..3 {
-                    let summed = bands[2 - y];
-                    let mut b: usize = tresholds.len() - 1;
-                    for i in 0..tresholds.len() {
-                        if summed >= tresholds[i] {
-                            b = i;
-                            break;
-                        }
-                    }
-
-                    if x as i32 == waveform_width_playheader {
-                        trace!(
-                            "x: {} lo: {} mi: {} hi: {}",
-                            x,
-                            bands[0],
-                            bands[1],
-                            bands[2]
-                        );
-                    }
-
-                    let mut block_type = if x as i32 == waveform_width_playheader {
-                        2
-                    } else {
-                        0
-                    };
-                    let style = {
-                        let brightness = 128 + b as u8;
-                        let color = if b == 127 {
-                            Color::Rgb(255, 255, 255)
-                        } else if y == 0 {
-                            Color::Rgb(0, 0, brightness)
-                        } else if y == 1 {
-                            Color::Rgb(0, brightness, 0)
-                        } else {
-                            Color::Rgb(brightness, 0, 0)
-                        };
-                        Style::fg(Style::default(), color).bg(if b == 127 {
-                            Color::Black
-                        } else {
-                            Color::White
-                        })
-                    };
-
-                    buf.set_string(
-                        area.x + margin + (x as u16),
-                        area.y + 1 + (y as u16),
-                        bars[block_type],
-                        style,
-                    );
-                }
-            }
-            if waveform_width_playheader == -1 {
-                for y in 0..3 {
-                    buf.set_string(
-                        area.x + margin - 1,
-                        area.y + 1 + (y as u16),
-                        bars[2],
-                        Style::fg(Style::default(), Color::White).bg(Color::Black),
-                    )
-                }
-            }
-        }
+        self.render_waveform(area, buf);
     }
 }
 
