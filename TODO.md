@@ -21,11 +21,6 @@
 - [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
 
 ## Next
-- [ ] metadata
-  - [ ] Save cue pos to file
-  - [ ] write_metadata method
-  - [ ] track color
-- [ ] change tempo of all decks
 - [ ] better library
   - [ ] search library
   - [/] playlist support
@@ -34,6 +29,11 @@
     - [x] move item to begin/end
     - [ ] add track to playlist`
     - [ ] remove track from playlist`
+- [ ] metadata
+  - [ ] Save cue pos to file
+  - [ ] write_metadata method
+  - [ ] track color
+- [ ] change tempo of all decks
 - [ ] deck cloning
 - [ ] quantized jump to position
 
@@ -47,6 +47,7 @@
 
 
 ## Ideas
+- [ ] +/= button to zoom into waveform
 - [ ] Use yt-dlp to get track files for tests
 - [ ] Reverse Controls
 - [ ] Slip

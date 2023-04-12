@@ -57,7 +57,6 @@ impl PopupState {
     }
 }
 
-#[derive(Default)]
 pub struct AppState {
     pub selected_deck: usize,
     pub library_state: LibraryState,
@@ -68,6 +67,23 @@ pub struct AppState {
     pub positions: [BeatPosition; 5],
     pub tui_widget_state: TuiWidgetState,
     pub popup: Option<PopupState>,
+    pub zoom: usize,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            selected_deck: 0,
+            library_state: LibraryState::default(),
+
+            screen: Screen::default(),
+            beat: [BeatState::default(); 5],
+            positions: [BeatPosition::default(); 5],
+            tui_widget_state: TuiWidgetState::default(),
+            popup: None,
+            zoom: 1,
+        }
+    }
 }
 
 pub struct App {
@@ -425,6 +441,9 @@ impl App {
                                         .take();
                                 }
                             }
+                        }
+                        KeyCode::Char(' ') => {
+                            self.state.zoom = if self.state.zoom == 1 { 32 } else { 1 };
                         }
                         _ => {}
                     }
