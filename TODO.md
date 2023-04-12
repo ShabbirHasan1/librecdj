@@ -16,9 +16,13 @@
 - [x] Overview waveforms
 - [x] render waveform
   - [x] Arc<> the buffer
+- [x] 3band waveforms
+  - [x] waveform zoom
+  - [x] +/= button to zoom into waveform
 
 ## Bugs
 - [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
+- [x] Waveform glitches sometimes in zoom, probably because max_sum glitches around?
 
 ## Next
 - [ ] better library
