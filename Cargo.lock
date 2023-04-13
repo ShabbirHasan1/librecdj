@@ -513,6 +513,7 @@ dependencies = [
  "jack",
  "libplayer",
  "log",
+ "once_cell",
  "rand",
  "rtrb",
  "symphonia",

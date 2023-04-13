@@ -1,7 +1,5 @@
-mod crossover;
 
 use biquad::{Biquad, Coefficients, DirectForm2Transposed, ToHertz, Type, Q_BUTTERWORTH_F32};
-use crossover::{CrossoverFaust, FaustDsp};
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]

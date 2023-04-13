@@ -56,7 +56,14 @@ impl PopupState {
         })
     }
 }
+#[derive(PartialEq, Default, Debug, Copy, Clone)]
+pub enum WaveformMode {
+    #[default]
+    Zoom,
+    Overview,
+}
 
+#[derive(Default)]
 pub struct AppState {
     pub selected_deck: usize,
     pub library_state: LibraryState,
@@ -67,23 +74,7 @@ pub struct AppState {
     pub positions: [BeatPosition; 5],
     pub tui_widget_state: TuiWidgetState,
     pub popup: Option<PopupState>,
-    pub zoom: usize,
-}
-
-impl Default for AppState {
-    fn default() -> Self {
-        Self {
-            selected_deck: 0,
-            library_state: LibraryState::default(),
-
-            screen: Screen::default(),
-            beat: [BeatState::default(); 5],
-            positions: [BeatPosition::default(); 5],
-            tui_widget_state: TuiWidgetState::default(),
-            popup: None,
-            zoom: 1,
-        }
-    }
+    pub waveform_mode: WaveformMode,
 }
 
 pub struct App {
@@ -443,7 +434,10 @@ impl App {
                             }
                         }
                         KeyCode::Char(' ') => {
-                            self.state.zoom = if self.state.zoom == 1 { 32 } else { 1 };
+                            self.state.waveform_mode = match self.state.waveform_mode {
+                                WaveformMode::Zoom => WaveformMode::Overview,
+                                WaveformMode::Overview => WaveformMode::Zoom,
+                            };
                         }
                         _ => {}
                     }
