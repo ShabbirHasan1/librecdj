@@ -108,6 +108,10 @@ struct Skeleton<'a> {
 
 impl<'a> Skeleton<'a> {
     fn show<B: Backend>(self, f: &mut Frame<B>) {
+        let chunks_horizontal = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Length(1), Constraint::Percentage(100)])
+            .split(f.size());
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
@@ -118,7 +122,7 @@ impl<'a> Skeleton<'a> {
                 Constraint::Length(6),
                 Constraint::Length(75),
             ])
-            .split(f.size());
+            .split(chunks_horizontal[1]);
 
         f.render_widget(self.top_bar, chunks[0]);
 
@@ -207,14 +211,13 @@ impl DeckWidget {
     }
 
     fn render_waveform(&self, area: Rect, buf: &mut Buffer) {
+        let mode = self.waveform_mode;
         let margin = 45;
         let waveform_width = area.width - margin - 2;
         let playhead_samples = self.deck.player_state.playhead_samples;
-
-        let mode = self.waveform_mode;
-        if let Some(waveform) = &self.deck.waveform {
-            let waveform_width_playheader: i32 = if mode == WaveformMode::Overview {
-                if let Some(file_info) = self.deck.player_state.file_info {
+        let playheader_x: Option<i32> =
+            if self.deck.waveform.is_some() && mode == WaveformMode::Overview {
+                Some(if let Some(file_info) = self.deck.player_state.file_info {
                     if playhead_samples >= file_info.count_samples as i64 {
                         waveform_width as i32
                     } else if playhead_samples == 0 {
@@ -227,11 +230,28 @@ impl DeckWidget {
                     }
                 } else {
                     -1
-                }
+                })
+            } else if mode == WaveformMode::Overview {
+                None
             } else {
-                (waveform_width / 2).into()
+                Some((waveform_width / 2).into())
             };
 
+        if let Some(playheader_x) = playheader_x {
+            buf.set_string(
+                (area.x as i32 + margin as i32 + playheader_x) as u16,
+                area.y,
+                tui::symbols::block::THREE_QUARTERS,
+                Style::fg(Style::default(), Color::White).bg(Color::Black),
+            );
+            buf.set_string(
+                (area.x as i32 + margin as i32 + playheader_x) as u16,
+                area.y + 4,
+                tui::symbols::block::THREE_QUARTERS,
+                Style::fg(Style::default(), Color::White).bg(Color::Black),
+            );
+        }
+        if let Some(waveform) = &self.deck.waveform {
             let waveform_len = waveform.bands.len();
 
             let resampled: Vec<[f32; 3]> = if mode == WaveformMode::Overview {
@@ -336,32 +356,15 @@ impl DeckWidget {
                             Color::Rgb(brightness, 0, 0)
                         };
 
-                        let background = if b == 127 { Color::Black } else { Color::White };
+                        let background = Color::Black;
                         Style::fg(Style::default(), color).bg(background)
                     };
-
-                    let bar = if x as i32 == waveform_width_playheader {
-                        tui::symbols::block::THREE_QUARTERS
-                    } else {
-                        tui::symbols::block::FULL
-                    };
-
                     buf.set_string(
                         area.x + margin + (x as u16),
                         area.y + 1 + (y as u16),
-                        bar,
+                        tui::symbols::block::FULL,
                         style,
                     );
-                }
-            }
-            if waveform_width_playheader == -1 {
-                for y in 0..3 {
-                    buf.set_string(
-                        area.x + margin - 1,
-                        area.y + 1 + (y as u16),
-                        tui::symbols::block::THREE_QUARTERS,
-                        Style::fg(Style::default(), Color::White).bg(Color::Black),
-                    )
                 }
             }
         }
