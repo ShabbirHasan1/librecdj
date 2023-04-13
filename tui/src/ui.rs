@@ -241,13 +241,13 @@ impl DeckWidget {
             buf.set_string(
                 (area.x as i32 + margin as i32 + playheader_x) as u16,
                 area.y,
-                tui::symbols::block::THREE_QUARTERS,
+                tui::symbols::block::SEVEN_EIGHTHS,
                 Style::fg(Style::default(), Color::White).bg(Color::Black),
             );
             buf.set_string(
                 (area.x as i32 + margin as i32 + playheader_x) as u16,
                 area.y + 4,
-                tui::symbols::block::THREE_QUARTERS,
+                tui::symbols::block::SEVEN_EIGHTHS,
                 Style::fg(Style::default(), Color::White).bg(Color::Black),
             );
         }
@@ -546,8 +546,8 @@ impl<'a> LibraryWidget<'a> {
                     name
                 } else {
                     format!(
-                        "{} - {} | {}bpm | {}",
-                        metadata.artist, metadata.title, metadata.bpm, metadata.comment
+                        "{:03} | {: <16.16} | {: <32.32} | {}",
+                        metadata.bpm as usize, metadata.artist, metadata.title, metadata.comment
                     )
                 }
             }
@@ -574,7 +574,7 @@ impl<'a> Widget for LibraryWidget<'a> {
             let end = self.library_state.selected as i64 - 1 + half_area_height as i64;
             (start, end)
         };
-        for i in 0..area.height as usize {
+        for i in 0..(area.height - 1) as usize {
             let track_i = virtual_list_range.0 + i as i64;
 
             let track_line = if track_i > self.library_state.items.len() as i64 - 1
@@ -591,7 +591,7 @@ impl<'a> Widget for LibraryWidget<'a> {
 
             buf.set_string(
                 area.x + 2,
-                area.y + (i as u16),
+                area.y + 1 + (i as u16),
                 track_line,
                 Style::default(),
             );

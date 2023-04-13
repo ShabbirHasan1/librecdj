@@ -182,7 +182,7 @@ impl Library {
 }
 fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
     if let Ok(dir_items) = path.read_dir() {
-        return dir_items
+        let mut items: Vec<LibraryItem> = dir_items
             .filter_map(|f| {
                 if let Ok(f) = f {
                     let name = f.file_name().to_string_lossy().into_owned();
@@ -203,6 +203,25 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                 None
             })
             .collect();
+        let items_len = items.len();
+        items.sort_by(|a, b| {
+            fn weighting(item: &LibraryItem, items_len: usize) -> usize {
+                match item {
+                    LibraryItem::Dir(name) => 0 + name.chars().next().unwrap() as usize,
+                    LibraryItem::File { metadata, .. } => {
+                        if let Some(metadata) = &metadata {
+                            'z' as usize + items_len + metadata.bpm as usize
+                        } else {
+                            'z' as usize + items_len
+                        }
+                    }
+                }
+            }
+            weighting(a, items_len)
+                .partial_cmp(&weighting(b, items_len))
+                .unwrap()
+        });
+        return items;
     };
     vec![]
 }
