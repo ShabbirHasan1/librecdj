@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use libplayer::{BeatPosition, LoopState};
+use once_cell::sync::Lazy;
 use tracing::{debug, trace};
 use tui::{
     backend::Backend,
@@ -12,7 +13,7 @@ use tui::{
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
-use crate::{App, BeatState, LibraryItem, LibraryState, PopupState, Screen};
+use crate::{App, BeatState, LibraryItem, LibraryState, PopupState, Screen, WaveformMode};
 
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
@@ -177,23 +178,31 @@ pub struct DeckWidget {
     deck: Deck,
     beat: BeatState,
     position: BeatPosition,
-    zoom: usize,
+    waveform_mode: WaveformMode,
 }
+
+static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
+    [0.0; 128]
+        .iter()
+        .enumerate()
+        .map(|(i, _)| 0.0 - (0.0015 * (i as f32).powi(2)))
+        .collect()
+});
 
 impl DeckWidget {
     fn new(app: &App, i: usize) -> Self {
         let is_selected = app.state.selected_deck == i;
         let deck = app.audio_engine_dispatcher.state.decks[i].clone();
-        let beat = app.state.beat[i].clone();
-        let position = app.state.positions[i].clone();
-        let zoom = app.state.zoom;
+        let beat = app.state.beat[i];
+        let position = app.state.positions[i];
+        let waveform_mode = app.state.waveform_mode;
 
         DeckWidget {
             deck,
             is_selected,
             beat,
             position,
-            zoom,
+            waveform_mode,
         }
     }
 
@@ -202,8 +211,9 @@ impl DeckWidget {
         let waveform_width = area.width - margin - 2;
         let playhead_samples = self.deck.player_state.playhead_samples;
 
+        let mode = self.waveform_mode;
         if let Some(waveform) = &self.deck.waveform {
-            let waveform_width_playheader: i32 = if self.zoom == 1 {
+            let waveform_width_playheader: i32 = if mode == WaveformMode::Overview {
                 if let Some(file_info) = self.deck.player_state.file_info {
                     if playhead_samples >= file_info.count_samples as i64 {
                         waveform_width as i32
@@ -224,7 +234,7 @@ impl DeckWidget {
 
             let waveform_len = waveform.bands.len();
 
-            let resampled: Vec<[f32; 3]> = if self.zoom == 1 {
+            let resampled: Vec<[f32; 3]> = if mode == WaveformMode::Overview {
                 let summary_chunk_size = waveform_len / waveform_width as usize;
                 vec![0.0; waveform_width as usize]
                     .iter()
@@ -250,9 +260,13 @@ impl DeckWidget {
                         [summed_lo, summed_mi, summed_hi]
                     })
                     .collect()
-            } else {
-                let summary_chunk_size: i64 =
-                    waveform_len as i64 / self.zoom as i64 / waveform_width as i64;
+            } else if let WaveformMode::Zoom = mode {
+                let bpm = self.deck.metadata.bpm;
+
+                let summary_chunk_size: i64 = (waveform.sample_rate as f32
+                    / waveform.window_size as f32
+                    / (bpm / 60.0)
+                    / 7.0) as i64;
 
                 let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
                     .div_euclid(summary_chunk_size)
@@ -290,28 +304,24 @@ impl DeckWidget {
                             }
                         } else {
                             for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
-                                *sum -= -70.0;
+                                *sum = -70.0;
                             }
                         }
 
                         [summed_lo, summed_mi, summed_hi]
                     })
                     .collect()
+            } else {
+                unreachable!();
             };
-
-            let tresholds: Vec<f32> = [0.0; 128]
-                .iter()
-                .enumerate()
-                .map(|(i, _)| 0.0 - (0.0015 * (i as f32).powi(2)))
-                .collect();
 
             for (x, bands) in resampled.iter().enumerate() {
                 for y in 0..3 {
                     let summed = bands[2 - y];
-                    let b = tresholds
+                    let b = WAVEFORM_TRESHOLDS
                         .iter()
                         .position(|t| summed >= *t)
-                        .unwrap_or(tresholds.len() - 1);
+                        .unwrap_or(WAVEFORM_TRESHOLDS.len() - 1);
 
                     let style = {
                         let brightness = 128 + b as u8;

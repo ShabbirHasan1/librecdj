@@ -22,6 +22,7 @@ tracing-core = {workspace=true}
 tracing = {workspace=true}
 log = {workspace=true}
 waveform =  { workspace = true }
+once_cell = "1.17.1"
 
 [target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
 # Load libjack at runtime.
