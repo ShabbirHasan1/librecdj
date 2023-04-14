@@ -3,6 +3,7 @@
 members = [
 	"libplayer",
 	"tui",
+	"tui-playground",
 	"waveform"
 ]
 

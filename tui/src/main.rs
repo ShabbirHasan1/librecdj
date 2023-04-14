@@ -4,7 +4,7 @@ use crossterm::{
         PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute,
-    terminal::{enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 
 use crossterm::cursor;
@@ -15,6 +15,7 @@ use tracing_subscriber::{prelude::*, registry::Registry, Layer};
 use std::{
     error::Error,
     io::{self, Stdout},
+    process::{Command, Stdio},
 };
 use tui::{backend::CrosstermBackend, Terminal};
 
@@ -58,7 +59,8 @@ fn restore_terminal() {
     .unwrap();
 }
 
-fn init_terminal(stdout: &mut Stdout) -> Result<(), Box<dyn Error>> {
+fn init_terminal() -> Result<(), Box<dyn Error>> {
+    let mut stdout = io::stdout();
     // setup terminal
     enable_raw_mode()?;
     execute!(
@@ -71,6 +73,23 @@ fn init_terminal(stdout: &mut Stdout) -> Result<(), Box<dyn Error>> {
     )?;
 
     Ok(())
+}
+
+pub fn open_editor(command: &str, args: &[&str]) {
+    restore_terminal();
+
+    let mut child = Command::new(command)
+        .args(args)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .env_clear()
+        .spawn()
+        .expect("printenv failed to start");
+    child.wait().unwrap();
+    execute!(io::stdout(), Clear(ClearType::All)).unwrap();
+
+    init_terminal().unwrap();
 }
 
 fn register_panic_hook() {
@@ -86,8 +105,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with(tui_logger::tracing_subscriber_layer())
         .init(); // create app and run it
 
-    let mut stdout = io::stdout();
-    init_terminal(&mut stdout)?;
+    let stdout = io::stdout();
+    init_terminal()?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;

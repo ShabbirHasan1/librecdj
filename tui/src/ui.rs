@@ -281,7 +281,11 @@ impl DeckWidget {
                     })
                     .collect()
             } else if let WaveformMode::Zoom = mode {
-                let bpm = self.deck.metadata.bpm;
+                let bpm = if self.deck.metadata.bpm <= 0.0 {
+                    128.0
+                } else {
+                    self.deck.metadata.bpm
+                };
 
                 let summary_chunk_size: i64 = (waveform.sample_rate as f32
                     / waveform.window_size as f32
@@ -293,7 +297,7 @@ impl DeckWidget {
                     * summary_chunk_size;
 
                 let waveform_start_pos: i64 =
-                    waveform_playhead_pos - (waveform_width / 2) as i64 * summary_chunk_size;
+                    waveform_playhead_pos - (waveform_width as i64 / 2) * summary_chunk_size;
 
                 //
                 vec![0.0; waveform_width as usize]

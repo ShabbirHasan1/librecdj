@@ -1,4 +1,6 @@
-use crate::{ui, Library, LibraryAction, LibraryItem, LibraryState, Position};
+use crate::{
+    edit_metadata_with_editor, ui, Library, LibraryAction, LibraryItem, LibraryState, Position,
+};
 use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
 };
@@ -438,6 +440,24 @@ impl App {
                                 WaveformMode::Zoom => WaveformMode::Overview,
                                 WaveformMode::Overview => WaveformMode::Zoom,
                             };
+                        }
+                        KeyCode::Char('g') => {
+                            let library_item =
+                                &self.state.library_state.items[self.state.library_state.selected];
+                            let file_path = match &library_item {
+                                LibraryItem::Dir(_) => continue,
+                                LibraryItem::File { path, .. } => path,
+                            };
+
+                            edit_metadata_with_editor(file_path);
+                            terminal.clear().expect("Failed clearing terminal");
+                            self.library
+                                .dispatch(LibraryAction::Refresh)
+                                .expect("Failed dispatching library action");
+                            // Flush events
+                            while let Ok(true) = event::poll(Duration::from_millis(125)) {
+                                event::read().ok();
+                            }
                         }
                         _ => {}
                     }
