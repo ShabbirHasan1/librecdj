@@ -302,11 +302,10 @@ impl Player {
                     );
                 }
 
-                let (count_input_samples, _count_output_samples) = self
-                    .resampler
-                    .process_into_buffer(
-                        sample_rate_in as usize,
-                        sample_rate_out as usize,
+                if let Ok((count_input_samples, _count_output_samples)) =
+                    self.resampler.process_into_buffer(
+                        sample_rate_in,
+                        sample_rate_out,
                         frame_size,
                         &[
                             &self.temp_buffer_a_left[..input_frames_next],
@@ -314,18 +313,19 @@ impl Player {
                         ],
                         &mut [buffer_left, buffer_right],
                     )
-                    .unwrap();
-
-                // Increment position
-                self.state.playhead_samples = if let Some(force_set_playhead) = force_set_playhead {
-                    force_set_playhead + count_input_samples as i64
-                } else {
-                    self.state.playhead_samples + count_input_samples as i64
-                };
-                debug!(
-                    "Incremented playhead_samples to: {}",
-                    self.state.playhead_samples
-                );
+                {
+                    // Increment position
+                    self.state.playhead_samples =
+                        if let Some(force_set_playhead) = force_set_playhead {
+                            force_set_playhead + count_input_samples as i64
+                        } else {
+                            self.state.playhead_samples + count_input_samples as i64
+                        };
+                    debug!(
+                        "Incremented playhead_samples to: {}",
+                        self.state.playhead_samples
+                    );
+                }
             }
             // Play track in reverse direction
             true => {
@@ -356,19 +356,18 @@ impl Player {
 
                 // Resample the left & right buffer into our output buffers
                 // TODO: give output buffers better names
-                let (count_input_samples, _count_output_samples) = self
-                    .resampler
-                    .process_into_buffer(
-                        sample_rate_in as usize,
-                        sample_rate_out as usize,
+                if let Ok((count_input_samples, _count_output_samples)) =
+                    self.resampler.process_into_buffer(
+                        sample_rate_in,
+                        sample_rate_out,
                         frame_size,
                         &[left_buffer, right_buffer],
                         &mut [buffer_left, buffer_right],
                     )
-                    .unwrap();
-
-                // Decrement position
-                self.state.playhead_samples -= count_input_samples as i64;
+                {
+                    // Decrement position
+                    self.state.playhead_samples -= count_input_samples as i64;
+                }
             }
         }
     }
