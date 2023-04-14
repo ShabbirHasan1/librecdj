@@ -32,6 +32,7 @@ pub struct BeatState {
     pub bpm: f32,
 }
 
+#[derive(Debug, Clone)]
 pub struct Playlist {
     pub path: String,
     pub name: String,
@@ -48,10 +49,20 @@ pub enum PopupState {
 
 impl PopupState {
     pub fn load_playlists() -> Vec<Playlist> {
-        vec![Playlist {
-            name: "Haunted Dungeon".to_string(),
-            path: "/home/kerle/Musik/Techno/Playlists/Haunted Dungeon.m3u".to_string(),
-        }]
+        vec![
+            Playlist {
+                name: "KTS".to_string(),
+                path: "/home/kerle/Musik/Techno/Playlists/kts.m3u".to_string(),
+            },
+            Playlist {
+                name: "Haunted Dungeon".to_string(),
+                path: "/home/kerle/Musik/Techno/Playlists/Haunted Dungeon.m3u".to_string(),
+            },
+            Playlist {
+                name: "dungeon".to_string(),
+                path: "/home/kerle/Musik/Techno/Playlists/dungeon.m3u".to_string(),
+            },
+        ]
     }
 
     pub fn open_add_to_playlist() -> Option<Self> {

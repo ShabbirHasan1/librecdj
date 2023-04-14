@@ -14,7 +14,8 @@ use tui::{
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
 use crate::{
-    AddToPlaylistState, App, BeatState, LibraryItem, LibraryState, PopupState, Screen, WaveformMode,
+    AddToPlaylistState, App, BeatState, LibraryItem, LibraryState, Playlist, PopupState, Screen,
+    WaveformMode,
 };
 
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
@@ -640,8 +641,15 @@ struct AddToPlaylistPopup<'a> {
     state: &'a AddToPlaylistState,
 }
 
-impl AddToPlaylistPopup {
-    fn format_playlist_line(&self, i) {}
+impl<'a> AddToPlaylistPopup<'a> {
+    fn format_playlist_line(&self, selected: bool, item: Playlist) -> String {
+        let selected = if selected {
+            " >".to_string()
+        } else {
+            "  ".to_string()
+        };
+        format!("{} {}", selected, item.name)
+    }
 }
 
 impl<'a> Widget for AddToPlaylistPopup<'a> {
@@ -652,12 +660,39 @@ impl<'a> Widget for AddToPlaylistPopup<'a> {
 
         block.render(area, buf);
 
+        // Somehow the area we get for the popup is too big
+        let real_area_y = area.height / 2;
+
+        let virtual_list_range = {
+            let half_area_height = (real_area_y) / 2;
+            let start = self.state.selected as i64 - half_area_height as i64;
+            let end = self.state.selected as i64 - 1 + half_area_height as i64;
+            (start, end)
+        };
+
         for i in 0..(area.y) / 2 - 2 {
+            let playlist_i = virtual_list_range.0 + i as i64;
+            let selected = playlist_i as usize == self.state.selected;
+            let track_line = if playlist_i > self.state.items.len() as i64 - 1
+                || playlist_i < 0
+                || self.state.items.is_empty()
+            {
+                "   ...".to_string()
+            } else {
+                let playlist_i = playlist_i as usize;
+                let item = self.state.items[playlist_i].clone();
+                self.format_playlist_line(selected, item)
+            };
+
             buf.set_string(
                 area.x + 2,
-                area.y + 1 + i as u16,
-                format!("  ..."),
-                Style::default(),
+                area.y + 1 + (i as u16),
+                format!("{: <128.128}", track_line),
+                if selected {
+                    Style::default().fg(Color::Black).bg(Color::Gray)
+                } else {
+                    Style::default()
+                },
             );
         }
     }
