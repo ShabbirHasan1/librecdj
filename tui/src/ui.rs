@@ -13,7 +13,9 @@ use tui::{
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
-use crate::{App, BeatState, LibraryItem, LibraryState, PopupState, Screen, WaveformMode};
+use crate::{
+    AddToPlaylistState, App, BeatState, LibraryItem, LibraryState, PopupState, Screen, WaveformMode,
+};
 
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
@@ -132,19 +134,12 @@ impl<'a> Skeleton<'a> {
         f.render_widget(self.library, chunks[5]);
 
         if let Some(popup) = self.popup {
-            match popup {
-                PopupState::AddToPlaylist { items, selected } => {
-                    let block = Block::default()
-                        .title(" Add to Playlist")
-                        .borders(Borders::ALL);
-                    let area = centered_rect(60, 20, f.size());
-                    f.render_widget(Clear, area); //this clears out the background
-                    let mut buf = Buffer::empty(area);
-                    buf.set_string(area.x + 2, area.y + 2, "Test", Style::default());
-                    //block.render(area, &mut buf);
-                    f.render_widget(block, area);
-                }
-            }
+            let area = centered_rect(60, 20, f.size());
+            let widget = match popup {
+                PopupState::AddToPlaylist(state) => AddToPlaylistPopup { state },
+            };
+            f.render_widget(Clear, area); //this clears out the background
+            f.render_widget(widget, area);
         }
     }
 }
@@ -564,7 +559,7 @@ impl<'a> LibraryWidget<'a> {
 impl<'a> Widget for LibraryWidget<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         // Little hack to hand out the library height
-        LIBRARY_HEIGHT.store(area.height, Ordering::Relaxed);
+        LIBRARY_HEIGHT.store(area.height - 1, Ordering::Relaxed);
 
         let block = Block::default()
             .title(format!(" {} ", self.library_state.path))
@@ -580,6 +575,7 @@ impl<'a> Widget for LibraryWidget<'a> {
         };
         for i in 0..(area.height - 1) as usize {
             let track_i = virtual_list_range.0 + i as i64;
+            let selected = track_i as usize == self.library_state.selected;
 
             let track_line = if track_i > self.library_state.items.len() as i64 - 1
                 || track_i < 0
@@ -589,15 +585,18 @@ impl<'a> Widget for LibraryWidget<'a> {
             } else {
                 let track_i = track_i as usize;
                 let item = self.library_state.items[track_i].clone();
-                let selected = track_i == self.library_state.selected;
                 self.render_track_line(selected, item)
             };
 
             buf.set_string(
                 area.x + 2,
                 area.y + 1 + (i as u16),
-                track_line,
-                Style::default(),
+                format!("{: <128.128}", track_line),
+                if selected {
+                    Style::default().fg(Color::Black).bg(Color::Gray)
+                } else {
+                    Style::default()
+                },
             );
         }
         block.render(area, buf);
@@ -634,6 +633,33 @@ impl Widget for TopBar {
             bpm_text,
             Style::default(),
         );
+    }
+}
+
+struct AddToPlaylistPopup<'a> {
+    state: &'a AddToPlaylistState,
+}
+
+impl AddToPlaylistPopup {
+    fn format_playlist_line(&self, i) {}
+}
+
+impl<'a> Widget for AddToPlaylistPopup<'a> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let block = Block::default()
+            .title(" Add to Playlist")
+            .borders(Borders::ALL);
+
+        block.render(area, buf);
+
+        for i in 0..(area.y) / 2 - 2 {
+            buf.set_string(
+                area.x + 2,
+                area.y + 1 + i as u16,
+                format!("  ..."),
+                Style::default(),
+            );
+        }
     }
 }
 

@@ -77,7 +77,11 @@ impl Library {
                 if let Ok(action) = action_rx.recv() {
                     match action {
                         LibraryAction::Select => {
-                            match &items[selected] {
+                            let item = match items.get(selected) {
+                                Some(item) => item,
+                                None => continue,
+                            };
+                            match item {
                                 LibraryItem::Dir(name) => {
                                     path = path.join(name);
                                     items = refresh_folder(&path);
@@ -287,5 +291,23 @@ fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
             }
         }
     }
+    Ok(())
+}
+
+pub fn add_to_m3u(m3u_path: &Path, file_path: &Path) -> Result<(), ()> {
+    if !m3u_path.is_file() {
+        error!("path is not file: {:?}", m3u_path);
+        return Err(());
+    }
+
+    let mut file = match OpenOptions::new().append(true).open(m3u_path) {
+        Ok(file) => file,
+        Err(err) => {
+            error!("failed opening file: {}", err);
+            return Err(());
+        }
+    };
+    file.write(format!("{}\n", file_path.to_string_lossy()).as_bytes())
+        .map_err(|_| ())?;
     Ok(())
 }

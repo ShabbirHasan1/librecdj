@@ -1,5 +1,6 @@
 use crate::{
-    edit_metadata_with_editor, ui, Library, LibraryAction, LibraryItem, LibraryState, Position,
+    add_to_m3u, edit_metadata_with_editor, ui, Library, LibraryAction, LibraryItem, LibraryState,
+    Position,
 };
 use crate::{
     AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
@@ -32,15 +33,17 @@ pub struct BeatState {
 }
 
 pub struct Playlist {
-    path: String,
-    name: String,
+    pub path: String,
+    pub name: String,
 }
 
+pub struct AddToPlaylistState {
+    pub selected: usize,
+
+    pub items: Vec<Playlist>,
+}
 pub enum PopupState {
-    AddToPlaylist {
-        selected: usize,
-        items: Vec<Playlist>,
-    },
+    AddToPlaylist(AddToPlaylistState),
 }
 
 impl PopupState {
@@ -52,10 +55,10 @@ impl PopupState {
     }
 
     pub fn open_add_to_playlist() -> Option<Self> {
-        Some(Self::AddToPlaylist {
+        Some(Self::AddToPlaylist(AddToPlaylistState {
             selected: 0,
             items: PopupState::load_playlists(),
-        })
+        }))
     }
 }
 #[derive(PartialEq, Default, Debug, Copy, Clone)]
@@ -143,8 +146,49 @@ impl App {
                     };
                     trace!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
 
+                    // Handle canceling exit screen
                     if self.state.screen == Screen::Exit && key.code != KeyCode::End {
                         self.state.screen = Screen::Main;
+                        continue;
+                    }
+
+                    // Handle AddToPlaylist popup
+                    if let Some(PopupState::AddToPlaylist(AddToPlaylistState { selected, items })) =
+                        &mut self.state.popup
+                    {
+                        if key.code == KeyCode::Esc && key.kind == KeyEventKind::Press {
+                            self.state.popup = None;
+                            continue;
+                        } else if key.code == KeyCode::Up && key.kind == KeyEventKind::Press {
+                            *selected = if *selected > 0 { *selected - 1 } else { 0 };
+                        } else if key.code == KeyCode::Down && key.kind == KeyEventKind::Press {
+                            *selected = if items.is_empty() {
+                                0
+                            } else if items.len() >= 2 && *selected < items.len() - 2 {
+                                *selected + 1
+                            } else if !items.is_empty() {
+                                items.len() - 1
+                            } else {
+                                0
+                            };
+                        } else if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
+                            let selected_library_item =
+                                &self.state.library_state.items[self.state.library_state.selected];
+                            let selected_playlist = &items[*selected];
+
+                            let library_item_path = match selected_library_item {
+                                LibraryItem::Dir(_) => continue,
+                                LibraryItem::File { path, .. } => path,
+                            };
+
+                            add_to_m3u(
+                                Path::new(&selected_playlist.path),
+                                Path::new(library_item_path),
+                            )
+                            .ok();
+                            self.state.popup = None;
+                            continue;
+                        };
                         continue;
                     }
 
@@ -209,7 +253,7 @@ impl App {
 
                     if let Some(popup) = &mut self.state.popup {
                         match popup {
-                            PopupState::AddToPlaylist { selected, items } => {}
+                            PopupState::AddToPlaylist(AddToPlaylistState { selected, items }) => {}
                         }
                     }
                     if let KeyEvent {
@@ -260,7 +304,9 @@ impl App {
                                         let library_height = crate::LIBRARY_HEIGHT
                                             .load(std::sync::atomic::Ordering::Relaxed)
                                             as i32;
-                                        LibraryAction::Move(Position::Relative(-library_height))
+                                        LibraryAction::Move(Position::Relative(
+                                            -(library_height - 2) / 2,
+                                        ))
                                     }
                                 }
                                 KeyCode::PageDown => {
@@ -270,7 +316,9 @@ impl App {
                                         let library_height = crate::LIBRARY_HEIGHT
                                             .load(std::sync::atomic::Ordering::Relaxed)
                                             as i32;
-                                        LibraryAction::Move(Position::Relative(library_height))
+                                        LibraryAction::Move(Position::Relative(
+                                            (library_height - 2) / 2,
+                                        ))
                                     }
                                 }
                                 _ => unreachable!(),
