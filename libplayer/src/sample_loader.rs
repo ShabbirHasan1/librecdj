@@ -36,28 +36,37 @@ impl Samples {
 pub struct SampleLoader {
     pub samples: Option<Samples>,
     recv_samples: Consumer<Samples>,
-    send_request: Producer<Request>,
+    send_task: Producer<Task>,
 }
 
 impl SampleLoader {
     pub fn new() -> Self {
-        let (send_request, mut recv_request) = rtrb::RingBuffer::<Request>::new(2);
+        let (send_task, mut recv_task) = rtrb::RingBuffer::<Task>::new(2);
         let (mut send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
 
         std::thread::spawn(move || loop {
             let interval_start = SystemTime::now();
-            if let Ok(request) = recv_request.pop() {
-                let samples = load_samples_from_audio_file(&request.path);
-                match samples {
-                    Ok(samples) => {
-                        if let Err(_err) = send_samples.push(samples) {
-                            error!("Error sending samples back to loader: {}", _err);
-                        }
+            if let Ok(task) = recv_task.pop() {
+                match task {
+                    Task::LoadSamples { path } => {
+                        let samples = load_samples_from_audio_file(&path);
+                        match samples {
+                            Ok(samples) => {
+                                if let Err(_err) = send_samples.push(samples) {
+                                    error!("Error sending samples back to loader: {}", _err);
+                                }
+                            }
+                            Err(_err) => {
+                                error!("Failed loading samples: {}", _err);
+                            }
+                        };
                     }
-                    Err(_err) => {
-                        error!("Failed loading samples: {}", _err);
+                    Task::DropSamples { samples } => {
+                        // As samples is an Arc<> it might get freed here.
+                        // But maybe also in the ui thread. If this causes
+                        // problems, we should switch to basedrop
                     }
-                };
+                }
             }
             std::thread::sleep(
                 LOADER_REQUEST_INTERVAL.saturating_sub(
@@ -71,17 +80,17 @@ impl SampleLoader {
         Self {
             samples: None,
             recv_samples,
-            send_request,
+            send_task,
         }
     }
 
     pub fn from_samples(samples: Samples) -> Self {
-        let (send_request, mut recv_request) = rtrb::RingBuffer::<Request>::new(2);
-        let (mut send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
+        let (send_task, _recv_task) = rtrb::RingBuffer::<Task>::new(2);
+        let (_send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
         Self {
             samples: Some(samples),
             recv_samples,
-            send_request,
+            send_task,
         }
     }
 
@@ -94,11 +103,23 @@ impl SampleLoader {
     }
 
     pub fn load(&mut self, path: String) -> Result<(), ()> {
-        self.samples.take();
-        self.send_request.push(Request { path }).map_err(|_err| ())
+        if let Some(samples) = self.samples.take() {
+            if let Err(_err) = self.send_task.push(Task::DropSamples { samples }) {
+                debug!("Failed sending Task::DropSamples: {}", _err);
+            }
+        }
+        if let Err(_err) = self.send_task.push(Task::LoadSamples { path }) {
+            debug!("Failed sending Task::LoadSamples: {}", _err);
+            return Err(());
+        }
+        Ok(())
     }
 }
 
+enum Task {
+    LoadSamples { path: String },
+    DropSamples { samples: Samples },
+}
 struct Request {
     path: String,
 }
