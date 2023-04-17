@@ -32,7 +32,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
                     .collect::<Vec<DeckWidget>>()
                     .try_into()
                     .unwrap(),
-                library: LibraryWidget::new(app, &app.audio_engine_dispatcher.state.library_state),
+                library: LibraryWidget::new(app, &app.backend.state.library),
                 popup: &app.state.popup,
             }
             .show(f);
@@ -171,7 +171,7 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
         )
         .split(popup_layout[1])[1]
 }
-use crate::audio_engine_dispatcher::Deck;
+use crate::backend::Deck;
 #[derive(Default, Debug)]
 pub struct DeckWidget {
     is_selected: bool,
@@ -192,7 +192,7 @@ static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
 impl DeckWidget {
     fn new(app: &App, i: usize) -> Self {
         let is_selected = app.state.selected_deck == i;
-        let deck = app.audio_engine_dispatcher.state.decks[i].clone();
+        let deck = app.backend.state.decks[i].clone();
         let beat = app.state.beat[i];
         let position = app.state.positions[i];
         let waveform_mode = app.state.waveform_mode;

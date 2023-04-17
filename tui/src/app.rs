@@ -2,9 +2,7 @@ use crate::{
     add_to_m3u, edit_metadata_with_editor, ui, Library, LibraryAction, LibraryItem, LibraryState,
     Position,
 };
-use crate::{
-    AudioEngine, AudioEngineDispatcher, AudioEngineToGUIMessage, GuiToAudioMessage, JackBackend,
-};
+use crate::{AudioEngine, AudioEngineToGUIMessage, Backend, GuiToAudioMessage, JackBackend};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
 use std::collections::HashMap;
@@ -14,87 +12,13 @@ use std::{
     time::{Duration, Instant},
 };
 use tracing::{debug, trace};
-use tui::{backend::Backend, Terminal};
+use tui::Terminal;
 use tui_logger::TuiWidgetState;
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 
-#[derive(Default, Debug, PartialEq)]
-pub enum Screen {
-    #[default]
-    Main,
-    Log,
-    Exit,
-}
-
-#[derive(Default, Debug, Clone, Copy)]
-pub struct BeatState {
-    pub bpm: f32,
-}
-
-#[derive(Debug, Clone)]
-pub struct Playlist {
-    pub path: String,
-    pub name: String,
-}
-
-pub struct AddToPlaylistState {
-    pub selected: usize,
-
-    pub items: Vec<Playlist>,
-}
-pub enum PopupState {
-    AddToPlaylist(AddToPlaylistState),
-}
-
-impl PopupState {
-    pub fn load_playlists() -> Vec<Playlist> {
-        vec![
-            Playlist {
-                name: "KTS".to_string(),
-                path: "/home/kerle/Musik/Techno/Playlists/kts.m3u".to_string(),
-            },
-            Playlist {
-                name: "Haunted Dungeon".to_string(),
-                path: "/home/kerle/Musik/Techno/Playlists/Haunted Dungeon.m3u".to_string(),
-            },
-            Playlist {
-                name: "dungeon".to_string(),
-                path: "/home/kerle/Musik/Techno/Playlists/dungeon.m3u".to_string(),
-            },
-        ]
-    }
-
-    pub fn open_add_to_playlist() -> Option<Self> {
-        Some(Self::AddToPlaylist(AddToPlaylistState {
-            selected: 0,
-            items: PopupState::load_playlists(),
-        }))
-    }
-}
-#[derive(PartialEq, Default, Debug, Copy, Clone)]
-pub enum WaveformMode {
-    #[default]
-    Zoom,
-    Overview,
-}
-
-#[derive(Default)]
-pub struct AppState {
-    pub selected_deck: usize,
-
-    pub screen: Screen,
-    // 0 - 3 is decks, 4 is main bpm
-    pub beat: [BeatState; 5],
-    pub positions: [BeatPosition; 5],
-    pub tui_widget_state: TuiWidgetState,
-    pub popup: Option<PopupState>,
-    pub waveform_mode: WaveformMode,
-}
-
 pub struct App {
-    pub audio_engine_dispatcher: AudioEngineDispatcher,
-    pub state: AppState,
+    pub backend: Backend,
     pub jack_backend: JackBackend,
 }
 
@@ -104,11 +28,10 @@ impl Default for App {
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
         let jack_backend = JackBackend::new(audio_engine);
-        let audio_engine_dispatcher = AudioEngineDispatcher::new(from_audio_rx, to_audio_tx);
+        let backend = Backend::new(from_audio_rx, to_audio_tx);
 
         App {
-            audio_engine_dispatcher,
-            state: AppState::default(),
+            backend,
             jack_backend,
         }
     }
@@ -116,12 +39,12 @@ impl Default for App {
 impl App {
     pub fn on_tick(&mut self) {}
 
-    pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
+    pub fn run<B: tui::backend::Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         let mut last_tick = Instant::now();
 
         let mut enter_is_press = false;
         loop {
-            self.audio_engine_dispatcher.calculate_state();
+            self.backend.calculate_state();
 
             // Recalculate AppState
             self.calculate_state();
@@ -178,9 +101,8 @@ impl App {
                                 0
                             };
                         } else if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
-                            let selected_library_item =
-                                &self.audio_engine_dispatcher.state.library_state.items
-                                    [self.audio_engine_dispatcher.state.library_state.selected];
+                            let selected_library_item = &self.backend.state.library.items
+                                [self.backend.state.library.selected];
                             let selected_playlist = &items[*selected];
 
                             let library_item_path = match selected_library_item {
@@ -200,13 +122,13 @@ impl App {
                     }
 
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
-                        self.audio_engine_dispatcher.deck_action(
+                        self.backend.deck_action(
                             self.state.selected_deck,
                             PlayerAction::Cue(CueKind::Reset, None),
                         );
                         continue;
                     } else if key.code == KeyCode::Char('q') {
-                        self.audio_engine_dispatcher.deck_action(
+                        self.backend.deck_action(
                             self.state.selected_deck,
                             PlayerAction::Cue(
                                 if key.kind == KeyEventKind::Press {
@@ -224,7 +146,7 @@ impl App {
                         || key.code == KeyCode::Char('f')
                     {
                         if key.kind == KeyEventKind::Release {
-                            self.audio_engine_dispatcher.deck_action(
+                            self.backend.deck_action(
                                 self.state.selected_deck,
                                 PlayerAction::Nudge(NudgeKind::Disable),
                             );
@@ -248,7 +170,7 @@ impl App {
                             } else {
                                 0.4
                             };
-                        self.audio_engine_dispatcher.deck_action(
+                        self.backend.deck_action(
                             self.state.selected_deck,
                             PlayerAction::Nudge(NudgeKind::Enable {
                                 direction,
@@ -330,7 +252,7 @@ impl App {
                                 }
                                 _ => unreachable!(),
                             };
-                            self.audio_engine_dispatcher
+                            self.backend
                                 .library
                                 .dispatch(action)
                                 .expect("Dispatch failed");
@@ -371,26 +293,22 @@ impl App {
                         }
                         KeyCode::Char('b') => self.state.popup = PopupState::open_add_to_playlist(),
                         KeyCode::Char('w') => {
-                            self.audio_engine_dispatcher.deck_action(
+                            self.backend.deck_action(
                                 self.state.selected_deck,
                                 PlayerAction::Play(None, None),
                             );
                         }
                         KeyCode::Char('y') | KeyCode::Char('z') => {
-                            self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.01);
+                            self.backend.tempo(self.state.selected_deck, -0.01);
                         }
                         KeyCode::Char('x') => {
-                            self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, -0.0001);
+                            self.backend.tempo(self.state.selected_deck, -0.0001);
                         }
                         KeyCode::Char('c') => {
-                            self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.0001);
+                            self.backend.tempo(self.state.selected_deck, 0.0001);
                         }
                         KeyCode::Char('v') => {
-                            self.audio_engine_dispatcher
-                                .tempo(self.state.selected_deck, 0.01);
+                            self.backend.tempo(self.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
@@ -403,64 +321,48 @@ impl App {
                             }
                         }
                         KeyCode::Char('f') => if self.state.screen == Screen::Log {},
-                        KeyCode::Char('i') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, 1.0),
-                        KeyCode::Char('o') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, 2.0),
-                        KeyCode::Char('p') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, 4.0),
-                        KeyCode::Char('[') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, 8.0),
-                        KeyCode::Char(']') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, 16.0),
-                        KeyCode::Char('I') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, -1.0),
-                        KeyCode::Char('O') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, -2.0),
-                        KeyCode::Char('P') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, -4.0),
-                        KeyCode::Char('{') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, -8.0),
-                        KeyCode::Char('}') => self
-                            .audio_engine_dispatcher
-                            .relative_loop(self.state.selected_deck, -16.0),
-                        KeyCode::Char('\\') => self.audio_engine_dispatcher.deck_action(
+                        KeyCode::Char('i') => {
+                            self.backend.relative_loop(self.state.selected_deck, 1.0)
+                        }
+                        KeyCode::Char('o') => {
+                            self.backend.relative_loop(self.state.selected_deck, 2.0)
+                        }
+                        KeyCode::Char('p') => {
+                            self.backend.relative_loop(self.state.selected_deck, 4.0)
+                        }
+                        KeyCode::Char('[') => {
+                            self.backend.relative_loop(self.state.selected_deck, 8.0)
+                        }
+                        KeyCode::Char(']') => {
+                            self.backend.relative_loop(self.state.selected_deck, 16.0)
+                        }
+                        KeyCode::Char('I') => {
+                            self.backend.relative_loop(self.state.selected_deck, -1.0)
+                        }
+                        KeyCode::Char('O') => {
+                            self.backend.relative_loop(self.state.selected_deck, -2.0)
+                        }
+                        KeyCode::Char('P') => {
+                            self.backend.relative_loop(self.state.selected_deck, -4.0)
+                        }
+                        KeyCode::Char('{') => {
+                            self.backend.relative_loop(self.state.selected_deck, -8.0)
+                        }
+                        KeyCode::Char('}') => {
+                            self.backend.relative_loop(self.state.selected_deck, -16.0)
+                        }
+                        KeyCode::Char('\\') => self.backend.deck_action(
                             self.state.selected_deck,
                             PlayerAction::Loop(LoopKind::Enable(None)),
                         ),
-                        KeyCode::Char('m') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, 1.0),
-                        KeyCode::Char('M') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, -1.0),
-                        KeyCode::Char(',') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, 4.0),
-                        KeyCode::Char('<') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, -4.0),
-                        KeyCode::Char('.') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, 16.0),
-                        KeyCode::Char('>') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, -16.0),
-                        KeyCode::Char('/') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, 32.0),
-                        KeyCode::Char('?') => self
-                            .audio_engine_dispatcher
-                            .jump(self.state.selected_deck, -32.0),
+                        KeyCode::Char('m') => self.backend.jump(self.state.selected_deck, 1.0),
+                        KeyCode::Char('M') => self.backend.jump(self.state.selected_deck, -1.0),
+                        KeyCode::Char(',') => self.backend.jump(self.state.selected_deck, 4.0),
+                        KeyCode::Char('<') => self.backend.jump(self.state.selected_deck, -4.0),
+                        KeyCode::Char('.') => self.backend.jump(self.state.selected_deck, 16.0),
+                        KeyCode::Char('>') => self.backend.jump(self.state.selected_deck, -16.0),
+                        KeyCode::Char('/') => self.backend.jump(self.state.selected_deck, 32.0),
+                        KeyCode::Char('?') => self.backend.jump(self.state.selected_deck, -32.0),
                         KeyCode::Enter => {
                             if self.state.screen == Screen::Log {
                                 debug!("Enter! {:?}", key.kind);
@@ -468,9 +370,8 @@ impl App {
                                     .tui_widget_state
                                     .transition(&tui_logger::TuiWidgetEvent::FocusKey)
                             } else {
-                                let selected_library_item =
-                                    &self.audio_engine_dispatcher.state.library_state.items
-                                        [self.audio_engine_dispatcher.state.library_state.selected];
+                                let selected_library_item = &self.backend.state.library.items
+                                    [self.backend.state.library.selected];
                                 if let LibraryItem::File { path, .. } = selected_library_item {
                                     let deck_index = self.state.selected_deck;
 
@@ -480,7 +381,7 @@ impl App {
                                     } else {
                                         Some(main_bpm)
                                     };
-                                    self.audio_engine_dispatcher
+                                    self.backend
                                         .to_audio_mpsc_tx
                                         .send(GuiToAudioMessage::LoadFile {
                                             deck_index,
@@ -488,9 +389,7 @@ impl App {
                                             sync_bpm,
                                         })
                                         .expect("GUI to audio channel full!");
-                                    self.audio_engine_dispatcher.state.decks[deck_index]
-                                        .waveform
-                                        .take();
+                                    self.backend.state.decks[deck_index].waveform.take();
                                 }
                             }
                         }
@@ -501,9 +400,8 @@ impl App {
                             };
                         }
                         KeyCode::Char('g') => {
-                            let library_item =
-                                &self.audio_engine_dispatcher.state.library_state.items
-                                    [self.audio_engine_dispatcher.state.library_state.selected];
+                            let library_item = &self.backend.state.library.items
+                                [self.backend.state.library.selected];
                             let file_path = match &library_item {
                                 LibraryItem::Dir(_) => continue,
                                 LibraryItem::File { path, .. } => path,
@@ -511,7 +409,7 @@ impl App {
 
                             edit_metadata_with_editor(file_path);
                             terminal.clear().expect("Failed clearing terminal");
-                            self.audio_engine_dispatcher
+                            self.backend
                                 .library
                                 .dispatch(LibraryAction::Refresh)
                                 .expect("Failed dispatching library action");
@@ -534,26 +432,19 @@ impl App {
 
     fn calculate_state(&mut self) {
         for i in 0..4 {
-            let original_bpm = self.audio_engine_dispatcher.state.decks[i].metadata.bpm;
-            let tempo = self.audio_engine_dispatcher.state.decks[i]
-                .player_state
-                .tempo;
+            let original_bpm = self.backend.state.decks[i].metadata.bpm;
+            let tempo = self.backend.state.decks[i].player_state.tempo;
             let bpm = (original_bpm * tempo) as f64;
-            let sample_rate = self.audio_engine_dispatcher.sample_rate_of_deck(i);
+            let sample_rate = self.backend.sample_rate_of_deck(i);
             let position_secs = if let Some(sample_rate) = sample_rate {
-                self.audio_engine_dispatcher.state.decks[i]
-                    .player_state
-                    .playhead_samples as f64
+                self.backend.state.decks[i].player_state.playhead_samples as f64
                     / sample_rate as f64
             } else {
                 0.0
             };
             self.state.beat[i].bpm = bpm as f32;
             let cue_pos_secs = if let Some(sample_rate) = sample_rate {
-                self.audio_engine_dispatcher.state.decks[i]
-                    .player_state
-                    .cue_pos as f64
-                    / sample_rate as f64
+                self.backend.state.decks[i].player_state.cue_pos as f64 / sample_rate as f64
             } else {
                 0.0
             };
@@ -571,17 +462,13 @@ impl App {
         let mut count_bpm = [(0.0, 0); 4];
 
         for i in 0..4 {
-            let is_playing = self.audio_engine_dispatcher.state.decks[i]
-                .player_state
-                .play;
+            let is_playing = self.backend.state.decks[i].player_state.play;
             if !is_playing {
                 continue;
             }
 
-            let original_bpm = self.audio_engine_dispatcher.state.decks[i].metadata.bpm;
-            let tempo = self.audio_engine_dispatcher.state.decks[i]
-                .player_state
-                .tempo;
+            let original_bpm = self.backend.state.decks[i].metadata.bpm;
+            let tempo = self.backend.state.decks[i].player_state.tempo;
             let bpm = original_bpm * tempo;
             if bpm == 0.0 {
                 continue;

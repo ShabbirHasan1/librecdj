@@ -19,6 +19,7 @@ pub struct Deck {
     pub metadata: Metadata,
     pub player_state: PlayerState,
     pub waveform: Option<Waveform>,
+    pub position: bool,
 }
 
 impl Deck {
@@ -30,6 +31,66 @@ impl Deck {
     }
 }
 
+#[derive(Default, Debug, PartialEq)]
+pub enum Screen {
+    #[default]
+    Main,
+    Log,
+    Exit,
+}
+
+#[derive(Default, Debug, Clone, Copy)]
+pub struct BeatState {
+    pub bpm: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Playlist {
+    pub path: String,
+    pub name: String,
+}
+
+pub struct AddToPlaylistState {
+    pub selected: usize,
+
+    pub items: Vec<Playlist>,
+}
+pub enum PopupState {
+    AddToPlaylist(AddToPlaylistState),
+}
+
+impl PopupState {
+    pub fn load_playlists() -> Vec<Playlist> {
+        vec![
+            Playlist {
+                name: "KTS".to_string(),
+                path: "/home/kerle/Musik/Techno/Playlists/kts.m3u".to_string(),
+            },
+            Playlist {
+                name: "Haunted Dungeon".to_string(),
+                path: "/home/kerle/Musik/Techno/Playlists/Haunted Dungeon.m3u".to_string(),
+            },
+            Playlist {
+                name: "dungeon".to_string(),
+                path: "/home/kerle/Musik/Techno/Playlists/dungeon.m3u".to_string(),
+            },
+        ]
+    }
+
+    pub fn open_add_to_playlist() -> Option<Self> {
+        Some(Self::AddToPlaylist(AddToPlaylistState {
+            selected: 0,
+            items: PopupState::load_playlists(),
+        }))
+    }
+}
+#[derive(PartialEq, Default, Debug, Copy, Clone)]
+pub enum WaveformMode {
+    #[default]
+    Zoom,
+    Overview,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub sample_rate: usize,
@@ -37,7 +98,16 @@ pub struct State {
     pub time_elapsed: f32,
     pub decks: [Deck; 4],
     pub main_bpm: Option<f32>,
-    pub library_state: LibraryState,
+    pub library: LibraryState,
+    pub selected_deck: usize,
+
+    pub screen: Screen,
+    // 0 - 3 is decks, 4 is main bpm
+    pub beat: [BeatState; 5],
+    pub positions: [BeatPosition; 5],
+    pub tui_widget_state: TuiWidgetState,
+    pub popup: Option<PopupState>,
+    pub waveform_mode: WaveformMode,
 }
 
 impl Default for State {
@@ -52,12 +122,12 @@ impl Default for State {
             time_elapsed: 0.0,
             decks: [deck_a, deck_b, deck_c, deck_d],
             main_bpm: None,
-            library_state: LibraryState::default(),
+            library: LibraryState::default(),
         }
     }
 }
 
-pub struct AudioEngineDispatcher {
+pub struct Backend {
     stop: Arc<AtomicBool>,
     to_audio_dispatcher_thread: JoinHandle<()>,
     from_audio_dispatcher_thread: JoinHandle<()>,
@@ -69,7 +139,7 @@ pub struct AudioEngineDispatcher {
     pub library: Library,
 }
 
-impl AudioEngineDispatcher {
+impl Backend {
     pub fn new(
         mut from_audio_rx: Consumer<AudioEngineToGUIMessage>,
         mut to_audio_tx: Producer<GuiToAudioMessage>,
@@ -136,7 +206,7 @@ impl AudioEngineDispatcher {
             }
         }
 
-        self.library.update(&mut self.state.library_state);
+        self.library.update(&mut self.state.library);
 
         if state_changed {
             //debug!("calculate_state: state_changed: {:?}", self.state);
