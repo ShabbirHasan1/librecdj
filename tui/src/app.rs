@@ -82,7 +82,6 @@ pub enum WaveformMode {
 #[derive(Default)]
 pub struct AppState {
     pub selected_deck: usize,
-    pub library_state: LibraryState,
 
     pub screen: Screen,
     // 0 - 3 is decks, 4 is main bpm
@@ -97,7 +96,6 @@ pub struct App {
     pub audio_engine_dispatcher: AudioEngineDispatcher,
     pub state: AppState,
     pub jack_backend: JackBackend,
-    pub library: Library,
 }
 
 impl Default for App {
@@ -112,7 +110,6 @@ impl Default for App {
             audio_engine_dispatcher,
             state: AppState::default(),
             jack_backend,
-            library: Library::new(),
         }
     }
 }
@@ -128,8 +125,6 @@ impl App {
 
             // Recalculate AppState
             self.calculate_state();
-
-            self.library.update(&mut self.state.library_state);
 
             terminal.draw(|f| ui(f, self))?;
 
@@ -184,7 +179,8 @@ impl App {
                             };
                         } else if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
                             let selected_library_item =
-                                &self.state.library_state.items[self.state.library_state.selected];
+                                &self.audio_engine_dispatcher.state.library_state.items
+                                    [self.audio_engine_dispatcher.state.library_state.selected];
                             let selected_playlist = &items[*selected];
 
                             let library_item_path = match selected_library_item {
@@ -334,7 +330,10 @@ impl App {
                                 }
                                 _ => unreachable!(),
                             };
-                            self.library.dispatch(action).expect("Dispatch failed");
+                            self.audio_engine_dispatcher
+                                .library
+                                .dispatch(action)
+                                .expect("Dispatch failed");
                         }
                         continue;
                     }
@@ -469,8 +468,9 @@ impl App {
                                     .tui_widget_state
                                     .transition(&tui_logger::TuiWidgetEvent::FocusKey)
                             } else {
-                                let selected_library_item = &self.state.library_state.items
-                                    [self.state.library_state.selected];
+                                let selected_library_item =
+                                    &self.audio_engine_dispatcher.state.library_state.items
+                                        [self.audio_engine_dispatcher.state.library_state.selected];
                                 if let LibraryItem::File { path, .. } = selected_library_item {
                                     let deck_index = self.state.selected_deck;
 
@@ -502,7 +502,8 @@ impl App {
                         }
                         KeyCode::Char('g') => {
                             let library_item =
-                                &self.state.library_state.items[self.state.library_state.selected];
+                                &self.audio_engine_dispatcher.state.library_state.items
+                                    [self.audio_engine_dispatcher.state.library_state.selected];
                             let file_path = match &library_item {
                                 LibraryItem::Dir(_) => continue,
                                 LibraryItem::File { path, .. } => path,
@@ -510,7 +511,8 @@ impl App {
 
                             edit_metadata_with_editor(file_path);
                             terminal.clear().expect("Failed clearing terminal");
-                            self.library
+                            self.audio_engine_dispatcher
+                                .library
                                 .dispatch(LibraryAction::Refresh)
                                 .expect("Failed dispatching library action");
                             // Flush events

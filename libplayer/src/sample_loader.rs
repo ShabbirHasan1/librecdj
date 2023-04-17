@@ -39,6 +39,11 @@ pub struct SampleLoader {
     send_task: Producer<Task>,
 }
 
+impl Default for SampleLoader {
+    fn default() -> Self {
+        SampleLoader::new()
+    }
+}
 impl SampleLoader {
     pub fn new() -> Self {
         let (send_task, mut recv_task) = rtrb::RingBuffer::<Task>::new(2);
@@ -65,6 +70,7 @@ impl SampleLoader {
                         // As samples is an Arc<> it might get freed here.
                         // But maybe also in the ui thread. If this causes
                         // problems, we should switch to basedrop
+                        let _ = samples;
                     }
                 }
             }
@@ -103,14 +109,14 @@ impl SampleLoader {
     }
 
     pub fn load(&mut self, path: String) -> Result<(), ()> {
+        if let Err(_err) = self.send_task.push(Task::LoadSamples { path }) {
+            debug!("Failed sending Task::LoadSamples: {}", _err);
+            return Err(());
+        }
         if let Some(samples) = self.samples.take() {
             if let Err(_err) = self.send_task.push(Task::DropSamples { samples }) {
                 debug!("Failed sending Task::DropSamples: {}", _err);
             }
-        }
-        if let Err(_err) = self.send_task.push(Task::LoadSamples { path }) {
-            debug!("Failed sending Task::LoadSamples: {}", _err);
-            return Err(());
         }
         Ok(())
     }

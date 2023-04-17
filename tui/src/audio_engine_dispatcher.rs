@@ -1,4 +1,4 @@
-use crate::Metadata;
+use crate::{Library, LibraryState, Metadata};
 use libplayer::{LoopKind, PlayerAction, PlayerState, Position, SetKind, TempoKind, Unit};
 use rtrb::{Consumer, Producer};
 use std::any::Any;
@@ -30,13 +30,14 @@ impl Deck {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct State {
     pub sample_rate: usize,
     pub buffer_size_frames: usize,
     pub time_elapsed: f32,
     pub decks: [Deck; 4],
     pub main_bpm: Option<f32>,
+    pub library_state: LibraryState,
 }
 
 impl Default for State {
@@ -51,6 +52,7 @@ impl Default for State {
             time_elapsed: 0.0,
             decks: [deck_a, deck_b, deck_c, deck_d],
             main_bpm: None,
+            library_state: LibraryState::default(),
         }
     }
 }
@@ -64,6 +66,7 @@ pub struct AudioEngineDispatcher {
     #[allow(dead_code)]
     from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
     pub state: State,
+    pub library: Library,
 }
 
 impl AudioEngineDispatcher {
@@ -79,7 +82,7 @@ impl AudioEngineDispatcher {
         let cloned_stop = stop.clone();
         let to_audio_dispatcher_thread = std::thread::spawn(move || {
             debug!("to_audio_dispatcher_thread started");
-            while cloned_stop.load(Ordering::Relaxed) == false {
+            while !cloned_stop.load(Ordering::Relaxed) {
                 if let Ok(to_audio_message) = to_audio_mpsc_rx.recv() {
                     to_audio_tx.push(to_audio_message).unwrap();
                 }
@@ -91,7 +94,7 @@ impl AudioEngineDispatcher {
         let from_audio_mpsc_tx_clone = from_audio_mpsc_tx.clone();
         let from_audio_dispatcher_thread = std::thread::spawn(move || {
             debug!("from_audio_dispatcher_thread started");
-            while cloned_stop.load(Ordering::Relaxed) == false {
+            while !cloned_stop.load(Ordering::Relaxed) {
                 if let Ok(message) = from_audio_rx.pop() {
                     from_audio_mpsc_tx_clone.send(message).unwrap();
                 } else {
@@ -109,6 +112,7 @@ impl AudioEngineDispatcher {
             from_audio_mpsc_rx,
             from_audio_mpsc_tx,
             state: State::default(),
+            library: Library::new(),
         }
     }
 
@@ -131,6 +135,8 @@ impl AudioEngineDispatcher {
                 }
             }
         }
+
+        self.library.update(&mut self.state.library_state);
 
         if state_changed {
             //debug!("calculate_state: state_changed: {:?}", self.state);
@@ -188,6 +194,14 @@ impl AudioEngineDispatcher {
                 enabled: true,
             })),
         )
+    }
+
+    pub fn next(&mut self) {
+        self.library
+            .dispatch(crate::LibraryAction::Move(
+                crate::library::Position::Relative(1),
+            ))
+            .expect("Failed dispatching library move action");
     }
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {

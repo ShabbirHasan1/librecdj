@@ -32,7 +32,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
                     .collect::<Vec<DeckWidget>>()
                     .try_into()
                     .unwrap(),
-                library: LibraryWidget::new(app, &app.state.library_state),
+                library: LibraryWidget::new(app, &app.audio_engine_dispatcher.state.library_state),
                 popup: &app.state.popup,
             }
             .show(f);
@@ -546,8 +546,13 @@ impl<'a> LibraryWidget<'a> {
                     name
                 } else {
                     format!(
-                        "{:03} | {: <16.16} | {: <32.32} | {}",
-                        metadata.bpm as usize, metadata.artist, metadata.title, metadata.comment
+                        "{:03} | {: <2.2} |  {: <16.16} | {: <32.32} | {: <12.12} |  {}",
+                        metadata.bpm as usize,
+                        metadata.key,
+                        metadata.artist,
+                        metadata.title,
+                        metadata.mood,
+                        metadata.comment
                     )
                 }
             }

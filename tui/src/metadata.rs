@@ -15,13 +15,14 @@ pub struct Metadata {
     pub bpm: f32,
     pub key: String,
     pub comment: String,
+    pub mood: String,
 }
 
 impl Metadata {
     fn serialize(&self) -> String {
         format!(
-            "artist: {}\ntitle: {}\nbpm: {}\nkey: {}\ncomment: {}",
-            self.artist, self.title, self.bpm, self.key, self.comment
+            "artist: {}\ntitle: {}\nbpm: {}\nkey: {}\nmood: {}\ncomment: {}",
+            self.artist, self.title, self.bpm, self.key, self.mood, self.comment
         )
     }
 
@@ -31,6 +32,7 @@ impl Metadata {
         let mut bpm: f32 = -1.0;
         let mut key: String = "".into();
         let mut comment: String = "".into();
+        let mut mood: String = "".into();
 
         for (i, line) in deserialize.split('\n').enumerate() {
             let line = line.trim();
@@ -53,6 +55,7 @@ impl Metadata {
                     }
                 },
                 "key" => key = v.into(),
+                "mood" => mood = v.into(),
                 "comment" => comment = v.into(),
                 _ => return Err(format!("Line: {}: Invalid key: {}", i + 1, key)),
             }
@@ -63,6 +66,7 @@ impl Metadata {
             title,
             bpm,
             key,
+            mood,
             comment,
         })
     }
@@ -103,6 +107,8 @@ pub fn read_metadata(file_path: &str) -> Option<Metadata> {
                 metadata.bpm = tag.value.to_string().parse().unwrap_or(0.0);
             } else if tag.key == "TKEY" {
                 metadata.key = tag.value.to_string();
+            } else if tag.key == "TMOO" {
+                metadata.mood = tag.value.to_string();
             } else if tag.key == "COMM!eng" {
                 metadata.comment = tag.value.to_string();
             }
@@ -124,6 +130,7 @@ pub fn write_metadata(file_path: &str, metadata: &Metadata) -> Result<(), String
 
     tag.add_frame(Frame::text("TBPM", metadata.bpm.to_string()));
     tag.add_frame(Frame::text("TKEY", &metadata.key));
+    tag.add_frame(Frame::text("TMOO", &metadata.mood));
     tag.add_frame(id3::frame::Comment {
         lang: "eng".into(),
         description: "".into(),

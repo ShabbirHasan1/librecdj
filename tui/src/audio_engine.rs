@@ -39,7 +39,6 @@ pub enum AudioEngineToGUIMessage {
 /// JackProcessHandler).
 pub struct AudioEngine {
     decks: [Player; 4],
-    waveforms: [Option<Waveform>; 4],
 
     to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
@@ -86,8 +85,6 @@ impl AudioEngine {
             decks,
             to_gui_tx,
             from_gui_rx,
-
-            waveforms: [None, None, None, None],
 
             send_job,
             recv_job_result,
