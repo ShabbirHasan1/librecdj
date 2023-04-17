@@ -1,11 +1,10 @@
 use crate::{
-    add_to_m3u, edit_metadata_with_editor, ui, Library, LibraryAction, LibraryItem, LibraryState,
-    Position,
+    add_to_m3u, edit_metadata_with_editor, ui, AddToPlaylistState, LibraryAction, LibraryItem,
+    PopupState, Position, Screen, WaveformMode,
 };
 use crate::{AudioEngine, AudioEngineToGUIMessage, Backend, GuiToAudioMessage, JackBackend};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
-use std::collections::HashMap;
 use std::path::Path;
 use std::{
     io,
@@ -20,6 +19,7 @@ const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 pub struct App {
     pub backend: Backend,
     pub jack_backend: JackBackend,
+    pub tui_widget_state: TuiWidgetState,
 }
 
 impl Default for App {
@@ -33,6 +33,7 @@ impl Default for App {
         App {
             backend,
             jack_backend,
+            tui_widget_state: Default::default(),
         }
     }
 }
@@ -76,17 +77,17 @@ impl App {
                     trace!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
 
                     // Handle canceling exit screen
-                    if self.state.screen == Screen::Exit && key.code != KeyCode::End {
-                        self.state.screen = Screen::Main;
+                    if self.backend.state.screen == Screen::Exit && key.code != KeyCode::End {
+                        self.backend.state.screen = Screen::Main;
                         continue;
                     }
 
                     // Handle AddToPlaylist popup
                     if let Some(PopupState::AddToPlaylist(AddToPlaylistState { selected, items })) =
-                        &mut self.state.popup
+                        &mut self.backend.state.popup
                     {
                         if key.code == KeyCode::Esc && key.kind == KeyEventKind::Press {
-                            self.state.popup = None;
+                            self.backend.state.popup = None;
                             continue;
                         } else if key.code == KeyCode::Up && key.kind == KeyEventKind::Press {
                             *selected = if *selected > 0 { *selected - 1 } else { 0 };
@@ -115,7 +116,7 @@ impl App {
                                 Path::new(library_item_path),
                             )
                             .ok();
-                            self.state.popup = None;
+                            self.backend.state.popup = None;
                             continue;
                         };
                         continue;
@@ -123,13 +124,13 @@ impl App {
 
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                         self.backend.deck_action(
-                            self.state.selected_deck,
+                            self.backend.state.selected_deck,
                             PlayerAction::Cue(CueKind::Reset, None),
                         );
                         continue;
                     } else if key.code == KeyCode::Char('q') {
                         self.backend.deck_action(
-                            self.state.selected_deck,
+                            self.backend.state.selected_deck,
                             PlayerAction::Cue(
                                 if key.kind == KeyEventKind::Press {
                                     CueKind::Press
@@ -147,7 +148,7 @@ impl App {
                     {
                         if key.kind == KeyEventKind::Release {
                             self.backend.deck_action(
-                                self.state.selected_deck,
+                                self.backend.state.selected_deck,
                                 PlayerAction::Nudge(NudgeKind::Disable),
                             );
                             continue;
@@ -171,7 +172,7 @@ impl App {
                                 0.4
                             };
                         self.backend.deck_action(
-                            self.state.selected_deck,
+                            self.backend.state.selected_deck,
                             PlayerAction::Nudge(NudgeKind::Enable {
                                 direction,
                                 tempo_playing,
@@ -180,7 +181,7 @@ impl App {
                         );
                     }
 
-                    if let Some(popup) = &mut self.state.popup {
+                    if let Some(popup) = &mut self.backend.state.popup {
                         match popup {
                             PopupState::AddToPlaylist(AddToPlaylistState { selected, items }) => {}
                         }
@@ -197,7 +198,7 @@ impl App {
                         ..
                     } = key
                     {
-                        if self.state.screen == Screen::Log {
+                        if self.backend.state.screen == Screen::Log {
                             let transition = match key.code {
                                 KeyCode::Left => tui_logger::TuiWidgetEvent::LeftKey,
                                 KeyCode::Right => tui_logger::TuiWidgetEvent::RightKey,
@@ -207,7 +208,7 @@ impl App {
                                 KeyCode::PageDown => tui_logger::TuiWidgetEvent::NextPageKey,
                                 _ => unreachable!(),
                             };
-                            self.state.tui_widget_state.transition(&transition)
+                            self.tui_widget_state.transition(&transition)
                         } else {
                             let action = match key.code {
                                 KeyCode::Left => LibraryAction::Back,
@@ -215,15 +216,31 @@ impl App {
                                 KeyCode::Up => {
                                     if key.modifiers == KeyModifiers::ALT {
                                         LibraryAction::MoveItem(Position::Relative(-1))
+                                    } else if key.modifiers == KeyModifiers::CONTROL {
+                                        LibraryAction::Move {
+                                            position: Position::Relative(-1),
+                                            load: Some(self.backend.state.selected_deck),
+                                        }
                                     } else {
-                                        LibraryAction::Move(Position::Relative(-1))
+                                        LibraryAction::Move {
+                                            position: Position::Relative(-1),
+                                            load: None,
+                                        }
                                     }
                                 }
                                 KeyCode::Down => {
                                     if key.modifiers == KeyModifiers::ALT {
                                         LibraryAction::MoveItem(Position::Relative(1))
+                                    } else if key.modifiers == KeyModifiers::CONTROL {
+                                        LibraryAction::Move {
+                                            position: Position::Relative(1),
+                                            load: Some(self.backend.state.selected_deck),
+                                        }
                                     } else {
-                                        LibraryAction::Move(Position::Relative(1))
+                                        LibraryAction::Move {
+                                            position: Position::Relative(1),
+                                            load: None,
+                                        }
                                     }
                                 }
                                 KeyCode::PageUp => {
@@ -233,9 +250,10 @@ impl App {
                                         let library_height = crate::LIBRARY_HEIGHT
                                             .load(std::sync::atomic::Ordering::Relaxed)
                                             as i32;
-                                        LibraryAction::Move(Position::Relative(
-                                            -(library_height - 2) / 2,
-                                        ))
+                                        LibraryAction::Move {
+                                            position: Position::Relative(-(library_height - 2) / 2),
+                                            load: None,
+                                        }
                                     }
                                 }
                                 KeyCode::PageDown => {
@@ -245,9 +263,10 @@ impl App {
                                         let library_height = crate::LIBRARY_HEIGHT
                                             .load(std::sync::atomic::Ordering::Relaxed)
                                             as i32;
-                                        LibraryAction::Move(Position::Relative(
-                                            (library_height - 2) / 2,
-                                        ))
+                                        LibraryAction::Move {
+                                            position: Position::Relative((library_height - 2) / 2),
+                                            load: None,
+                                        }
                                     }
                                 }
                                 _ => unreachable!(),
@@ -265,139 +284,140 @@ impl App {
                     }
                     match key.code {
                         KeyCode::End => {
-                            self.state.screen = match self.state.screen {
+                            self.backend.state.screen = match self.backend.state.screen {
                                 Screen::Exit => return Ok(()),
                                 _ => Screen::Exit,
                             }
                         }
                         KeyCode::F(1) => {
-                            self.state.selected_deck = 0;
+                            self.backend.state.selected_deck = 0;
                         }
                         KeyCode::F(2) => {
-                            self.state.selected_deck = 1;
+                            self.backend.state.selected_deck = 1;
                         }
                         KeyCode::F(3) => {
-                            self.state.selected_deck = 2;
+                            self.backend.state.selected_deck = 2;
                         }
                         KeyCode::F(4) => {
-                            self.state.selected_deck = 3;
+                            self.backend.state.selected_deck = 3;
                         }
                         KeyCode::F(12) => {
-                            self.state.screen = match self.state.screen {
+                            self.backend.state.screen = match self.backend.state.screen {
                                 Screen::Log => Screen::Main,
                                 _ => Screen::Log,
                             }
                         }
                         KeyCode::Esc => {
-                            self.state.popup = None;
+                            self.backend.state.popup = None;
                         }
-                        KeyCode::Char('b') => self.state.popup = PopupState::open_add_to_playlist(),
+                        KeyCode::Char('b') => {
+                            self.backend.state.popup = PopupState::open_add_to_playlist()
+                        }
                         KeyCode::Char('w') => {
                             self.backend.deck_action(
-                                self.state.selected_deck,
+                                self.backend.state.selected_deck,
                                 PlayerAction::Play(None, None),
                             );
                         }
                         KeyCode::Char('y') | KeyCode::Char('z') => {
-                            self.backend.tempo(self.state.selected_deck, -0.01);
+                            self.backend.tempo(self.backend.state.selected_deck, -0.01);
                         }
                         KeyCode::Char('x') => {
-                            self.backend.tempo(self.state.selected_deck, -0.0001);
+                            self.backend
+                                .tempo(self.backend.state.selected_deck, -0.0001);
                         }
                         KeyCode::Char('c') => {
-                            self.backend.tempo(self.state.selected_deck, 0.0001);
+                            self.backend.tempo(self.backend.state.selected_deck, 0.0001);
                         }
                         KeyCode::Char('v') => {
-                            self.backend.tempo(self.state.selected_deck, 0.01);
+                            self.backend.tempo(self.backend.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
                         }
                         KeyCode::Char('h') => {
-                            if self.state.screen == Screen::Log {
-                                self.state
-                                    .tui_widget_state
+                            if self.backend.state.screen == Screen::Log {
+                                self.tui_widget_state
                                     .transition(&tui_logger::TuiWidgetEvent::HideKey)
                             }
                         }
-                        KeyCode::Char('f') => if self.state.screen == Screen::Log {},
-                        KeyCode::Char('i') => {
-                            self.backend.relative_loop(self.state.selected_deck, 1.0)
-                        }
-                        KeyCode::Char('o') => {
-                            self.backend.relative_loop(self.state.selected_deck, 2.0)
-                        }
-                        KeyCode::Char('p') => {
-                            self.backend.relative_loop(self.state.selected_deck, 4.0)
-                        }
-                        KeyCode::Char('[') => {
-                            self.backend.relative_loop(self.state.selected_deck, 8.0)
-                        }
-                        KeyCode::Char(']') => {
-                            self.backend.relative_loop(self.state.selected_deck, 16.0)
-                        }
-                        KeyCode::Char('I') => {
-                            self.backend.relative_loop(self.state.selected_deck, -1.0)
-                        }
-                        KeyCode::Char('O') => {
-                            self.backend.relative_loop(self.state.selected_deck, -2.0)
-                        }
-                        KeyCode::Char('P') => {
-                            self.backend.relative_loop(self.state.selected_deck, -4.0)
-                        }
-                        KeyCode::Char('{') => {
-                            self.backend.relative_loop(self.state.selected_deck, -8.0)
-                        }
-                        KeyCode::Char('}') => {
-                            self.backend.relative_loop(self.state.selected_deck, -16.0)
-                        }
+                        KeyCode::Char('f') => if self.backend.state.screen == Screen::Log {},
+                        KeyCode::Char('i') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, 1.0),
+                        KeyCode::Char('o') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, 2.0),
+                        KeyCode::Char('p') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, 4.0),
+                        KeyCode::Char('[') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, 8.0),
+                        KeyCode::Char(']') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, 16.0),
+                        KeyCode::Char('I') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, -1.0),
+                        KeyCode::Char('O') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, -2.0),
+                        KeyCode::Char('P') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, -4.0),
+                        KeyCode::Char('{') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, -8.0),
+                        KeyCode::Char('}') => self
+                            .backend
+                            .relative_loop(self.backend.state.selected_deck, -16.0),
                         KeyCode::Char('\\') => self.backend.deck_action(
-                            self.state.selected_deck,
+                            self.backend.state.selected_deck,
                             PlayerAction::Loop(LoopKind::Enable(None)),
                         ),
-                        KeyCode::Char('m') => self.backend.jump(self.state.selected_deck, 1.0),
-                        KeyCode::Char('M') => self.backend.jump(self.state.selected_deck, -1.0),
-                        KeyCode::Char(',') => self.backend.jump(self.state.selected_deck, 4.0),
-                        KeyCode::Char('<') => self.backend.jump(self.state.selected_deck, -4.0),
-                        KeyCode::Char('.') => self.backend.jump(self.state.selected_deck, 16.0),
-                        KeyCode::Char('>') => self.backend.jump(self.state.selected_deck, -16.0),
-                        KeyCode::Char('/') => self.backend.jump(self.state.selected_deck, 32.0),
-                        KeyCode::Char('?') => self.backend.jump(self.state.selected_deck, -32.0),
+                        KeyCode::Char('m') => {
+                            self.backend.jump(self.backend.state.selected_deck, 1.0)
+                        }
+                        KeyCode::Char('M') => {
+                            self.backend.jump(self.backend.state.selected_deck, -1.0)
+                        }
+                        KeyCode::Char(',') => {
+                            self.backend.jump(self.backend.state.selected_deck, 4.0)
+                        }
+                        KeyCode::Char('<') => {
+                            self.backend.jump(self.backend.state.selected_deck, -4.0)
+                        }
+                        KeyCode::Char('.') => {
+                            self.backend.jump(self.backend.state.selected_deck, 16.0)
+                        }
+                        KeyCode::Char('>') => {
+                            self.backend.jump(self.backend.state.selected_deck, -16.0)
+                        }
+                        KeyCode::Char('/') => {
+                            self.backend.jump(self.backend.state.selected_deck, 32.0)
+                        }
+                        KeyCode::Char('?') => {
+                            self.backend.jump(self.backend.state.selected_deck, -32.0)
+                        }
                         KeyCode::Enter => {
-                            if self.state.screen == Screen::Log {
+                            if self.backend.state.screen == Screen::Log {
                                 debug!("Enter! {:?}", key.kind);
-                                self.state
-                                    .tui_widget_state
-                                    .transition(&tui_logger::TuiWidgetEvent::FocusKey)
+                                self.tui_widget_state
+                                    .transition(&tui_logger::TuiWidgetEvent::FocusKey);
                             } else {
-                                let selected_library_item = &self.backend.state.library.items
-                                    [self.backend.state.library.selected];
-                                if let LibraryItem::File { path, .. } = selected_library_item {
-                                    let deck_index = self.state.selected_deck;
-
-                                    let main_bpm = self.state.beat[4].bpm;
-                                    let sync_bpm = if main_bpm == 0.0 {
-                                        None
-                                    } else {
-                                        Some(main_bpm)
-                                    };
-                                    self.backend
-                                        .to_audio_mpsc_tx
-                                        .send(GuiToAudioMessage::LoadFile {
-                                            deck_index,
-                                            path: path.clone(),
-                                            sync_bpm,
-                                        })
-                                        .expect("GUI to audio channel full!");
-                                    self.backend.state.decks[deck_index].waveform.take();
-                                }
+                                self.backend.library.dispatch(LibraryAction::Move {
+                                    position: Position::Relative(0),
+                                    load: Some(self.backend.state.selected_deck),
+                                });
                             }
                         }
                         KeyCode::Char(' ') => {
-                            self.state.waveform_mode = match self.state.waveform_mode {
-                                WaveformMode::Zoom => WaveformMode::Overview,
-                                WaveformMode::Overview => WaveformMode::Zoom,
-                            };
+                            self.backend.state.waveform_mode =
+                                match self.backend.state.waveform_mode {
+                                    WaveformMode::Zoom => WaveformMode::Overview,
+                                    WaveformMode::Overview => WaveformMode::Zoom,
+                                };
                         }
                         KeyCode::Char('g') => {
                             let library_item = &self.backend.state.library.items
@@ -442,20 +462,20 @@ impl App {
             } else {
                 0.0
             };
-            self.state.beat[i].bpm = bpm as f32;
+            self.backend.state.beat[i].bpm = bpm as f32;
             let cue_pos_secs = if let Some(sample_rate) = sample_rate {
                 self.backend.state.decks[i].player_state.cue_pos as f64 / sample_rate as f64
             } else {
                 0.0
             };
-            self.state.positions[i] = BeatPosition {
+            self.backend.state.positions[i] = BeatPosition {
                 position_secs,
                 first_beat_secs: cue_pos_secs,
                 bpm,
             }
         }
 
-        self.state.beat[4].bpm = self.calculate_main_bpm();
+        self.backend.state.beat[4].bpm = self.calculate_main_bpm();
     }
 
     fn calculate_main_bpm(&self) -> f32 {

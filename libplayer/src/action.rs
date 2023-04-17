@@ -1,4 +1,4 @@
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub enum Unit {
     Beat { bpm: f32, beat: f32 },
     Sample(i64),
@@ -18,7 +18,7 @@ impl Unit {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub enum Position {
     Absolute(Unit),
     Relative(Unit),
@@ -122,7 +122,10 @@ pub enum PlayerAction {
     /// Second parameter is for setting a position to play from.
     Play(Option<bool>, Option<Unit>),
     Tempo(TempoKind),
-    Load(String),
+    Load {
+        path: String,
+        play: Option<bool>,
+    },
     Nudge(NudgeKind),
     Loop(LoopKind),
 }

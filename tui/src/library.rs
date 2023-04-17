@@ -35,20 +35,39 @@ pub enum LibraryAction {
     Select,
     Back,
     Refresh,
-    Move(Position),
+    Move {
+        position: Position,
+        load: Option<usize>,
+    },
     MoveItem(Position),
 }
 
+pub enum LibraryEvent {
+    Load {
+        deck_index: usize,
+        path: String,
+        metadata: Option<Metadata>,
+        name: String,
+        play: bool,
+    },
+}
 pub struct Library {
     state_rx: Receiver<LibraryState>,
     action_tx: Sender<LibraryAction>,
+    recv_event: Receiver<LibraryEvent>,
 }
 
 impl Library {
     pub fn new() -> Self {
         let (action_tx, action_rx) = channel::bounded(2);
         let (state_tx, state_rx) = channel::bounded(2);
-        Self::start_backend("/home/kerle/Musik/Techno/".to_string(), state_tx, action_rx);
+        let (send_event, recv_event) = channel::bounded(64);
+        Self::start_backend(
+            "/home/kerle/Musik/Techno/".to_string(),
+            state_tx,
+            action_rx,
+            send_event,
+        );
 
         action_tx
             .send(LibraryAction::Refresh)
@@ -57,12 +76,14 @@ impl Library {
         Self {
             action_tx,
             state_rx,
+            recv_event,
         }
     }
     fn start_backend(
         path: String,
         state_tx: Sender<LibraryState>,
         action_rx: Receiver<LibraryAction>,
+        send_event: Sender<LibraryEvent>,
     ) {
         std::thread::spawn(move || {
             let mut path = PathBuf::from(path);
@@ -117,7 +138,7 @@ impl Library {
                                 is_playlist = false;
                             };
                         }
-                        LibraryAction::Move(position) => {
+                        LibraryAction::Move { position, load } => {
                             selected = match position {
                                 Position::Relative(relative) => (selected as i32 + relative)
                                     .clamp(0, items.len() as i32 - 1)
@@ -125,6 +146,24 @@ impl Library {
                                 Position::Start => 0,
                                 Position::End => items.len() - 1,
                             };
+
+                            if let Some(deck_index) = load {
+                                let selected_item = &items[selected];
+                                if let LibraryItem::File {
+                                    name,
+                                    path,
+                                    metadata,
+                                } = selected_item
+                                {
+                                    send_event.send(LibraryEvent::Load {
+                                        deck_index,
+                                        path: path.clone(),
+                                        name: name.clone(),
+                                        metadata: metadata.clone(),
+                                        play: true,
+                                    });
+                                }
+                            }
                         }
                         LibraryAction::MoveItem(position) => {
                             if !is_playlist {
@@ -178,6 +217,10 @@ impl Library {
         if let Ok(state) = self.state_rx.try_recv() {
             *state_to_update = state;
         }
+    }
+
+    pub fn event(&self) -> Option<LibraryEvent> {
+        self.recv_event.try_recv().ok()
     }
 }
 fn refresh_folder(path: &Path) -> Vec<LibraryItem> {

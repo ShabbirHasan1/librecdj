@@ -1,5 +1,7 @@
 use crate::{Library, LibraryState, Metadata};
-use libplayer::{LoopKind, PlayerAction, PlayerState, Position, SetKind, TempoKind, Unit};
+use libplayer::{
+    BeatPosition, LoopKind, PlayerAction, PlayerState, Position, SetKind, TempoKind, Unit,
+};
 use rtrb::{Consumer, Producer};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,11 +52,14 @@ pub struct Playlist {
     pub name: String,
 }
 
+#[derive(Debug)]
 pub struct AddToPlaylistState {
     pub selected: usize,
 
     pub items: Vec<Playlist>,
 }
+
+#[derive(Debug)]
 pub enum PopupState {
     AddToPlaylist(AddToPlaylistState),
 }
@@ -105,7 +110,6 @@ pub struct State {
     // 0 - 3 is decks, 4 is main bpm
     pub beat: [BeatState; 5],
     pub positions: [BeatPosition; 5],
-    pub tui_widget_state: TuiWidgetState,
     pub popup: Option<PopupState>,
     pub waveform_mode: WaveformMode,
 }
@@ -123,6 +127,12 @@ impl Default for State {
             decks: [deck_a, deck_b, deck_c, deck_d],
             main_bpm: None,
             library: LibraryState::default(),
+            selected_deck: 0,
+            screen: Screen::default(),
+            beat: [BeatState::default(); 5],
+            positions: [BeatPosition::default(); 5],
+            popup: None,
+            waveform_mode: WaveformMode::default(),
         }
     }
 }
@@ -208,6 +218,43 @@ impl Backend {
 
         self.library.update(&mut self.state.library);
 
+        while let Some(event) = self.library.event() {
+            match event {
+                crate::LibraryEvent::Load {
+                    path,
+                    deck_index,
+                    name,
+                    metadata,
+                    play,
+                } => {
+                    let deck_index = self.state.selected_deck;
+
+                    let main_bpm = self.state.beat[4].bpm;
+                    let sync_bpm = if main_bpm == 0.0 {
+                        None
+                    } else {
+                        Some(main_bpm)
+                    };
+                    self.state.decks[deck_index].waveform.take();
+                    self.deck_action(
+                        deck_index,
+                        PlayerAction::Load {
+                            path: path.clone(),
+                            play: Some(play),
+                        },
+                    );
+                    self.deck_action(deck_index, PlayerAction::Play(Some(play), None));
+                    self.to_audio_mpsc_tx
+                        .send(GuiToAudioMessage::LoadFile {
+                            deck_index,
+                            path,
+                            sync_bpm,
+                        })
+                        .expect("GUI to audio channel full!");
+                }
+            }
+        }
+
         if state_changed {
             //debug!("calculate_state: state_changed: {:?}", self.state);
         }
@@ -264,14 +311,6 @@ impl Backend {
                 enabled: true,
             })),
         )
-    }
-
-    pub fn next(&mut self) {
-        self.library
-            .dispatch(crate::LibraryAction::Move(
-                crate::library::Position::Relative(1),
-            ))
-            .expect("Failed dispatching library move action");
     }
 
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {

@@ -21,8 +21,8 @@ use crate::{
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
-    match app.state.screen {
-        Screen::Log => ShowLogScreen(f, &app.state.tui_widget_state),
+    match app.backend.state.screen {
+        Screen::Log => ShowLogScreen(f, &app.tui_widget_state),
         Screen::Exit => ShowExitScreen(f),
         Screen::Main => {
             Skeleton {
@@ -33,7 +33,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
                     .try_into()
                     .unwrap(),
                 library: LibraryWidget::new(app, &app.backend.state.library),
-                popup: &app.state.popup,
+                popup: &app.backend.state.popup,
             }
             .show(f);
         }
@@ -191,11 +191,11 @@ static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
 
 impl DeckWidget {
     fn new(app: &App, i: usize) -> Self {
-        let is_selected = app.state.selected_deck == i;
+        let is_selected = app.backend.state.selected_deck == i;
         let deck = app.backend.state.decks[i].clone();
-        let beat = app.state.beat[i];
-        let position = app.state.positions[i];
-        let waveform_mode = app.state.waveform_mode;
+        let beat = app.backend.state.beat[i];
+        let position = app.backend.state.positions[i];
+        let waveform_mode = app.backend.state.waveform_mode;
 
         DeckWidget {
             deck,
@@ -515,7 +515,7 @@ impl<'a> LibraryWidget<'a> {
     fn new(app: &'a App, library_state: &'a LibraryState) -> Self {
         LibraryWidget {
             library_state,
-            selected_deck_short: match app.state.selected_deck {
+            selected_deck_short: match app.backend.state.selected_deck {
                 0 => 'A',
                 1 => 'B',
                 2 => 'C',
@@ -617,7 +617,7 @@ pub struct TopBar {
 impl TopBar {
     fn new(app: &App) -> Self {
         TopBar {
-            main_beat: app.state.beat[4],
+            main_beat: app.backend.state.beat[4],
         }
     }
 }

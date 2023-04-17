@@ -481,11 +481,16 @@ impl Player {
                 };
                 self.set_tempo(tempo);
             }
-            PlayerAction::Load(path) => match self.sample_loader.load(path) {
+            PlayerAction::Load { path, play } => match self.sample_loader.load(path) {
                 Ok(()) => {
                     self.ramping = Some(Ramping::Down);
                     self.add_after_effect(AfterEffect::SetPlayposition(0));
-                    self.add_after_effect(AfterEffect::SetPlay(false));
+
+                    self.add_after_effect(AfterEffect::SetPlay(if let Some(play) = play {
+                        play
+                    } else {
+                        false
+                    }));
                     self.add_after_effect(AfterEffect::SetCue(false));
                     self.add_after_effect(AfterEffect::SetCuePosition(0));
                     self.add_after_effect(AfterEffect::SetLoopState(None));

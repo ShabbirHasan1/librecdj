@@ -190,7 +190,7 @@ impl AudioEngine {
                         ))
                         .expect("GUI to audio channel full!");
 
-                    deck.action(PlayerAction::Load(path));
+                    deck.action(PlayerAction::Load { path, play: None });
                     deck.action(PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)));
                 }
                 GuiToAudioMessage::Deck(deck_index, player_action) => {
