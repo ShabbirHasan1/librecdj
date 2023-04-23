@@ -14,6 +14,7 @@ use tui::{
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
 use crate::{
+    colors::{self, deck_color},
     AddToPlaylistState, App, BeatState, LibraryItem, LibraryState, Playlist, PopupState, Screen,
     WaveformMode,
 };
@@ -119,10 +120,10 @@ impl<'a> Skeleton<'a> {
             .direction(Direction::Vertical)
             .constraints([
                 Constraint::Length(1),
-                Constraint::Length(6),
-                Constraint::Length(6),
-                Constraint::Length(6),
-                Constraint::Length(6),
+                Constraint::Length(7),
+                Constraint::Length(7),
+                Constraint::Length(7),
+                Constraint::Length(7),
                 Constraint::Length(75),
             ])
             .split(chunks_horizontal[1]);
@@ -176,6 +177,7 @@ use crate::backend::Deck;
 pub struct DeckWidget {
     is_selected: bool,
     deck: Deck,
+    deck_index: usize,
     beat: BeatState,
     position: BeatPosition,
     waveform_mode: WaveformMode,
@@ -200,6 +202,7 @@ impl DeckWidget {
         DeckWidget {
             deck,
             is_selected,
+            deck_index: i,
             beat,
             position,
             waveform_mode,
@@ -234,17 +237,22 @@ impl DeckWidget {
             };
 
         if let Some(playheader_x) = playheader_x {
+            let playheader_color = if self.is_selected {
+                deck_color(self.deck_index)
+            } else {
+                Color::Black
+            };
             buf.set_string(
                 (area.x as i32 + margin as i32 + playheader_x) as u16,
                 area.y,
                 tui::symbols::block::SEVEN_EIGHTHS,
-                Style::fg(Style::default(), Color::White).bg(Color::Black),
+                Style::fg(Style::default(), Color::White).bg(playheader_color),
             );
             buf.set_string(
                 (area.x as i32 + margin as i32 + playheader_x) as u16,
                 area.y + 4,
                 tui::symbols::block::SEVEN_EIGHTHS,
-                Style::fg(Style::default(), Color::White).bg(Color::Black),
+                Style::fg(Style::default(), Color::White).bg(playheader_color),
             );
         }
         if let Some(waveform) = &self.deck.waveform {
@@ -379,24 +387,23 @@ impl Widget for DeckWidget {
         } else {
             format!(" {} - {} ", metadata.artist, metadata.title)
         };
+        let background = colors::deck_color(self.deck_index);
         let block = Block::default()
             .title(title)
             .borders(Borders::LEFT)
             .border_type(BorderType::Plain)
-            .border_style(Style::default().fg(Color::Black));
+            .border_style(Style::default().fg(if self.is_selected {
+                background
+            } else {
+                Color::Black
+            }));
 
         block.render(area, buf);
         buf.set_string(
             area.x,
-            area.y + 2,
+            area.y,
             self.deck.deck_short.to_string(),
-            if self.is_selected {
-                Style::default().add_modifier(Modifier::BOLD).fg(Color::Red)
-            } else {
-                Style::default()
-                    .add_modifier(Modifier::BOLD)
-                    .fg(Color::Black)
-            },
+            Style::default().fg(Color::Black).bg(background),
         );
 
         let (position, duration) = if let Some(file_info) = self.deck.player_state.file_info {
@@ -508,6 +515,7 @@ pub fn format_deck_looping(
 #[derive(Debug)]
 pub struct LibraryWidget<'a> {
     library_state: &'a LibraryState,
+    selected_deck: usize,
     selected_deck_short: char,
 }
 
@@ -522,11 +530,12 @@ impl<'a> LibraryWidget<'a> {
                 3 => 'D',
                 _ => panic!("Invalid selected deck"),
             },
+            selected_deck: app.backend.state.selected_deck,
         }
     }
-    fn render_track_line(&self, selected: bool, item: LibraryItem) -> String {
+    fn format_track_line(&self, selected: bool, item: LibraryItem) -> String {
         let selected = if selected {
-            format!("{}>", self.selected_deck_short).to_string()
+            format!("{}>", self.selected_deck_short)
         } else {
             "  ".to_string()
         };
@@ -557,6 +566,9 @@ impl<'a> LibraryWidget<'a> {
                 }
             }
             LibraryItem::Dir(name) => name,
+            LibraryItem::Section { name } => {
+                format!(" -- {} --", name)
+            }
         };
         format!("{} {}", selected, name)
     }
@@ -591,7 +603,7 @@ impl<'a> Widget for LibraryWidget<'a> {
             } else {
                 let track_i = track_i as usize;
                 let item = self.library_state.items[track_i].clone();
-                self.render_track_line(selected, item)
+                self.format_track_line(selected, item)
             };
 
             buf.set_string(
@@ -599,7 +611,8 @@ impl<'a> Widget for LibraryWidget<'a> {
                 area.y + 1 + (i as u16),
                 format!("{: <128.128}", track_line),
                 if selected {
-                    Style::default().fg(Color::Black).bg(Color::Gray)
+                    let background = colors::deck_color(self.selected_deck);
+                    Style::default().fg(Color::Black).bg(background)
                 } else {
                     Style::default()
                 },
@@ -628,9 +641,7 @@ impl Widget for TopBar {
 
         let bpm_text = format!("bpm: {:3.02}", self.main_beat.bpm);
 
-        let block = Block::default()
-            .borders(Borders::LEFT)
-            .border_type(BorderType::Plain);
+        let block = Block::default();
 
         block.render(area, buf);
         buf.set_string(

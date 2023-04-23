@@ -17,6 +17,9 @@ pub enum LibraryItem {
         path: String,
         metadata: Option<Metadata>,
     },
+    Section {
+        name: String,
+    },
 }
 
 #[derive(Default, Debug)]
@@ -37,7 +40,7 @@ pub enum LibraryAction {
     Refresh,
     Move {
         position: Position,
-        load: Option<usize>,
+        load: Option<(usize, bool)>,
     },
     MoveItem(Position),
 }
@@ -147,7 +150,7 @@ impl Library {
                                 Position::End => items.len() - 1,
                             };
 
-                            if let Some(deck_index) = load {
+                            if let Some((deck_index, play)) = load {
                                 let selected_item = &items[selected];
                                 if let LibraryItem::File {
                                     name,
@@ -155,13 +158,15 @@ impl Library {
                                     metadata,
                                 } = selected_item
                                 {
-                                    send_event.send(LibraryEvent::Load {
-                                        deck_index,
-                                        path: path.clone(),
-                                        name: name.clone(),
-                                        metadata: metadata.clone(),
-                                        play: true,
-                                    });
+                                    if name.ends_with(".mp3") {
+                                        send_event.send(LibraryEvent::Load {
+                                            deck_index,
+                                            path: path.clone(),
+                                            name: name.clone(),
+                                            metadata: metadata.clone(),
+                                            play,
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -258,6 +263,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                             'z' as usize + items_len
                         }
                     }
+                    LibraryItem::Section { name } => unreachable!(),
                 }
             }
             weighting(a, items_len)
@@ -286,7 +292,21 @@ fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
     for file_path_str in reader.lines() {
         let file_path_str = file_path_str.unwrap();
 
-        if file_path_str.starts_with('#') {
+        if file_path_str.starts_with("#EXTSECT:") {
+            let section_name = file_path_str
+                .split(':')
+                .into_iter()
+                .skip(1)
+                .take(1)
+                .collect::<Vec<&str>>();
+
+            if let Some(name) = section_name.first() {
+                items.push(LibraryItem::Section {
+                    name: name.to_string(),
+                });
+            }
+            continue;
+        } else if file_path_str.starts_with('#') {
             continue;
         }
         let file_path = Path::new(&file_path_str);
@@ -319,15 +339,13 @@ fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
     let mut file = LineWriter::new(file);
 
     for item in items {
-        if let LibraryItem::File {
-            name: _,
-            path,
-            metadata: _,
-        } = &item
-        {
-            if let Err(err) = file.write_all(format!("{}\n", path).as_bytes()) {
-                error!("failed writing: {} {:?}", err, m3u_path);
-            }
+        let line = match item {
+            LibraryItem::Dir(_) => unreachable!(),
+            LibraryItem::File { path, .. } => path.to_string(),
+            LibraryItem::Section { name } => format!("#EXTSECT:{}", name),
+        };
+        if let Err(err) = file.write_all(format!("{}\n", line).as_bytes()) {
+            error!("failed writing: {} {:?}", err, m3u_path);
         }
     }
     Ok(())

@@ -19,38 +19,31 @@
 - [x] 3band waveforms
   - [x] waveform zoom
   - [x] +/= button to zoom into waveform
+- [x] deck cloning
 
 ## Bugs
 - [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
-- [x] Waveform glitches sometimes in zoom, probably because max_sum glitches around?
 - [ ] Cranking up pitch enormously causes panic at some point:
       > panicked at 'range end index 4054 out of range for slice of length 4048', libplayer/src/utils.rs:39:9
       > fatal runtime error: failed to initiate panic, error 5
       > Abgebrochen (Speicherabzug geschrieben)
-- [ ] Panic on incoming telegram message?
-      > panicked at 'called `Result::unwrap()` on an `Err` value: ()', libplayer/src/player.rs:317:22
-      > fatal runtime error: failed to initiate panic, error 5
-      > Abgebrochen (Speicherabzug geschrieben)
+- [x] sometimes on load file audio cracks. Maybe because of freeing the Arc in the audio engine thread?
+- [x] Loading .aiff causes panic:
+      > panicked at 'unsupported format: IoError(Custom { kind: UnexpectedEof, error: "end of stream" })', libplayer/src/sample_loader.rs:145:10
+- [x] Loading .m3u causes panic
+
 
 ## Next
-- [ ] better library
-  - [ ] search library
-  - [/] playlist support
-    - [x] display playlists
-    - [x] move items in playlist
-    - [x] move item to begin/end
-    - [ ] add track to playlist`
-    - [ ] remove track from playlist`
-- [/] metadata
-  - [ ] Save cue pos to file
-  - [x] write_metadata method
-  - [ ] track color
-- [ ] change tempo of all decks
-- [ ] deck cloning
-- [ ] quantized jump to position
+- [ ] tag: stars
+- [ ] remove track from playlist`
+- [ ] Save cue pos to file
+- [ ] track color
+- [x] change tempo of all decks
 
 
 ## Low priority
+- [ ] search library
+- [ ] quantized jump to position
 - [ ] clicking on loading file
 - [ ] Escape for ejecting a track?
 - [ ] use ratatui over tui

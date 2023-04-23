@@ -1,3 +1,5 @@
+use crate::Player;
+
 #[derive(Debug, Copy, Clone)]
 pub enum Unit {
     Beat { bpm: f32, beat: f32 },
@@ -39,7 +41,7 @@ impl Position {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum CueKind {
     /// This will set cue position and cue play the track
     Press,
@@ -49,15 +51,17 @@ pub enum CueKind {
     Reset,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum TempoKind {
     Absolute(Tempo),
     Relative(Tempo),
+
+    Percent(Tempo),
 }
 
 pub type Tempo = f32;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NudgeKind {
     Enable {
         direction: Direction,
@@ -84,13 +88,13 @@ impl Direction {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ResizeKind {
     Multiply(f64),
     Length(Unit),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SetKind {
     Absolute {
         position: Unit,
@@ -103,7 +107,7 @@ pub enum SetKind {
     },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum LoopKind {
     Set(SetKind),
     Resize(ResizeKind),
@@ -111,7 +115,7 @@ pub enum LoopKind {
     Move(Unit),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum PlayerAction {
     Seek(Position),
     Cue(CueKind, Option<Unit>),

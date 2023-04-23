@@ -44,6 +44,25 @@ fn app_name() -> &'static str {
 #[global_allocator]
 static A: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
+pub mod colors {
+    use tui::style::Color;
+
+    pub static DECK_A: Color = Color::Rgb(152, 216, 170);
+    pub static DECK_B: Color = Color::Rgb(247, 208, 96);
+    pub static DECK_C: Color = Color::Rgb(201, 120, 255);
+    pub static DECK_D: Color = Color::Rgb(255, 109, 96);
+
+    pub fn deck_color(deck_index: usize) -> Color {
+        match deck_index {
+            0 => DECK_A,
+            1 => DECK_B,
+            2 => DECK_C,
+            3 => DECK_D,
+            _ => unreachable!(),
+        }
+    }
+}
+
 fn restore_terminal() {
     let mut stdout = io::stdout();
 

@@ -478,6 +478,7 @@ impl Player {
                 let tempo = match tempo_kind {
                     TempoKind::Absolute(tempo_absolute) => tempo_absolute,
                     TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
+                    TempoKind::Percent(tempo_percent) => self.state.tempo * (1.0 + tempo_percent),
                 };
                 self.set_tempo(tempo);
             }
@@ -724,6 +725,11 @@ impl Player {
             },
             _ => todo!(),
         }
+    }
+
+    pub fn clone_from_player(&mut self, clone_player: &Player) {
+        self.state = clone_player.state.clone();
+        self.sample_loader.samples = clone_player.sample_loader.samples.clone();
     }
 }
 

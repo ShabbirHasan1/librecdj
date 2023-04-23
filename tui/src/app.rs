@@ -74,7 +74,13 @@ impl App {
                     } else {
                         key
                     };
-                    trace!("Key: {:?} {:?} {:?}", key.code, key.kind, key.state);
+                    trace!(
+                        "Key: {:?} {:?} {:?} {:?}",
+                        key.code,
+                        key.kind,
+                        key.state,
+                        key.modifiers
+                    );
 
                     // Handle canceling exit screen
                     if self.backend.state.screen == Screen::Exit && key.code != KeyCode::End {
@@ -109,6 +115,7 @@ impl App {
                             let library_item_path = match selected_library_item {
                                 LibraryItem::Dir(_) => continue,
                                 LibraryItem::File { path, .. } => path,
+                                LibraryItem::Section { name } => continue,
                             };
 
                             add_to_m3u(
@@ -219,7 +226,7 @@ impl App {
                                     } else if key.modifiers == KeyModifiers::CONTROL {
                                         LibraryAction::Move {
                                             position: Position::Relative(-1),
-                                            load: Some(self.backend.state.selected_deck),
+                                            load: Some((self.backend.state.selected_deck, true)),
                                         }
                                     } else {
                                         LibraryAction::Move {
@@ -234,7 +241,7 @@ impl App {
                                     } else if key.modifiers == KeyModifiers::CONTROL {
                                         LibraryAction::Move {
                                             position: Position::Relative(1),
-                                            load: Some(self.backend.state.selected_deck),
+                                            load: Some((self.backend.state.selected_deck, true)),
                                         }
                                     } else {
                                         LibraryAction::Move {
@@ -279,6 +286,38 @@ impl App {
                         continue;
                     }
 
+                    match key.code {
+                        KeyCode::Char('z')
+                        | KeyCode::Char('x')
+                        | KeyCode::Char('c')
+                        | KeyCode::Char('v') => {
+                            if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat {
+                                let tempo = if key.code == KeyCode::Char('z')
+                                    || key.code == KeyCode::Char('v')
+                                {
+                                    0.01
+                                } else {
+                                    0.0001
+                                };
+                                let tempo = if key.code == KeyCode::Char('z')
+                                    || key.code == KeyCode::Char('x')
+                                {
+                                    tempo * -1.0
+                                } else {
+                                    tempo
+                                };
+                                let deck_index = if key.modifiers == KeyModifiers::SUPER {
+                                    None
+                                } else {
+                                    Some(self.backend.state.selected_deck)
+                                };
+                                self.backend.tempo(deck_index, tempo);
+                                continue;
+                            }
+                        }
+                        _ => {}
+                    }
+
                     if key.kind != KeyEventKind::Press {
                         continue;
                     }
@@ -289,17 +328,19 @@ impl App {
                                 _ => Screen::Exit,
                             }
                         }
-                        KeyCode::F(1) => {
-                            self.backend.state.selected_deck = 0;
-                        }
-                        KeyCode::F(2) => {
-                            self.backend.state.selected_deck = 1;
-                        }
-                        KeyCode::F(3) => {
-                            self.backend.state.selected_deck = 2;
-                        }
-                        KeyCode::F(4) => {
-                            self.backend.state.selected_deck = 3;
+                        KeyCode::F(1 | 2 | 3 | 4) => {
+                            let deck = if let KeyCode::F(num) = key.code {
+                                num - 1
+                            } else {
+                                unreachable!();
+                            } as usize;
+                            if key.modifiers == KeyModifiers::SHIFT {
+                                let from = self.backend.state.selected_deck;
+                                let to = deck;
+                                self.backend.clone_deck(from, to);
+                            } else {
+                                self.backend.state.selected_deck = deck;
+                            }
                         }
                         KeyCode::F(12) => {
                             self.backend.state.screen = match self.backend.state.screen {
@@ -318,19 +359,6 @@ impl App {
                                 self.backend.state.selected_deck,
                                 PlayerAction::Play(None, None),
                             );
-                        }
-                        KeyCode::Char('y') | KeyCode::Char('z') => {
-                            self.backend.tempo(self.backend.state.selected_deck, -0.01);
-                        }
-                        KeyCode::Char('x') => {
-                            self.backend
-                                .tempo(self.backend.state.selected_deck, -0.0001);
-                        }
-                        KeyCode::Char('c') => {
-                            self.backend.tempo(self.backend.state.selected_deck, 0.0001);
-                        }
-                        KeyCode::Char('v') => {
-                            self.backend.tempo(self.backend.state.selected_deck, 0.01);
                         }
                         KeyCode::Char('u') => {
                             debug!("U: {:?}", key.state);
@@ -407,8 +435,8 @@ impl App {
                                     .transition(&tui_logger::TuiWidgetEvent::FocusKey);
                             } else {
                                 self.backend.library.dispatch(LibraryAction::Move {
+                                    load: Some((self.backend.state.selected_deck, false)),
                                     position: Position::Relative(0),
-                                    load: Some(self.backend.state.selected_deck),
                                 });
                             }
                         }
@@ -425,6 +453,7 @@ impl App {
                             let file_path = match &library_item {
                                 LibraryItem::Dir(_) => continue,
                                 LibraryItem::File { path, .. } => path,
+                                LibraryItem::Section { .. } => continue,
                             };
 
                             edit_metadata_with_editor(file_path);

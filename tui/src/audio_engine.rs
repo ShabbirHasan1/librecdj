@@ -1,3 +1,4 @@
+use libplayer::TempoKind;
 use libplayer::{Player, PlayerAction, PlayerState};
 use tracing::debug;
 use waveform::{calculate_waveform, Waveform};
@@ -15,13 +16,15 @@ use std::time::Duration;
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
 #[derive(Debug)]
+pub enum AllDeckAction {
+    Tempo(TempoKind),
+}
+
+#[derive(Debug)]
 pub enum GuiToAudioMessage {
-    LoadFile {
-        deck_index: usize,
-        path: String,
-        sync_bpm: Option<f32>,
-    },
     Deck(usize, PlayerAction),
+    AllDecks(PlayerAction),
+    CloneDeck { from: usize, to: usize },
 }
 
 #[derive(Debug)]
@@ -166,33 +169,6 @@ impl AudioEngine {
     fn process_gui_messages(&mut self) {
         while self.from_gui_rx.slots() > 0 {
             match self.from_gui_rx.pop().unwrap() {
-                GuiToAudioMessage::LoadFile {
-                    deck_index,
-                    path,
-                    sync_bpm,
-                } => {
-                    let deck = self
-                        .decks
-                        .get_mut(deck_index)
-                        .expect("Tried to load a clip to a deck that does not exist.");
-
-                    let mut tempo = 1.0;
-                    let metadata = read_metadata(&path).unwrap_or_default();
-                    if metadata.bpm > 0.0 {
-                        if let Some(sync_bpm) = sync_bpm {
-                            tempo = calculate_tempo_to_match_bpm(metadata.bpm, sync_bpm);
-                        }
-                    }
-
-                    self.to_gui_tx
-                        .push(AudioEngineToGUIMessage::MetadataChanged(
-                            deck_index, metadata,
-                        ))
-                        .expect("GUI to audio channel full!");
-
-                    deck.action(PlayerAction::Load { path, play: None });
-                    deck.action(PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)));
-                }
                 GuiToAudioMessage::Deck(deck_index, player_action) => {
                     let deck = self
                         .decks
@@ -200,15 +176,30 @@ impl AudioEngine {
                         .expect("Tried to move a clip on a deck that does not exist.");
                     deck.action(player_action);
                 }
+                GuiToAudioMessage::AllDecks(player_action) => self
+                    .decks
+                    .iter_mut()
+                    .for_each(|deck| deck.action(player_action.clone())),
+                GuiToAudioMessage::CloneDeck { from, to } => {
+                    let (from, to) = get_both(&mut self.decks, from, to);
+                    to.clone_from_player(from);
+                }
             }
         }
     }
 }
 
-fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
-    target_bpm / original_bpm
+// Get two mutable references of an array
+fn get_both<T>(arr: &mut [T], a_pos: usize, b_pos: usize) -> (&mut T, &mut T) {
+    assert_ne!(a_pos, b_pos, "a_pos is not allowed to equal b_pos");
+    if a_pos < b_pos {
+        let (a, b) = arr.split_at_mut(b_pos);
+        (&mut a[a_pos], &mut b[0])
+    } else {
+        let (b, a) = arr.split_at_mut(a_pos);
+        (&mut a[0], &mut b[b_pos])
+    }
 }
-
 enum Job {
     CalculateWaveform {
         deck_index: usize,

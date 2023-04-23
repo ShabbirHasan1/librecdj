@@ -4,6 +4,7 @@ use libplayer::{
 };
 use rtrb::{Consumer, Producer};
 use std::any::Any;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -66,20 +67,26 @@ pub enum PopupState {
 
 impl PopupState {
     pub fn load_playlists() -> Vec<Playlist> {
-        vec![
-            Playlist {
-                name: "KTS".to_string(),
-                path: "/home/kerle/Musik/Techno/Playlists/kts.m3u".to_string(),
-            },
-            Playlist {
-                name: "Haunted Dungeon".to_string(),
-                path: "/home/kerle/Musik/Techno/Playlists/Haunted Dungeon.m3u".to_string(),
-            },
-            Playlist {
-                name: "dungeon".to_string(),
-                path: "/home/kerle/Musik/Techno/Playlists/dungeon.m3u".to_string(),
-            },
-        ]
+        let path = Path::new("/home/kerle/Musik/Techno/Playlists");
+        if let Ok(dir_items) = path.read_dir() {
+            return dir_items
+                .filter_map(|f| {
+                    if let Ok(f) = f {
+                        let name = f.file_name().to_string_lossy().into_owned();
+                        let file_type = f.file_type().expect("Failed getting file type");
+                        if file_type.is_file() && name.ends_with(".m3u") || name.ends_with(".m3u8")
+                        {
+                            let path = path.join(&name).to_string_lossy().to_string();
+                            return Some(Playlist { name, path });
+                        }
+                    }
+
+                    None
+                })
+                .collect::<Vec<Playlist>>();
+        }
+
+        vec![]
     }
 
     pub fn open_add_to_playlist() -> Option<Self> {
@@ -227,8 +234,6 @@ impl Backend {
                     metadata,
                     play,
                 } => {
-                    let deck_index = self.state.selected_deck;
-
                     let main_bpm = self.state.beat[4].bpm;
                     let sync_bpm = if main_bpm == 0.0 {
                         None
@@ -244,13 +249,19 @@ impl Backend {
                         },
                     );
                     self.deck_action(deck_index, PlayerAction::Play(Some(play), None));
-                    self.to_audio_mpsc_tx
-                        .send(GuiToAudioMessage::LoadFile {
-                            deck_index,
-                            path,
-                            sync_bpm,
-                        })
-                        .expect("GUI to audio channel full!");
+
+                    if let Some(metadata) = metadata {
+                        if metadata.bpm > 0.0 {
+                            if let Some(sync_bpm) = sync_bpm {
+                                let tempo = calculate_tempo_to_match_bpm(metadata.bpm, sync_bpm);
+                                self.deck_action(
+                                    deck_index,
+                                    PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)),
+                                );
+                            }
+                        }
+                        self.state.decks[deck_index].metadata = metadata;
+                    }
                 }
             }
         }
@@ -277,13 +288,21 @@ impl Backend {
             ))
             .expect("GUI to audio channel full!");
     }
-    pub fn tempo(&mut self, deck_index: usize, value: f32) {
-        self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck(
-                deck_index,
-                PlayerAction::Tempo(TempoKind::Relative(value)),
-            ))
-            .expect("GUI to audio channel full!");
+    pub fn tempo(&mut self, deck_index: Option<usize>, value: f32) {
+        if let Some(deck_index) = deck_index {
+            self.to_audio_mpsc_tx
+                .send(GuiToAudioMessage::Deck(
+                    deck_index,
+                    PlayerAction::Tempo(TempoKind::Relative(value)),
+                ))
+                .expect("GUI to audio channel full!");
+        } else {
+            self.to_audio_mpsc_tx
+                .send(GuiToAudioMessage::AllDecks(PlayerAction::Tempo(
+                    TempoKind::Percent(value),
+                )))
+                .expect("GUI to audio channel full!");
+        }
     }
 
     pub fn deck_action(&mut self, deck_index: usize, player_action: PlayerAction) {
@@ -325,5 +344,29 @@ impl Backend {
         deck.player_state
             .file_info
             .map(|file_info| file_info.sample_rate)
+    }
+
+    pub fn clone_deck(&mut self, from: usize, to: usize) {
+        // We can't clone from the same deck to the same deck
+        if from == to {
+            return;
+        }
+        self.to_audio_mpsc_tx
+            .send(GuiToAudioMessage::CloneDeck { from, to });
+        self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
+        self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
+    }
+}
+fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
+    target_bpm / original_bpm
+}
+#[cfg(test)]
+mod tests {
+    use crate::backend::calculate_tempo_to_match_bpm;
+
+    #[test]
+    fn test_calculate_tempo_to_match_bpm() {
+        assert_eq!(calculate_tempo_to_match_bpm(100.0, 200.0), 2.0);
+        assert_eq!(calculate_tempo_to_match_bpm(100.0, 50.0), 0.5);
     }
 }

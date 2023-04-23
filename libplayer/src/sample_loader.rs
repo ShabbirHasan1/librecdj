@@ -15,6 +15,7 @@ use symphonia::core::{
 
 const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
 
+#[derive(Clone)]
 pub struct Samples {
     pub samples: Arc<Vec<Vec<f32>>>,
     pub rate: usize,
