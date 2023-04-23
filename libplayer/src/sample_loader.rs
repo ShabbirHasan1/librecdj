@@ -121,6 +121,17 @@ impl SampleLoader {
         }
         Ok(())
     }
+
+    pub fn load_samples(&mut self, samples: &Option<Samples>) -> Result<(), ()> {
+        if let Some(samples) = self.samples.take() {
+            if let Err(_err) = self.send_task.push(Task::DropSamples { samples }) {
+                debug!("Failed sending Task::DropSamples: {}", _err);
+            }
+        }
+        self.samples = samples.clone();
+
+        Ok(())
+    }
 }
 
 enum Task {

@@ -727,9 +727,12 @@ impl Player {
         }
     }
 
-    pub fn clone_from_player(&mut self, clone_player: &Player) {
+    pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), ()> {
         self.state = clone_player.state.clone();
-        self.sample_loader.samples = clone_player.sample_loader.samples.clone();
+        self.sample_loader
+            .load_samples(&clone_player.sample_loader.samples)?;
+        self.resampler.set_tempo(self.state.tempo);
+        Ok(())
     }
 }
 

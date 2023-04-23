@@ -355,6 +355,7 @@ impl Backend {
             .send(GuiToAudioMessage::CloneDeck { from, to });
         self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
         self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
+        self.state.selected_deck = to;
     }
 }
 fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
