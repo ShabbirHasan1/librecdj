@@ -1,4 +1,4 @@
-use crate::{Library, LibraryState, Metadata};
+use crate::{DeletePlaylistItemPopup, Library, LibraryState, Metadata};
 use libplayer::{
     BeatPosition, LoopKind, PlayerAction, PlayerState, Position, SetKind, TempoKind, Unit,
 };
@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tracing::debug;
 use waveform::Waveform;
 
@@ -63,13 +63,14 @@ pub struct AddToPlaylistState {
 #[derive(Debug)]
 pub enum PopupState {
     AddToPlaylist(AddToPlaylistState),
+    DeletePlaylistItem(DeletePlaylistItemPopup),
 }
 
 impl PopupState {
     pub fn load_playlists() -> Vec<Playlist> {
         let path = Path::new("/home/kerle/Musik/Techno/Playlists");
         if let Ok(dir_items) = path.read_dir() {
-            return dir_items
+            let mut playlist_items = dir_items
                 .filter_map(|f| {
                     if let Ok(f) = f {
                         let name = f.file_name().to_string_lossy().into_owned();
@@ -77,13 +78,26 @@ impl PopupState {
                         if file_type.is_file() && name.ends_with(".m3u") || name.ends_with(".m3u8")
                         {
                             let path = path.join(&name).to_string_lossy().to_string();
-                            return Some(Playlist { name, path });
+                            let metadata = f.metadata().expect("Failed getting metadata");
+                            let modified =
+                                metadata.modified().expect("Failed getting modified date");
+                            return Some((Playlist { name, path }, modified));
                         }
                     }
 
                     None
                 })
-                .collect::<Vec<Playlist>>();
+                .collect::<Vec<(Playlist, SystemTime)>>();
+            playlist_items.sort_by(|(_, modified_a), (_, modified_b)| {
+                modified_b
+                    .partial_cmp(modified_a)
+                    .expect("Failed at partial_cmp")
+            });
+
+            return playlist_items
+                .into_iter()
+                .map(|(playlist, _)| playlist)
+                .collect();
         }
 
         vec![]

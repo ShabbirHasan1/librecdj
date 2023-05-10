@@ -29,6 +29,13 @@ pub struct LibraryState {
     pub items: Vec<LibraryItem>,
 }
 
+impl LibraryState {
+    pub fn selected(&self) -> Option<(usize, &LibraryItem)> {
+        let selected = self.selected;
+        self.items.get(selected).map(|i| (selected, i))
+    }
+}
+
 pub enum Position {
     Relative(i32),
     Start,
@@ -43,6 +50,7 @@ pub enum LibraryAction {
         load: Option<(usize, bool)>,
     },
     MoveItem(Position),
+    RemoveItem,
 }
 
 pub enum LibraryEvent {
@@ -131,11 +139,14 @@ impl Library {
                                 selected = items
                                     .iter()
                                     .position(|p| {
-                                        if let LibraryItem::Dir(p) = p {
-                                            *p == parent_name
-                                        } else {
-                                            false
+                                        if is_playlist {
+                                            if let LibraryItem::File { name, .. } = p {
+                                                return name == &parent_name;
+                                            }
+                                        } else if let LibraryItem::Dir(p) = p {
+                                            return *p == parent_name;
                                         }
+                                        false
                                     })
                                     .unwrap_or(0);
                                 is_playlist = false;
@@ -188,6 +199,14 @@ impl Library {
                                 Position::End => (items_len - 1) as usize,
                             };
                             items.insert(insert_pos, item);
+                            write_m3u(&path, &items);
+                        }
+                        LibraryAction::RemoveItem => {
+                            if !is_playlist {
+                                continue;
+                            }
+                            items.remove(selected);
+                            debug!("{:?}", items);
                             write_m3u(&path, &items);
                         }
                         LibraryAction::Refresh => {
@@ -329,7 +348,7 @@ fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
         return Err(());
     }
 
-    let file = match OpenOptions::new().write(true).open(m3u_path) {
+    let file = match OpenOptions::new().write(true).truncate(true).open(m3u_path) {
         Ok(file) => file,
         Err(err) => {
             error!("failed opening file: {}", err);

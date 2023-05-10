@@ -21,6 +21,11 @@
   - [x] +/= button to zoom into waveform
 - [x] deck cloning
 - [x] change tempo of all decks
+- [x] sometimes on load file audio cracks. Maybe because of freeing the Arc in the audio engine thread?
+- [x] Loading .aiff causes panic:
+      > panicked at 'unsupported format: IoError(Custom { kind: UnexpectedEof, error: "end of stream" })', libplayer/src/sample_loader.rs:145:10
+- [x] Loading .m3u causes panic
+- [x] remove track from playlist`
 
 ## Bugs
 - [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
@@ -28,28 +33,26 @@
       > panicked at 'range end index 4054 out of range for slice of length 4048', libplayer/src/utils.rs:39:9
       > fatal runtime error: failed to initiate panic, error 5
       > Abgebrochen (Speicherabzug geschrieben)
-- [x] sometimes on load file audio cracks. Maybe because of freeing the Arc in the audio engine thread?
-- [x] Loading .aiff causes panic:
-      > panicked at 'unsupported format: IoError(Custom { kind: UnexpectedEof, error: "end of stream" })', libplayer/src/sample_loader.rs:145:10
-- [x] Loading .m3u causes panic
 
 
 ## Next
-- [ ] tag: stars
-- [ ] remove track from playlist`
 - [ ] Save cue pos to file
-- [ ] track color
-- [ ] search library
-- [ ] add playlist section
+- [ ] quantized jump to position
+- [ ] quantized play from position
+- [ ] Faster playing/analyzing as soon as we read chunk 
+- [ ] SHIFT + B edit metadata of current track
 
 
 ## Low priority
-- [ ] quantized jump to position
+- [ ] tag: stars
+- [ ] track color
+- [ ] search library
+- [ ] add playlist section
 - [ ] clicking on loading file
 - [ ] Escape for ejecting a track?
 - [ ] use ratatui over tui
 - [ ] async load metadata
-- [ ] window on top of library view??
+- [ ] egui window on top of library view??
 
 
 ## Ideas
@@ -125,13 +128,13 @@ p + SHIFT	4 beat loop backward
 
 ## Decks & Waveforms
 F1		Select Deck A
-F1 + SHIFT	Clone selected decked to Deck A
+F1 + CTRL	Clone selected decked to Deck A
 F2		Select Deck B
-F2 + SHIFT	Clone selected decked to Deck B
+F2 + CTRL	Clone selected decked to Deck B
 F3		Select Deck C
-F3 + SHIFT	Clone selected decked to Deck C
+F3 + CTRL	Clone selected decked to Deck C
 F4		Select Deck D
-F4 + SHIFT	Clone selected decked to Deck D
+F4 + CTRL	Clone selected decked to Deck D
 
 Space		Switch Zoom of waveforms
 

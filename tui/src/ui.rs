@@ -137,11 +137,14 @@ impl<'a> Skeleton<'a> {
 
         if let Some(popup) = self.popup {
             let area = centered_rect(60, 20, f.size());
-            let widget = match popup {
-                PopupState::AddToPlaylist(state) => AddToPlaylistPopup { state },
-            };
             f.render_widget(Clear, area); //this clears out the background
-            f.render_widget(widget, area);
+
+            match popup {
+                PopupState::AddToPlaylist(state) => {
+                    f.render_widget(AddToPlaylistPopup { state }, area)
+                }
+                PopupState::DeletePlaylistItem(widget) => f.render_widget(widget.clone(), area),
+            };
         }
     }
 }
@@ -711,6 +714,28 @@ impl<'a> Widget for AddToPlaylistPopup<'a> {
                 },
             );
         }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DeletePlaylistItemPopup {
+    pub selected: usize,
+    pub filename: String,
+}
+
+impl Widget for DeletePlaylistItemPopup {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let block = Block::default()
+            .title(" Remove from Playlist")
+            .borders(Borders::ALL);
+
+        block.render(area, buf);
+        buf.set_string(
+            area.x + 2,
+            area.y + 1,
+            format!("Do you really want to remove {} ?", self.filename),
+            Style::default(),
+        );
     }
 }
 

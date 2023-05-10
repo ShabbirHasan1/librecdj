@@ -1,6 +1,6 @@
 use crate::{
-    add_to_m3u, edit_metadata_with_editor, ui, AddToPlaylistState, LibraryAction, LibraryItem,
-    PopupState, Position, Screen, WaveformMode,
+    add_to_m3u, edit_metadata_with_editor, ui, AddToPlaylistState, DeletePlaylistItemPopup,
+    LibraryAction, LibraryItem, PopupState, Position, Screen, WaveformMode,
 };
 use crate::{AudioEngine, AudioEngineToGUIMessage, Backend, GuiToAudioMessage, JackBackend};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -129,6 +129,25 @@ impl App {
                         continue;
                     }
 
+                    // Handle DeletePlaylistItemPopup
+                    if let Some(PopupState::DeletePlaylistItem(DeletePlaylistItemPopup {
+                        selected,
+                        filename,
+                    })) = &self.backend.state.popup
+                    {
+                        match key.code {
+                            KeyCode::Enter => {
+                                self.backend.library.dispatch(LibraryAction::RemoveItem);
+                                self.backend.state.popup = None;
+                            }
+                            KeyCode::Esc => {
+                                self.backend.state.popup = None;
+                            }
+                            _ => {}
+                        }
+                        continue;
+                    }
+
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                         self.backend.deck_action(
                             self.backend.state.selected_deck,
@@ -188,11 +207,6 @@ impl App {
                         );
                     }
 
-                    if let Some(popup) = &mut self.backend.state.popup {
-                        match popup {
-                            PopupState::AddToPlaylist(AddToPlaylistState { selected, items }) => {}
-                        }
-                    }
                     if let KeyEvent {
                         code:
                             KeyCode::Up
@@ -328,13 +342,30 @@ impl App {
                                 _ => Screen::Exit,
                             }
                         }
+                        KeyCode::Delete => {
+                            if let Some((
+                                selected,
+                                LibraryItem::File {
+                                    name,
+                                    path,
+                                    metadata,
+                                },
+                            )) = self.backend.state.library.selected()
+                            {
+                                self.backend.state.popup =
+                                    Some(PopupState::DeletePlaylistItem(DeletePlaylistItemPopup {
+                                        selected,
+                                        filename: name.clone(),
+                                    }));
+                            }
+                        }
                         KeyCode::F(1 | 2 | 3 | 4) => {
                             let deck = if let KeyCode::F(num) = key.code {
                                 num - 1
                             } else {
                                 unreachable!();
                             } as usize;
-                            if key.modifiers == KeyModifiers::SHIFT {
+                            if key.modifiers == KeyModifiers::CONTROL {
                                 let from = self.backend.state.selected_deck;
                                 let to = deck;
                                 self.backend.clone_deck(from, to);
