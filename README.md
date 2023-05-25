@@ -5,8 +5,9 @@ An experimental playground to develop a 4 Deck DJ Software for Linux.
 
 ## Screenshots
 
-
-
+<img src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-1.png"
+     alt="Markdown Monster icon"
+     width="70%"/>
 
 ## Goals
 
