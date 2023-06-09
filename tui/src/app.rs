@@ -27,7 +27,7 @@ impl Default for AppConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
                 home::home_dir()
-                    .expect("Failed to get user's home directory, please set LIBRECDJS_LIBRARY environment variable")
+                    .expect("Failed to get user's home directory, please set LIBRECDJ_LIBRARY environment variable")
                     .join("LibreCDJ")
             });
         let playlist_path = env::var("LIBRECDJ_PLAYLIST")
