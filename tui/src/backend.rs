@@ -4,7 +4,7 @@ use libplayer::{
 };
 use rtrb::{Consumer, Producer};
 use std::any::Any;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -67,8 +67,7 @@ pub enum PopupState {
 }
 
 impl PopupState {
-    pub fn load_playlists() -> Vec<Playlist> {
-        let path = Path::new("/home/kerle/Musik/Techno/Playlists");
+    pub fn load_playlists(path: &Path) -> Vec<Playlist> {
         if let Ok(dir_items) = path.read_dir() {
             let mut playlist_items = dir_items
                 .filter_map(|f| {
@@ -103,10 +102,10 @@ impl PopupState {
         vec![]
     }
 
-    pub fn open_add_to_playlist() -> Option<Self> {
+    pub fn open_add_to_playlist(path: &Path) -> Option<Self> {
         Some(Self::AddToPlaylist(AddToPlaylistState {
             selected: 0,
-            items: PopupState::load_playlists(),
+            items: Self::load_playlists(path),
         }))
     }
 }
@@ -174,6 +173,7 @@ impl Backend {
     pub fn new(
         mut from_audio_rx: Consumer<AudioEngineToGUIMessage>,
         mut to_audio_tx: Producer<GuiToAudioMessage>,
+        root_path: PathBuf,
     ) -> Self {
         let (to_audio_mpsc_tx, to_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
         let (from_audio_mpsc_tx, from_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
@@ -213,7 +213,7 @@ impl Backend {
             from_audio_mpsc_rx,
             from_audio_mpsc_tx,
             state: State::default(),
-            library: Library::new(),
+            library: Library::new(root_path),
         }
     }
 

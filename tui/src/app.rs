@@ -5,7 +5,8 @@ use crate::{
 use crate::{AudioEngine, AudioEngineToGUIMessage, Backend, GuiToAudioMessage, JackBackend};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
-use std::path::Path;
+use std::env;
+use std::path::{Path, PathBuf};
 use std::{
     io,
     time::{Duration, Instant},
@@ -16,7 +17,31 @@ use tui_logger::TuiWidgetState;
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 
+pub struct AppConfig {
+    library_path: PathBuf,
+    playlist_path: PathBuf,
+}
+impl Default for AppConfig {
+    fn default() -> Self {
+        let library_path = env::var("LIBRECDJ_LIBRARY")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                home::home_dir()
+                    .expect("Failed to get user's home directory, please set LIBRECDJS_LIBRARY environment variable")
+                    .join("LibreCDJ")
+            });
+        let playlist_path = env::var("LIBRECDJ_PLAYLIST")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| library_path.join("Playlists"));
+        Self {
+            library_path,
+            playlist_path,
+        }
+    }
+}
+
 pub struct App {
+    pub config: AppConfig,
     pub backend: Backend,
     pub jack_backend: JackBackend,
     pub tui_widget_state: TuiWidgetState,
@@ -24,20 +49,25 @@ pub struct App {
 
 impl Default for App {
     fn default() -> App {
+        Self::new(Default::default())
+    }
+}
+impl App {
+    pub fn new(config: AppConfig) -> Self {
         let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<GuiToAudioMessage>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
         let jack_backend = JackBackend::new(audio_engine);
-        let backend = Backend::new(from_audio_rx, to_audio_tx);
+        let backend = Backend::new(from_audio_rx, to_audio_tx, config.library_path.clone());
 
         App {
+            config,
             backend,
             jack_backend,
             tui_widget_state: Default::default(),
         }
     }
-}
-impl App {
+
     pub fn on_tick(&mut self) {}
 
     pub fn run<B: tui::backend::Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
@@ -383,7 +413,8 @@ impl App {
                             self.backend.state.popup = None;
                         }
                         KeyCode::Char('b') => {
-                            self.backend.state.popup = PopupState::open_add_to_playlist()
+                            self.backend.state.popup =
+                                PopupState::open_add_to_playlist(&self.config.playlist_path)
                         }
                         KeyCode::Char('w') => {
                             self.backend.deck_action(

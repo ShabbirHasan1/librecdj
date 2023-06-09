@@ -69,12 +69,12 @@ pub struct Library {
 }
 
 impl Library {
-    pub fn new() -> Self {
+    pub fn new(root_path: PathBuf) -> Self {
         let (action_tx, action_rx) = channel::bounded(2);
         let (state_tx, state_rx) = channel::bounded(2);
         let (send_event, recv_event) = channel::bounded(64);
         Self::start_backend(
-            "/home/kerle/Musik/Techno/".to_string(),
+            root_path,
             state_tx,
             action_rx,
             send_event,
@@ -91,13 +91,13 @@ impl Library {
         }
     }
     fn start_backend(
-        path: String,
+        path: PathBuf,
         state_tx: Sender<LibraryState>,
         action_rx: Receiver<LibraryAction>,
         send_event: Sender<LibraryEvent>,
     ) {
         std::thread::spawn(move || {
-            let mut path = PathBuf::from(path);
+            let mut path = path.clone();
             let mut items: Vec<LibraryItem> = vec![];
             let mut selected = 0;
             let mut is_playlist = false;

@@ -30,3 +30,7 @@ An experimental playground to develop a 4 Deck DJ Software for Linux.
 - Rekordbox/Serato export/import
     - If there's a good crate, maybe though
 
+## Environment variables
+
+* `LIBRECDJ_LIBRARY`: Music library root path (default: `~/LibreCDJ`)
+* `LIBRECDJ_PLAYLISTS`: Playlist path (default: `$LIBRECDJ_LIBRARY/Playlists`)
