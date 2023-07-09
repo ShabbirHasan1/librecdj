@@ -1,5 +1,5 @@
 [workspace]
-
+default-members =  ["tui"]
 members = [
 	"libplayer",
 	"tui",
