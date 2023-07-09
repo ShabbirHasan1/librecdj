@@ -240,11 +240,7 @@ impl DeckWidget {
             };
 
         if let Some(playheader_x) = playheader_x {
-            let playheader_color = if self.is_selected {
-                deck_color(self.deck_index)
-            } else {
-                Color::Black
-            };
+            let playheader_color = Color::Black;
             buf.set_string(
                 (area.x as i32 + margin as i32 + playheader_x) as u16,
                 area.y,
@@ -480,7 +476,11 @@ impl Widget for DeckWidget {
                 self.beat.bpm,
                 sample_rate as f32,
             ),
-            Style::default(),
+            if let Some(LoopState { enabled: true, .. }) = self.deck.player_state.looping {
+                Style::default().fg(Color::Red)
+            } else {
+                Style::default()
+            },
         );
 
         self.render_waveform(area, buf);

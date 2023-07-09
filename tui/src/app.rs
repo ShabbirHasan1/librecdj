@@ -5,6 +5,7 @@ use crate::{
 use crate::{AudioEngine, AudioEngineToGUIMessage, Backend, GuiToAudioMessage, JackBackend};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
+use std::collections::HashMap;
 use std::path::Path;
 use std::{
     io,
@@ -43,7 +44,9 @@ impl App {
     pub fn run<B: tui::backend::Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         let mut last_tick = Instant::now();
 
-        let mut enter_is_press = false;
+        let mut is_press: HashMap<KeyCode, bool> = HashMap::new();
+        is_press.insert(KeyCode::Enter, false);
+        is_press.insert(KeyCode::Esc, false);
         loop {
             self.backend.calculate_state();
 
@@ -59,12 +62,13 @@ impl App {
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
                     // Quick&dirty fix to get press&release on enter key
-                    let key = if key.code == KeyCode::Enter {
-                        enter_is_press = !enter_is_press;
+                    let key = if is_press.contains_key(&key.code) {
+                        let press = !is_press.get(&key.code).unwrap();
+                        is_press.insert(key.code, press);
                         KeyEvent {
                             code: key.code,
                             modifiers: key.modifiers,
-                            kind: if enter_is_press {
+                            kind: if press {
                                 KeyEventKind::Press
                             } else {
                                 KeyEventKind::Release
@@ -301,19 +305,19 @@ impl App {
                     }
 
                     match key.code {
-                        KeyCode::Char('z')
+                        KeyCode::Char('y')
                         | KeyCode::Char('x')
                         | KeyCode::Char('c')
                         | KeyCode::Char('v') => {
                             if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat {
-                                let tempo = if key.code == KeyCode::Char('z')
+                                let tempo = if key.code == KeyCode::Char('y')
                                     || key.code == KeyCode::Char('v')
                                 {
                                     0.01
                                 } else {
                                     0.0001
                                 };
-                                let tempo = if key.code == KeyCode::Char('z')
+                                let tempo = if key.code == KeyCode::Char('y')
                                     || key.code == KeyCode::Char('x')
                                 {
                                     tempo * -1.0
@@ -410,10 +414,10 @@ impl App {
                         KeyCode::Char('p') => self
                             .backend
                             .relative_loop(self.backend.state.selected_deck, 4.0),
-                        KeyCode::Char('[') => self
+                        KeyCode::Char('ü') => self
                             .backend
                             .relative_loop(self.backend.state.selected_deck, 8.0),
-                        KeyCode::Char(']') => self
+                        KeyCode::Char('+') => self
                             .backend
                             .relative_loop(self.backend.state.selected_deck, 16.0),
                         KeyCode::Char('I') => self
@@ -425,13 +429,13 @@ impl App {
                         KeyCode::Char('P') => self
                             .backend
                             .relative_loop(self.backend.state.selected_deck, -4.0),
-                        KeyCode::Char('{') => self
+                        KeyCode::Char('Ü') => self
                             .backend
                             .relative_loop(self.backend.state.selected_deck, -8.0),
-                        KeyCode::Char('}') => self
+                        KeyCode::Char('*') => self
                             .backend
                             .relative_loop(self.backend.state.selected_deck, -16.0),
-                        KeyCode::Char('\\') => self.backend.deck_action(
+                        KeyCode::Char('´') => self.backend.deck_action(
                             self.backend.state.selected_deck,
                             PlayerAction::Loop(LoopKind::Enable(None)),
                         ),
@@ -444,19 +448,19 @@ impl App {
                         KeyCode::Char(',') => {
                             self.backend.jump(self.backend.state.selected_deck, 4.0)
                         }
-                        KeyCode::Char('<') => {
+                        KeyCode::Char(';') => {
                             self.backend.jump(self.backend.state.selected_deck, -4.0)
                         }
                         KeyCode::Char('.') => {
                             self.backend.jump(self.backend.state.selected_deck, 16.0)
                         }
-                        KeyCode::Char('>') => {
+                        KeyCode::Char(':') => {
                             self.backend.jump(self.backend.state.selected_deck, -16.0)
                         }
-                        KeyCode::Char('/') => {
+                        KeyCode::Char('-') => {
                             self.backend.jump(self.backend.state.selected_deck, 32.0)
                         }
-                        KeyCode::Char('?') => {
+                        KeyCode::Char('_') => {
                             self.backend.jump(self.backend.state.selected_deck, -32.0)
                         }
                         KeyCode::Enter => {

@@ -22,6 +22,35 @@ pub enum LibraryItem {
     },
 }
 
+impl LibraryItem {
+    pub fn is_dir(&self) -> bool {
+        if let LibraryItem::Dir(_) = self {
+            return true;
+        }
+        false
+    }
+    pub fn is_file(&self) -> bool {
+        if let LibraryItem::File { .. } = self {
+            return true;
+        }
+        false
+    }
+    pub fn is_section(&self) -> bool {
+        if let LibraryItem::Section { .. } = self {
+            return true;
+        }
+        false
+    }
+
+    pub fn name(&self) -> &str {
+        match &self {
+            LibraryItem::Dir(name) => &name,
+            LibraryItem::File { name, .. } => &name,
+            LibraryItem::Section { name } => &name,
+        }
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct LibraryState {
     pub path: String,
@@ -274,7 +303,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
         items.sort_by(|a, b| {
             fn weighting(item: &LibraryItem, items_len: usize) -> usize {
                 match item {
-                    LibraryItem::Dir(name) => 0 + name.chars().next().unwrap() as usize,
+                    LibraryItem::Dir(name) => name.chars().next().unwrap() as usize,
                     LibraryItem::File { metadata, .. } => {
                         if let Some(metadata) = &metadata {
                             'z' as usize + items_len + metadata.bpm as usize
@@ -285,9 +314,13 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                     LibraryItem::Section { name } => unreachable!(),
                 }
             }
-            weighting(a, items_len)
-                .partial_cmp(&weighting(b, items_len))
-                .unwrap()
+            if a.is_dir() || b.is_dir() {
+                a.name().partial_cmp(b.name()).unwrap()
+            } else {
+                weighting(a, items_len)
+                    .partial_cmp(&weighting(b, items_len))
+                    .unwrap()
+            }
         });
         return items;
     };
