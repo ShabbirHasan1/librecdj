@@ -1,10 +1,10 @@
 [workspace]
-default-members =  ["tui"]
+default-members =  ["crates/librecdj"]
 members = [
-	"libplayer",
-	"tui",
-	"tui-playground",
-	"waveform"
+	"crates/libplayer",
+	"crates/librecdj",
+	"crates/tui-playground",
+	"crates/waveform"
 ]
 
 [profile.dev]
@@ -16,8 +16,8 @@ lto = "thin"
 
 
 [workspace.dependencies]
-libplayer = {path="./libplayer"}
-waveform = {path="./waveform"}
+libplayer.path="crates/libplayer"
+waveform.path="crates/waveform"
 symphonia = { version="0.5.2", features=["mp3"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
 tracing-core = "0.1.30"

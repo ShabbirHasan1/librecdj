@@ -1,31 +1,15 @@
 # ToDo
 
-## Done 
-- [x] Ramping
-- [x] Cueing
-- [x] Nudging
-- [x] Quantized beat jump
-- [x] BPM Sync on load
-- [x] beat & bar counter
-- [x] Bug: Beat counter goes up to 5?
-- [x] Bug: Main bpm takes paused tracks into account
-- [x] Quit dialog
-- [x] Looping 
-- [x] Set first beat pos (maybe just use the cue_pos?)
-- [x] Shift + loop set loop end to current position
-- [x] Overview waveforms
-- [x] render waveform
-  - [x] Arc<> the buffer
-- [x] 3band waveforms
-  - [x] waveform zoom
-  - [x] +/= button to zoom into waveform
-- [x] deck cloning
-- [x] change tempo of all decks
-- [x] sometimes on load file audio cracks. Maybe because of freeing the Arc in the audio engine thread?
-- [x] Loading .aiff causes panic:
-      > panicked at 'unsupported format: IoError(Custom { kind: UnexpectedEof, error: "end of stream" })', libplayer/src/sample_loader.rs:145:10
-- [x] Loading .m3u causes panic
-- [x] remove track from playlist`
+## Names
+
+- zendecks
+- 4decks
+- deckster
+- deckstar
+- dexter
+- zdecks
+- zdex
+- zendex
 
 ## Bugs
 - [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
@@ -36,11 +20,19 @@
 
 
 ## Next
+- [ ] Main Menu
 - [ ] Save cue pos to file
 - [ ] quantized jump to position
 - [ ] quantized play from position
 - [ ] Faster playing/analyzing as soon as we read chunk 
-- [ ] SHIFT + B edit metadata of current track
+- [ ] Flac support
+  - [ ] WAV
+- [ ] Music player mode
+
+
+## GUI Transition
+- [ ] split off backend from tui
+
 
 
 ## Low priority
@@ -197,3 +189,31 @@ G H J K L ; ' '
 
 Esc
 Tab
+
+## Done 
+- [x] Ramping
+- [x] Cueing
+- [x] Nudging
+- [x] Quantized beat jump
+- [x] BPM Sync on load
+- [x] beat & bar counter
+- [x] Bug: Beat counter goes up to 5?
+- [x] Bug: Main bpm takes paused tracks into account
+- [x] Quit dialog
+- [x] Looping 
+- [x] Set first beat pos (maybe just use the cue_pos?)
+- [x] Shift + loop set loop end to current position
+- [x] Overview waveforms
+- [x] render waveform
+  - [x] Arc<> the buffer
+- [x] 3band waveforms
+  - [x] waveform zoom
+  - [x] +/= button to zoom into waveform
+- [x] deck cloning
+- [x] change tempo of all decks
+- [x] sometimes on load file audio cracks. Maybe because of freeing the Arc in the audio engine thread?
+- [x] Loading .aiff causes panic:
+      > panicked at 'unsupported format: IoError(Custom { kind: UnexpectedEof, error: "end of stream" })', libplayer/src/sample_loader.rs:145:10
+- [x] Loading .m3u causes panic
+- [x] remove track from playlist`
+- [x] SHIFT + B edit metadata of current track
