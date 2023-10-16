@@ -575,7 +575,7 @@ impl<'a> LibraryWidget<'a> {
     }
     fn format_track_line(&self, selected: bool, item: LibraryItem) -> String {
         let selected = if selected {
-            format!("{}>", self.selected_deck_short)
+            format!("  {}>", self.selected_deck_short)
         } else {
             "    ".to_string()
         };
@@ -639,7 +639,7 @@ impl<'a> Widget for LibraryWidget<'a> {
                 || track_i < 0
                 || self.library_state.items.is_empty()
             {
-                "   ...".to_string()
+                "     ...".to_string()
             } else {
                 let track_i = track_i as usize;
                 let item = self.library_state.items[track_i].clone();
