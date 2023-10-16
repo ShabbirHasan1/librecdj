@@ -1,5 +1,3 @@
-use crate::Player;
-
 #[derive(Debug, Copy, Clone)]
 pub enum Unit {
     Beat { bpm: f32, beat: f32 },
@@ -11,7 +9,7 @@ impl Unit {
     pub fn to_sample(&self, sample_rate: usize) -> i64 {
         match self {
             Unit::Beat { beat, bpm } => {
-                let one_beat_in_samples = sample_rate as f32 * 60.0 / *bpm as f32;
+                let one_beat_in_samples = sample_rate as f32 * 60.0 / *bpm;
                 (*beat * one_beat_in_samples) as i64
             }
             Unit::Sample(sample) => *sample,
@@ -80,11 +78,7 @@ pub enum Direction {
 
 impl Direction {
     pub fn to_reverse(&self) -> bool {
-        if let Self::Backward = self {
-            true
-        } else {
-            false
-        }
+        matches!(self, Self::Backward)
     }
 }
 

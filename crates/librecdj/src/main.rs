@@ -1,42 +1,37 @@
+mod app;
+mod audio_engine;
+mod backend;
+mod components;
+mod jack_backend;
+mod library;
+mod metadata;
+mod multi_library;
+mod ui;
+
 use crossterm::{
+    cursor,
     event::{
         DisableMouseCapture, EnableMouseCapture, KeyboardEnhancementFlags,
         PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
-    execute,
+    execute, terminal,
     terminal::{enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 
-use crossterm::cursor;
-use crossterm::terminal;
-
-use tracing_subscriber::{prelude::*, registry::Registry, Layer};
+use tracing_subscriber::prelude::*;
 
 use std::{
     error::Error,
-    io::{self, Stdout},
+    io,
     process::{Command, Stdio},
 };
 use tui::{backend::CrosstermBackend, Terminal};
 
-mod app;
-pub use app::*;
-mod audio_engine;
-pub use audio_engine::*;
-mod jack_backend;
-pub use jack_backend::*;
-mod backend;
-pub use backend::*;
-mod metadata;
-pub use metadata::*;
-mod ui;
-pub use ui::*;
-mod library;
-pub use library::*;
+use crate::app::App;
 
 const APP_NAME: &str = "LibreCDJ";
 fn app_name() -> &'static str {
-    &APP_NAME
+    APP_NAME
 }
 
 // hack around https://github.com/Windfisch/rust-assert-no-alloc/issues/7
