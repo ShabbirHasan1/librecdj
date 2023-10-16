@@ -2,6 +2,7 @@ use tracing::{span, Level};
 
 use crate::{
     action::{Direction, Position, TempoKind},
+    constants::{MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     queue::Queue,
     ramping::Ramping,
     resampler::Resampler,
@@ -402,6 +403,14 @@ impl Player {
 
     /// Update the tempo in state and resampler
     pub fn set_tempo(&mut self, tempo: f32) {
+        if tempo > MAX_TEMPO_RATIO {
+            warn!("Setting tempo greater then MAX_TEMPO_RATIO");
+            return;
+        }
+        if tempo < MIN_TEMPO_RATIO {
+            warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
+            return;
+        }
         self.state.tempo = tempo;
         self.resampler.set_tempo(self.state.tempo);
     }
