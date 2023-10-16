@@ -27,6 +27,11 @@ pub struct Resampler {
 
     set_tempo: Option<f32>,
 }
+impl Default for Resampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl Resampler {
     pub fn new() -> Self {

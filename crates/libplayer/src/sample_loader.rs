@@ -138,9 +138,6 @@ enum Task {
     LoadSamples { path: String },
     DropSamples { samples: Samples },
 }
-struct Request {
-    path: String,
-}
 
 /// Load a whole audio file into memory
 pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::core::errors::Error> {

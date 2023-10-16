@@ -57,6 +57,12 @@ pub struct Player {
     events: Queue<Event, 16>,
 }
 
+impl Default for Player {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Player {
     pub fn new() -> Self {
         // Some temporary buffers that we need
@@ -177,8 +183,8 @@ impl Player {
                     // to resampler.frames_next()
                     self.resampler
                         .process_into_buffer(
-                            sample_rate_in as usize,
-                            sample_rate_out as usize,
+                            sample_rate_in,
+                            sample_rate_out,
                             frame_size,
                             &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
                             &mut [buffer_left, buffer_right],
@@ -220,6 +226,7 @@ impl Player {
         trace!("{:?}", self.after_effects);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn process_play(
         &mut self,
         position: i64,
@@ -287,7 +294,7 @@ impl Player {
                     }
                 }
 
-                if buffer_already_filled == false {
+                if !buffer_already_filled {
                     // Fill the temp buffer with the next frame
                     fill_buffer(
                         position,
@@ -506,6 +513,7 @@ impl Player {
                     self.add_after_effect(AfterEffect::SetLoopState(None));
                     self.add_after_effect(AfterEffect::SetIsNudging(None))
                 }
+                #[allow(unused)]
                 Err(err) => {
                     error!("Failed loading file to sample loader: {:?}", err)
                 }
@@ -522,12 +530,10 @@ impl Player {
                             error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
                             self.state.cue_pos = self.state.playhead_samples;
                         }
+                    } else if self.state.play {
+                        self.state.playhead_samples = self.state.cue_pos;
                     } else {
-                        if self.state.play {
-                            self.state.playhead_samples = self.state.cue_pos;
-                        } else {
-                            self.state.cue_pos = self.state.playhead_samples;
-                        }
+                        self.state.cue_pos = self.state.playhead_samples;
                     }
                     self.ramping = Some(Ramping::Up);
                     self.state.cue = true;
@@ -674,46 +680,45 @@ impl Player {
                         }
                     }
                 }
-                LoopKind::Enable(enable) => match self.state.looping.as_mut() {
-                    Some(loop_state) => {
+                LoopKind::Enable(enable) => {
+                    if let Some(loop_state) = self.state.looping.as_mut() {
                         if let Some(enable) = enable {
                             loop_state.enabled = enable
                         } else {
                             // Passing None means invert
                             loop_state.enabled = !loop_state.enabled
                         }
-                    }
-                    None => {
+                    } else {
                         error!("No loop set so can't enable!");
-                        return;
                     }
-                },
-                LoopKind::Resize(resize_kind) => match self.state.looping.as_mut() {
-                    Some(loop_state) => match resize_kind {
-                        // TODO: Reposition playhead
-                        ResizeKind::Multiply(multiplier) => {
-                            let length = (loop_state.end - loop_state.start) as f64 * multiplier;
-                            loop_state.end = loop_state.start + length as i64;
-                        }
-                        ResizeKind::Length(length) => {
-                            let sample_rate = match self.state.file_info {
-                                Some(file_info) => file_info.sample_rate,
-                                None => {
-                                    error!("No file loaded yet!");
-                                    return;
-                                }
-                            };
+                }
+                LoopKind::Resize(resize_kind) => {
+                    if let Some(loop_state) = self.state.looping.as_mut() {
+                        match resize_kind {
+                            // TODO: Reposition playhead
+                            ResizeKind::Multiply(multiplier) => {
+                                let length =
+                                    (loop_state.end - loop_state.start) as f64 * multiplier;
+                                loop_state.end = loop_state.start + length as i64;
+                            }
+                            ResizeKind::Length(length) => {
+                                let sample_rate = match self.state.file_info {
+                                    Some(file_info) => file_info.sample_rate,
+                                    None => {
+                                        error!("No file loaded yet!");
+                                        return;
+                                    }
+                                };
 
-                            loop_state.end = loop_state.start + length.to_sample(sample_rate);
+                                loop_state.end = loop_state.start + length.to_sample(sample_rate);
+                            }
                         }
-                    },
-                    None => {
+                    } else {
                         error!("No loop set so can't resize!");
-                        return;
                     }
-                },
-                LoopKind::Move(move_by) => match self.state.looping.as_mut() {
-                    Some(loop_state) => {
+                }
+                LoopKind::Move(move_by) => {
+                    if let Some(loop_state) = self.state.looping.as_mut() {
                         let sample_rate = match self.state.file_info {
                             Some(file_info) => file_info.sample_rate,
                             None => {
@@ -725,19 +730,17 @@ impl Player {
                         loop_state.start += move_by_samples;
                         loop_state.end += move_by_samples;
                         // TODO: Reposition playhead
-                    }
-                    None => {
+                    } else {
                         error!("No loop set so can't move!");
-                        return;
                     }
-                },
+                }
             },
             _ => todo!(),
         }
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), ()> {
-        self.state = clone_player.state.clone();
+        self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
         self.resampler.set_tempo(self.state.tempo);

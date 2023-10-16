@@ -63,13 +63,13 @@ pub fn crossfaded_fill_buffer(
     destination: &mut [f32],
 ) {
     let step_size = 1.0 / chunk_size as f32;
-    for i in 0..chunk_size {
+    (0..chunk_size).for_each(|i| {
         let i_i64 = i as i64;
         let sample_a =
-            get_sample_or_zero(&source, start_a + i_i64) * (1.0 - (i_i64 as f32 * step_size));
-        let sample_b = get_sample_or_zero(&source, start_b + i_i64) * (i_i64 as f32 * step_size);
+            get_sample_or_zero(source, start_a + i_i64) * (1.0 - (i_i64 as f32 * step_size));
+        let sample_b = get_sample_or_zero(source, start_b + i_i64) * (i_i64 as f32 * step_size);
         destination[i] = sample_a + sample_b;
-    }
+    });
 }
 pub trait HHMMSS {
     fn as_hhmmss(&self) -> String;
@@ -185,7 +185,6 @@ mod test {
         assert_eq!(9.0_f32.rem_euclid(4.0), 1.0);
 
         let bpm = 138.0;
-        let length_secs = 6.04 * 60.0;
         let one_beat_secs = 60.0 / bpm;
 
         let first_beat_secs = 1.2;

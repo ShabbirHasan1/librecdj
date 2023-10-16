@@ -15,7 +15,7 @@ impl Ramping {
 
         let step = 1.0 / (buffer_size - 1) as f32;
         for val in buffer.iter_mut() {
-            *val *= (i * step) as f32;
+            *val *= i * step;
             i += a;
         }
     }
@@ -24,6 +24,7 @@ impl Ramping {
 #[cfg(test)]
 mod test {
     use super::Ramping;
+
     #[test]
     fn test_ramping_up() {
         let mut buffer = vec![1.0; 8];
@@ -33,7 +34,7 @@ mod test {
             vec![0.0; 8]
                 .into_iter()
                 .enumerate()
-                .map(|(i, s)| { 1.0 / (buffer.len() - 1) as f32 * i as f32 })
+                .map(|(i, _s)| { 1.0 / (buffer.len() - 1) as f32 * i as f32 })
                 .collect::<Vec<f32>>()
         );
     }
@@ -47,7 +48,7 @@ mod test {
             vec![0.0; 8]
                 .into_iter()
                 .enumerate()
-                .map(|(i, s)| { 1.0 / (buffer.len() - 1) as f32 * (buffer.len() - 1 - i) as f32 })
+                .map(|(i, _s)| { 1.0 / (buffer.len() - 1) as f32 * (buffer.len() - 1 - i) as f32 })
                 .collect::<Vec<f32>>()
         );
     }
