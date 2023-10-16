@@ -121,7 +121,7 @@ impl App {
                             let library_item_path = match selected_library_item {
                                 LibraryItem::Dir(_) => continue,
                                 LibraryItem::File { path, .. } => path,
-                                LibraryItem::Section { name } => continue,
+                                LibraryItem::Section { name: _ } => continue,
                             };
 
                             add_to_m3u(
@@ -137,13 +137,13 @@ impl App {
 
                     // Handle DeletePlaylistItemPopup
                     if let Some(PopupState::DeletePlaylistItem(DeletePlaylistItemPopup {
-                        selected,
-                        filename,
+                        selected: _,
+                        filename: _,
                     })) = &self.backend.state.popup
                     {
                         match key.code {
                             KeyCode::Enter => {
-                                self.backend.library.dispatch(LibraryAction::RemoveItem);
+                                self.backend.library_action(LibraryAction::RemoveItem);
                                 self.backend.state.popup = None;
                             }
                             KeyCode::Esc => {
@@ -353,8 +353,8 @@ impl App {
                                 selected,
                                 LibraryItem::File {
                                     name,
-                                    path,
-                                    metadata,
+                                    path: _,
+                                    metadata: _,
                                 },
                             )) = self.backend.state.library.selected()
                             {
@@ -465,7 +465,7 @@ impl App {
                                 self.tui_widget_state
                                     .transition(&tui_logger::TuiWidgetEvent::FocusKey);
                             } else {
-                                self.backend.library.dispatch(LibraryAction::Move {
+                                self.backend.library_action(LibraryAction::Move {
                                     load: Some((self.backend.selected_deck(), false)),
                                     position: Position::Relative(0),
                                 });
@@ -487,7 +487,7 @@ impl App {
                                 LibraryItem::Section { .. } => continue,
                             };
 
-                            edit_metadata_with_editor(&file_path);
+                            edit_metadata_with_editor(file_path);
                             terminal.clear().expect("Failed clearing terminal");
                             self.backend
                                 .library
@@ -555,6 +555,7 @@ impl App {
             }
             // We only want and need a precision of 2 decimal places
             let bpm = (bpm * 100.0).round();
+            #[allow(clippy::needless_range_loop)]
             for c in 0..4 {
                 if count_bpm[c].0 == bpm {
                     count_bpm[c].1 += 1;

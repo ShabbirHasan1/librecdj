@@ -21,7 +21,7 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
         Screen::Exit => ShowExitScreen(f),
         Screen::Main => {
             Skeleton {
-                top_bar: TopBar::new(&app),
+                top_bar: TopBar::new(app),
                 decks: (0..4)
                     .map(|i| DeckWidget::new(app, i))
                     .collect::<Vec<DeckWidget>>()
@@ -188,7 +188,7 @@ fn side_bottom_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
         .direction(Direction::Vertical)
         .constraints(
             [
-                Constraint::Percentage((100 - percent_y)),
+                Constraint::Percentage(100 - percent_y),
                 Constraint::Percentage(percent_y),
             ]
             .as_ref(),
@@ -199,7 +199,7 @@ fn side_bottom_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
         .direction(Direction::Horizontal)
         .constraints(
             [
-                Constraint::Percentage((100 - percent_x)),
+                Constraint::Percentage(100 - percent_x),
                 Constraint::Percentage(percent_x),
             ]
             .as_ref(),
@@ -742,7 +742,7 @@ impl<'a> Widget for AddToPlaylistPopup<'a> {
 
             buf.set_string(
                 area.x + 2,
-                area.y + 1 + (i as u16),
+                area.y + 1 + i,
                 format!("{: <128.128}", track_line),
                 if selected {
                     Style::default().fg(Color::Black).bg(Color::Gray)
@@ -819,10 +819,6 @@ pub fn format_time_length(time_sec: f32) -> String {
     let minutes = (time_sec / 60.0) as i32;
     let seconds = (time_sec).rem_euclid(60.0) as i32;
     format!("{:02}:{:02}", minutes, seconds)
-}
-
-pub fn format_bpm(bpm: f32, tempo: f32) -> String {
-    format!("{:.02}", bpm * tempo)
 }
 
 pub fn format_beat_position(beat_position: BeatPosition) -> String {

@@ -12,7 +12,7 @@ use tracing::debug;
 use waveform::Waveform;
 
 use crate::audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage};
-use crate::library::{Library, LibraryEvent, LibraryState};
+use crate::library::{Library, LibraryAction, LibraryEvent, LibraryState};
 use crate::metadata::Metadata;
 use crate::ui::DeletePlaylistItemPopup;
 
@@ -228,7 +228,9 @@ impl Backend {
                 AudioEngineToGUIMessage::MetadataChanged(deck_index, metadata) => {
                     self.state.decks[deck_index].metadata = metadata;
                 }
-                AudioEngineToGUIMessage::PlayerStates(player_states) => {
+                AudioEngineToGUIMessage::PlayerStates(player_states) =>
+                {
+                    #[allow(clippy::needless_range_loop)]
                     for deck_index in 0..4 {
                         self.state.decks[deck_index].player_state = player_states[deck_index];
                     }
@@ -247,7 +249,7 @@ impl Backend {
                 LibraryEvent::Load {
                     path,
                     deck_index,
-                    name,
+                    name: _,
                     metadata,
                     play,
                 } => {
@@ -328,6 +330,12 @@ impl Backend {
             .expect("GUI to audio channel full!");
     }
 
+    pub fn library_action(&mut self, action: LibraryAction) {
+        self.library
+            .dispatch(action)
+            .expect("GUI to library channel full")
+    }
+
     pub fn jump(&mut self, deck_index: usize, beat: f32) {
         let bpm = self.state.decks[deck_index].metadata.bpm;
         if bpm > 0.0 {
@@ -349,6 +357,7 @@ impl Backend {
         )
     }
 
+    #[allow(unused)]
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {
         self.stop.store(true, Ordering::Relaxed);
         self.to_audio_dispatcher_thread.join()?;
@@ -369,7 +378,8 @@ impl Backend {
             return;
         }
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::CloneDeck { from, to });
+            .send(GuiToAudioMessage::CloneDeck { from, to })
+            .expect("Gui to audio channel full!");
         self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
         self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
         self.set_selected_deck(to).expect("Failed selecting deck");

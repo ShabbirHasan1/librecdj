@@ -17,6 +17,7 @@ struct JackProcessHandler {
 }
 
 impl JackProcessHandler {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         audio_engine: audio_engine::AudioEngine,
         out_deck_a_l: jack::Port<jack::AudioOut>,
@@ -68,10 +69,6 @@ impl jack::ProcessHandler for JackProcessHandler {
     }
 }
 
-pub enum JackNotification {
-    SampleRateChanged(usize),
-}
-
 /// JackBackend initializes a new JACK client, creates and connects its ports,
 /// and tells JACK to start processing.
 pub struct JackBackend {
@@ -84,28 +81,28 @@ impl JackBackend {
             jack::Client::new(crate::app_name(), jack::ClientOptions::NO_START_SERVER).unwrap();
 
         let out_deck_a_l = jack_client
-            .register_port("deck_a_L", jack::AudioOut::default())
+            .register_port("deck_a_L", jack::AudioOut)
             .unwrap();
         let out_deck_a_r = jack_client
-            .register_port("deck_a_R", jack::AudioOut::default())
+            .register_port("deck_a_R", jack::AudioOut)
             .unwrap();
         let out_deck_b_l = jack_client
-            .register_port("deck_b_L", jack::AudioOut::default())
+            .register_port("deck_b_L", jack::AudioOut)
             .unwrap();
         let out_deck_b_r = jack_client
-            .register_port("deck_b_R", jack::AudioOut::default())
+            .register_port("deck_b_R", jack::AudioOut)
             .unwrap();
         let out_deck_c_l = jack_client
-            .register_port("deck_c_L", jack::AudioOut::default())
+            .register_port("deck_c_L", jack::AudioOut)
             .unwrap();
         let out_deck_c_r = jack_client
-            .register_port("deck_c_R", jack::AudioOut::default())
+            .register_port("deck_c_R", jack::AudioOut)
             .unwrap();
         let out_deck_d_l = jack_client
-            .register_port("deck_d_L", jack::AudioOut::default())
+            .register_port("deck_d_L", jack::AudioOut)
             .unwrap();
         let out_deck_d_r = jack_client
-            .register_port("deck_d_R", jack::AudioOut::default())
+            .register_port("deck_d_R", jack::AudioOut)
             .unwrap();
 
         let process_handler = JackProcessHandler::new(
