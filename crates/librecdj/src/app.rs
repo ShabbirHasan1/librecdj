@@ -1,8 +1,3 @@
-use crate::{
-    add_to_m3u, edit_metadata_with_editor, ui, AddToPlaylistState, DeletePlaylistItemPopup,
-    LibraryAction, LibraryItem, PopupState, Position, Screen, WaveformMode,
-};
-use crate::{AudioEngine, AudioEngineToGUIMessage, Backend, GuiToAudioMessage, JackBackend};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
 use std::collections::HashMap;
@@ -14,6 +9,13 @@ use std::{
 use tracing::{debug, trace};
 use tui::Terminal;
 use tui_logger::TuiWidgetState;
+
+use crate::audio_engine::{AudioEngine, AudioEngineToGUIMessage, GuiToAudioMessage};
+use crate::backend::{AddToPlaylistState, Backend, PopupState, Screen, WaveformMode};
+use crate::jack_backend::JackBackend;
+use crate::library::{add_to_m3u, LibraryAction, LibraryItem, Position};
+use crate::metadata::edit_metadata_with_editor;
+use crate::ui::{ui, DeletePlaylistItemPopup, LIBRARY_HEIGHT};
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 
@@ -124,7 +126,7 @@ impl App {
 
                             add_to_m3u(
                                 Path::new(&selected_playlist.path),
-                                Path::new(library_item_path),
+                                Path::new(&library_item_path),
                             )
                             .ok();
                             self.backend.state.popup = None;
@@ -154,13 +156,13 @@ impl App {
 
                     if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                         self.backend.deck_action(
-                            self.backend.state.selected_deck,
+                            self.backend.selected_deck(),
                             PlayerAction::Cue(CueKind::Reset, None),
                         );
                         continue;
                     } else if key.code == KeyCode::Char('q') {
                         self.backend.deck_action(
-                            self.backend.state.selected_deck,
+                            self.backend.selected_deck(),
                             PlayerAction::Cue(
                                 if key.kind == KeyEventKind::Press {
                                     CueKind::Press
@@ -178,7 +180,7 @@ impl App {
                     {
                         if key.kind == KeyEventKind::Release {
                             self.backend.deck_action(
-                                self.backend.state.selected_deck,
+                                self.backend.selected_deck(),
                                 PlayerAction::Nudge(NudgeKind::Disable),
                             );
                             continue;
@@ -202,7 +204,7 @@ impl App {
                                 0.4
                             };
                         self.backend.deck_action(
-                            self.backend.state.selected_deck,
+                            self.backend.selected_deck(),
                             PlayerAction::Nudge(NudgeKind::Enable {
                                 direction,
                                 tempo_playing,
@@ -244,7 +246,7 @@ impl App {
                                     } else if key.modifiers == KeyModifiers::CONTROL {
                                         LibraryAction::Move {
                                             position: Position::Relative(-1),
-                                            load: Some((self.backend.state.selected_deck, true)),
+                                            load: Some((self.backend.selected_deck(), true)),
                                         }
                                     } else {
                                         LibraryAction::Move {
@@ -259,7 +261,7 @@ impl App {
                                     } else if key.modifiers == KeyModifiers::CONTROL {
                                         LibraryAction::Move {
                                             position: Position::Relative(1),
-                                            load: Some((self.backend.state.selected_deck, true)),
+                                            load: Some((self.backend.selected_deck(), true)),
                                         }
                                     } else {
                                         LibraryAction::Move {
@@ -272,7 +274,7 @@ impl App {
                                     if key.modifiers == KeyModifiers::ALT {
                                         LibraryAction::MoveItem(Position::Start)
                                     } else {
-                                        let library_height = crate::LIBRARY_HEIGHT
+                                        let library_height = LIBRARY_HEIGHT
                                             .load(std::sync::atomic::Ordering::Relaxed)
                                             as i32;
                                         LibraryAction::Move {
@@ -285,7 +287,7 @@ impl App {
                                     if key.modifiers == KeyModifiers::ALT {
                                         LibraryAction::MoveItem(Position::End)
                                     } else {
-                                        let library_height = crate::LIBRARY_HEIGHT
+                                        let library_height = LIBRARY_HEIGHT
                                             .load(std::sync::atomic::Ordering::Relaxed)
                                             as i32;
                                         LibraryAction::Move {
@@ -327,7 +329,7 @@ impl App {
                                 let deck_index = if key.modifiers == KeyModifiers::SUPER {
                                     None
                                 } else {
-                                    Some(self.backend.state.selected_deck)
+                                    Some(self.backend.selected_deck())
                                 };
                                 self.backend.tempo(deck_index, tempo);
                                 continue;
@@ -370,11 +372,13 @@ impl App {
                                 unreachable!();
                             } as usize;
                             if key.modifiers == KeyModifiers::CONTROL {
-                                let from = self.backend.state.selected_deck;
+                                let from = self.backend.selected_deck();
                                 let to = deck;
                                 self.backend.clone_deck(from, to);
                             } else {
-                                self.backend.state.selected_deck = deck;
+                                self.backend
+                                    .set_selected_deck(deck)
+                                    .expect("Failed setting selected deck");
                             }
                         }
                         KeyCode::F(12) => {
@@ -384,14 +388,18 @@ impl App {
                             }
                         }
                         KeyCode::Esc => {
-                            self.backend.state.popup = None;
+                            if self.backend.state.popup.is_none() {
+                                self.backend.state.popup = Some(PopupState::MainMenu);
+                            } else {
+                                self.backend.state.popup = None;
+                            }
                         }
                         KeyCode::Char('b') => {
                             self.backend.state.popup = PopupState::open_add_to_playlist()
                         }
                         KeyCode::Char('w') => {
                             self.backend.deck_action(
-                                self.backend.state.selected_deck,
+                                self.backend.selected_deck(),
                                 PlayerAction::Play(None, None),
                             );
                         }
@@ -407,61 +415,49 @@ impl App {
                         KeyCode::Char('f') => if self.backend.state.screen == Screen::Log {},
                         KeyCode::Char('i') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, 1.0),
+                            .relative_loop(self.backend.selected_deck(), 1.0),
                         KeyCode::Char('o') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, 2.0),
+                            .relative_loop(self.backend.selected_deck(), 2.0),
                         KeyCode::Char('p') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, 4.0),
+                            .relative_loop(self.backend.selected_deck(), 4.0),
                         KeyCode::Char('ü') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, 8.0),
+                            .relative_loop(self.backend.selected_deck(), 8.0),
                         KeyCode::Char('+') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, 16.0),
+                            .relative_loop(self.backend.selected_deck(), 16.0),
                         KeyCode::Char('I') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, -1.0),
+                            .relative_loop(self.backend.selected_deck(), -1.0),
                         KeyCode::Char('O') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, -2.0),
+                            .relative_loop(self.backend.selected_deck(), -2.0),
                         KeyCode::Char('P') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, -4.0),
+                            .relative_loop(self.backend.selected_deck(), -4.0),
                         KeyCode::Char('Ü') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, -8.0),
+                            .relative_loop(self.backend.selected_deck(), -8.0),
                         KeyCode::Char('*') => self
                             .backend
-                            .relative_loop(self.backend.state.selected_deck, -16.0),
+                            .relative_loop(self.backend.selected_deck(), -16.0),
                         KeyCode::Char('´') => self.backend.deck_action(
-                            self.backend.state.selected_deck,
+                            self.backend.selected_deck(),
                             PlayerAction::Loop(LoopKind::Enable(None)),
                         ),
-                        KeyCode::Char('m') => {
-                            self.backend.jump(self.backend.state.selected_deck, 1.0)
-                        }
-                        KeyCode::Char('M') => {
-                            self.backend.jump(self.backend.state.selected_deck, -1.0)
-                        }
-                        KeyCode::Char(',') => {
-                            self.backend.jump(self.backend.state.selected_deck, 4.0)
-                        }
-                        KeyCode::Char(';') => {
-                            self.backend.jump(self.backend.state.selected_deck, -4.0)
-                        }
-                        KeyCode::Char('.') => {
-                            self.backend.jump(self.backend.state.selected_deck, 16.0)
-                        }
+                        KeyCode::Char('m') => self.backend.jump(self.backend.selected_deck(), 1.0),
+                        KeyCode::Char('M') => self.backend.jump(self.backend.selected_deck(), -1.0),
+                        KeyCode::Char(',') => self.backend.jump(self.backend.selected_deck(), 4.0),
+                        KeyCode::Char(';') => self.backend.jump(self.backend.selected_deck(), -4.0),
+                        KeyCode::Char('.') => self.backend.jump(self.backend.selected_deck(), 16.0),
                         KeyCode::Char(':') => {
-                            self.backend.jump(self.backend.state.selected_deck, -16.0)
+                            self.backend.jump(self.backend.selected_deck(), -16.0)
                         }
-                        KeyCode::Char('-') => {
-                            self.backend.jump(self.backend.state.selected_deck, 32.0)
-                        }
+                        KeyCode::Char('-') => self.backend.jump(self.backend.selected_deck(), 32.0),
                         KeyCode::Char('_') => {
-                            self.backend.jump(self.backend.state.selected_deck, -32.0)
+                            self.backend.jump(self.backend.selected_deck(), -32.0)
                         }
                         KeyCode::Enter => {
                             if self.backend.state.screen == Screen::Log {
@@ -470,7 +466,7 @@ impl App {
                                     .transition(&tui_logger::TuiWidgetEvent::FocusKey);
                             } else {
                                 self.backend.library.dispatch(LibraryAction::Move {
-                                    load: Some((self.backend.state.selected_deck, false)),
+                                    load: Some((self.backend.selected_deck(), false)),
                                     position: Position::Relative(0),
                                 });
                             }
@@ -491,7 +487,7 @@ impl App {
                                 LibraryItem::Section { .. } => continue,
                             };
 
-                            edit_metadata_with_editor(file_path);
+                            edit_metadata_with_editor(&file_path);
                             terminal.clear().expect("Failed clearing terminal");
                             self.backend
                                 .library

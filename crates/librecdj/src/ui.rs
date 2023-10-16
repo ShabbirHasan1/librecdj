@@ -2,22 +2,16 @@ use std::sync::atomic::{AtomicU16, Ordering};
 
 use libplayer::{BeatPosition, LoopState};
 use once_cell::sync::Lazy;
-use tracing::{debug, trace};
+use tracing::trace;
 use tui::{
     backend::Backend,
     buffer::Buffer,
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     widgets::{Block, BorderType, Borders, Clear, Widget},
     Frame,
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
-
-use crate::{
-    colors::{self, deck_color},
-    AddToPlaylistState, App, BeatState, LibraryItem, LibraryState, Playlist, PopupState, Screen,
-    WaveformMode,
-};
 
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
@@ -136,14 +130,27 @@ impl<'a> Skeleton<'a> {
         f.render_widget(self.library, chunks[5]);
 
         if let Some(popup) = self.popup {
-            let area = centered_rect(60, 20, f.size());
-            f.render_widget(Clear, area); //this clears out the background
-
             match popup {
                 PopupState::AddToPlaylist(state) => {
+                    let area = centered_rect(60, 20, f.size());
+                    f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(AddToPlaylistPopup { state }, area)
                 }
-                PopupState::DeletePlaylistItem(widget) => f.render_widget(widget.clone(), area),
+                PopupState::DeletePlaylistItem(widget) => {
+                    let area = centered_rect(60, 20, f.size());
+                    f.render_widget(Clear, area); //this clears out the background
+                    f.render_widget(widget.clone(), area)
+                }
+                PopupState::MainMenu => {
+                    let area = side_bottom_rect(60, 20, f.size());
+                    f.render_widget(Clear, area); //this clears out the background
+                    f.render_widget(
+                        MainMenuPopup {
+                            state: &MainMenuState {},
+                        },
+                        area,
+                    )
+                }
             };
         }
     }
@@ -175,7 +182,36 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
         )
         .split(popup_layout[1])[1]
 }
-use crate::backend::Deck;
+
+fn side_bottom_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
+    let popup_layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Percentage((100 - percent_y)),
+                Constraint::Percentage(percent_y),
+            ]
+            .as_ref(),
+        )
+        .split(r);
+
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints(
+            [
+                Constraint::Percentage((100 - percent_x)),
+                Constraint::Percentage(percent_x),
+            ]
+            .as_ref(),
+        )
+        .split(popup_layout[1])[1]
+}
+use crate::{
+    app::App,
+    backend::{AddToPlaylistState, BeatState, Deck, Playlist, PopupState, Screen, WaveformMode},
+    colors,
+    library::{LibraryItem, LibraryState},
+};
 #[derive(Default, Debug)]
 pub struct DeckWidget {
     is_selected: bool,
@@ -196,7 +232,7 @@ static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
 
 impl DeckWidget {
     fn new(app: &App, i: usize) -> Self {
-        let is_selected = app.backend.state.selected_deck == i;
+        let is_selected = app.backend.selected_deck() == i;
         let deck = app.backend.state.decks[i].clone();
         let beat = app.backend.state.beat[i];
         let position = app.backend.state.positions[i];
@@ -443,7 +479,7 @@ impl Widget for DeckWidget {
             area.x + 4,
             area.y + 3,
             format!(
-                "{}{:.03}%     {:.02} BPM ",
+                "{}{:.03}%     {:.02} BPM {}",
                 if self.deck.player_state.tempo < 0.0 {
                     '-'
                 } else {
@@ -451,6 +487,7 @@ impl Widget for DeckWidget {
                 },
                 self.deck.player_state.tempo,
                 self.beat.bpm,
+                self.deck.metadata.key
             ),
             Style::default(),
         );
@@ -526,21 +563,21 @@ impl<'a> LibraryWidget<'a> {
     fn new(app: &'a App, library_state: &'a LibraryState) -> Self {
         LibraryWidget {
             library_state,
-            selected_deck_short: match app.backend.state.selected_deck {
+            selected_deck_short: match app.backend.selected_deck() {
                 0 => 'A',
                 1 => 'B',
                 2 => 'C',
                 3 => 'D',
                 _ => panic!("Invalid selected deck"),
             },
-            selected_deck: app.backend.state.selected_deck,
+            selected_deck: app.backend.selected_deck(),
         }
     }
     fn format_track_line(&self, selected: bool, item: LibraryItem) -> String {
         let selected = if selected {
             format!("{}>", self.selected_deck_short)
         } else {
-            "  ".to_string()
+            "    ".to_string()
         };
         let name = match item {
             LibraryItem::File {
@@ -583,7 +620,7 @@ impl<'a> Widget for LibraryWidget<'a> {
         LIBRARY_HEIGHT.store(area.height - 1, Ordering::Relaxed);
 
         let block = Block::default()
-            .title(format!(" {} ", self.library_state.path))
+            .title(format!("{} ", self.library_state.path))
             .borders(Borders::LEFT)
             .border_type(BorderType::Plain);
         trace!("area.height: {}", area.height);
@@ -739,6 +776,32 @@ impl Widget for DeletePlaylistItemPopup {
     }
 }
 
+struct MainMenuState {}
+struct MainMenuPopup<'a> {
+    state: &'a MainMenuState,
+}
+
+impl<'a> MainMenuPopup<'a> {
+    fn format_playlist_line(&self, selected: bool, item: Playlist) -> String {
+        let selected = if selected {
+            " >".to_string()
+        } else {
+            "  ".to_string()
+        };
+        format!("{} {}", selected, item.name)
+    }
+}
+
+impl<'a> Widget for MainMenuPopup<'a> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let block = Block::default().title(" Menu  ").borders(Borders::ALL);
+
+        block.render(area, buf);
+
+        // Somehow the area we get for the popup is too big
+        let real_area_y = area.height / 2;
+    }
+}
 /*
  *
  *  61.0 => 01:01.0

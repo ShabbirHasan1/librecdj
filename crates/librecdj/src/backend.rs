@@ -1,4 +1,3 @@
-use crate::{DeletePlaylistItemPopup, Library, LibraryState, Metadata};
 use libplayer::{
     BeatPosition, LoopKind, PlayerAction, PlayerState, Position, SetKind, TempoKind, Unit,
 };
@@ -12,7 +11,10 @@ use std::time::{Duration, SystemTime};
 use tracing::debug;
 use waveform::Waveform;
 
-use crate::{AudioEngineToGUIMessage, GuiToAudioMessage};
+use crate::audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage};
+use crate::library::{Library, LibraryEvent, LibraryState};
+use crate::metadata::Metadata;
+use crate::ui::DeletePlaylistItemPopup;
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
 
@@ -64,6 +66,7 @@ pub struct AddToPlaylistState {
 pub enum PopupState {
     AddToPlaylist(AddToPlaylistState),
     DeletePlaylistItem(DeletePlaylistItemPopup),
+    MainMenu,
 }
 
 impl PopupState {
@@ -125,7 +128,7 @@ pub struct State {
     pub decks: [Deck; 4],
     pub main_bpm: Option<f32>,
     pub library: LibraryState,
-    pub selected_deck: usize,
+    selected_deck_index: usize,
 
     pub screen: Screen,
     // 0 - 3 is decks, 4 is main bpm
@@ -148,7 +151,7 @@ impl Default for State {
             decks: [deck_a, deck_b, deck_c, deck_d],
             main_bpm: None,
             library: LibraryState::default(),
-            selected_deck: 0,
+            selected_deck_index: 0,
             screen: Screen::default(),
             beat: [BeatState::default(); 5],
             positions: [BeatPosition::default(); 5],
@@ -241,7 +244,7 @@ impl Backend {
 
         while let Some(event) = self.library.event() {
             match event {
-                crate::LibraryEvent::Load {
+                LibraryEvent::Load {
                     path,
                     deck_index,
                     name,
@@ -369,7 +372,19 @@ impl Backend {
             .send(GuiToAudioMessage::CloneDeck { from, to });
         self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
         self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
-        self.state.selected_deck = to;
+        self.set_selected_deck(to).expect("Failed selecting deck");
+    }
+
+    pub fn set_selected_deck(&mut self, deck_index: usize) -> Result<(), ()> {
+        if deck_index > self.state.decks.len() {
+            return Err(());
+        }
+        self.state.selected_deck_index = deck_index;
+        Ok(())
+    }
+
+    pub fn selected_deck(&self) -> usize {
+        self.state.selected_deck_index
     }
 }
 fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {

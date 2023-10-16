@@ -7,7 +7,7 @@ use tracing::{debug, error};
 
 use crossbeam::channel::{self, Receiver, Sender};
 
-use crate::{read_metadata, Metadata};
+use crate::metadata::{read_metadata, Metadata};
 
 #[derive(Debug, Clone)]
 pub enum LibraryItem {
@@ -29,12 +29,15 @@ impl LibraryItem {
         }
         false
     }
+
+    #[allow(unused)]
     pub fn is_file(&self) -> bool {
         if let LibraryItem::File { .. } = self {
             return true;
         }
         false
     }
+    #[allow(unused)]
     pub fn is_section(&self) -> bool {
         if let LibraryItem::Section { .. } = self {
             return true;
@@ -44,9 +47,9 @@ impl LibraryItem {
 
     pub fn name(&self) -> &str {
         match &self {
-            LibraryItem::Dir(name) => &name,
-            LibraryItem::File { name, .. } => &name,
-            LibraryItem::Section { name } => &name,
+            LibraryItem::Dir(name) => name,
+            LibraryItem::File { name, .. } => name,
+            LibraryItem::Section { name } => name,
         }
     }
 }
@@ -91,6 +94,8 @@ pub enum LibraryEvent {
         play: bool,
     },
 }
+
+#[derive(Clone)]
 pub struct Library {
     state_rx: Receiver<LibraryState>,
     action_tx: Sender<LibraryAction>,
@@ -199,13 +204,15 @@ impl Library {
                                 } = selected_item
                                 {
                                     if name.ends_with(".mp3") {
-                                        send_event.send(LibraryEvent::Load {
-                                            deck_index,
-                                            path: path.clone(),
-                                            name: name.clone(),
-                                            metadata: metadata.clone(),
-                                            play,
-                                        });
+                                        send_event
+                                            .send(LibraryEvent::Load {
+                                                deck_index,
+                                                path: path.clone(),
+                                                name: name.clone(),
+                                                metadata: metadata.clone(),
+                                                play,
+                                            })
+                                            .expect("Failed sending event");
                                     }
                                 }
                             }
@@ -228,7 +235,7 @@ impl Library {
                                 Position::End => (items_len - 1) as usize,
                             };
                             items.insert(insert_pos, item);
-                            write_m3u(&path, &items);
+                            write_m3u(&path, &items).expect("Failed writing m3u");
                         }
                         LibraryAction::RemoveItem => {
                             if !is_playlist {
@@ -236,7 +243,7 @@ impl Library {
                             }
                             items.remove(selected);
                             debug!("{:?}", items);
-                            write_m3u(&path, &items);
+                            write_m3u(&path, &items).expect("Failed writing m3u");
                         }
                         LibraryAction::Refresh => {
                             items = if is_playlist {
@@ -311,7 +318,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                             'z' as usize + items_len
                         }
                     }
-                    LibraryItem::Section { name } => unreachable!(),
+                    LibraryItem::Section { .. } => unreachable!(),
                 }
             }
             if a.is_dir() || b.is_dir() {
@@ -347,7 +354,6 @@ fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
         if file_path_str.starts_with("#EXTSECT:") {
             let section_name = file_path_str
                 .split(':')
-                .into_iter()
                 .skip(1)
                 .take(1)
                 .collect::<Vec<&str>>();
