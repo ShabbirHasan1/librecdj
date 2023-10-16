@@ -93,6 +93,7 @@ impl Resampler {
         sample_rate_out: usize,
         chunk_size: usize,
     ) -> Result<(usize, usize), ()> {
+        debug!("halloo!");
         if sample_rate_in == sample_rate_out {
             return Ok((chunk_size, chunk_size));
         }
@@ -118,6 +119,7 @@ impl Resampler {
         if let Some(resampler_pack) = &mut self.resampler_pack {
             // Update the tempo if needed
             if let Some(tempo) = self.set_tempo {
+                debug!("resampler tempo changed: {}", tempo);
                 resampler_pack
                     .resampler
                     .set_resample_ratio_relative(tempo.powi(-1) as f64, false)
