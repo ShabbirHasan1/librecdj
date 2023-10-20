@@ -4,7 +4,8 @@ members = [
 	"crates/libplayer",
 	"crates/librecdj",
 	"crates/tui-playground",
-	"crates/waveform"
+	"crates/waveform",
+	"crates/libtonality"
 ]
 
 [profile.dev]
@@ -18,6 +19,7 @@ lto = "thin"
 [workspace.dependencies]
 libplayer.path="crates/libplayer"
 waveform.path="crates/waveform"
+libtonality.path="crates/libtonality"
 symphonia = { version="0.5.2", features=["mp3"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
 tracing-core = "0.1.30"
