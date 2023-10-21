@@ -1,12 +1,11 @@
-use id3::frame::Content;
 use id3::{Frame, Tag, TagLike, Version};
 use std::io::Write;
 use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use tempfile::tempfile;
-use tracing::{debug, error};
+
+use tracing::error;
 
 #[derive(Default, Debug, Clone)]
 pub struct Metadata {
@@ -73,7 +72,7 @@ impl Metadata {
 }
 
 pub fn read_metadata(file_path: &str) -> Option<Metadata> {
-    let src = std::fs::File::open(&file_path).expect("failed to open media");
+    let src = std::fs::File::open(file_path).expect("failed to open media");
 
     // Create the media source stream.
     let mss = MediaSourceStream::new(Box::new(src), Default::default());

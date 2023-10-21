@@ -27,6 +27,11 @@ pub struct Resampler {
 
     set_tempo: Option<f32>,
 }
+impl Default for Resampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl Resampler {
     pub fn new() -> Self {
@@ -93,9 +98,7 @@ impl Resampler {
         sample_rate_out: usize,
         chunk_size: usize,
     ) -> Result<(usize, usize), ()> {
-        if sample_rate_in == sample_rate_out {
-            return Ok((chunk_size, chunk_size));
-        }
+        debug!("halloo!");
         match &self.resampler_pack {
             Some(ResamplerPack { resampler, .. }) => Ok((
                 resampler.input_frames_next(),
@@ -118,6 +121,7 @@ impl Resampler {
         if let Some(resampler_pack) = &mut self.resampler_pack {
             // Update the tempo if needed
             if let Some(tempo) = self.set_tempo {
+                debug!("resampler tempo changed: {}", tempo);
                 resampler_pack
                     .resampler
                     .set_resample_ratio_relative(tempo.powi(-1) as f64, false)
@@ -139,13 +143,6 @@ impl Resampler {
         wave_in: &[&[f32]; 2],
         wave_out: &mut [&mut [f32]; 2],
     ) -> ResamplerResult {
-        if sample_rate_in == sample_rate_out {
-            debug!("sample_rate_in equals sample_rate_out, simply copying samples and skipping resampling");
-            fill_buffer(0, chunk_size, wave_in[0], wave_out[0]);
-            fill_buffer(0, chunk_size, wave_in[1], wave_out[1]);
-            self.ready = true;
-            return Ok((chunk_size, chunk_size));
-        }
         match &mut self.resampler_pack {
             Some(resampler_pack) => {
                 let chunk_size = wave_out[0].len();

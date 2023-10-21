@@ -1,24 +1,15 @@
-use libplayer::TempoKind;
 use libplayer::{Player, PlayerAction, PlayerState};
 use tracing::debug;
 use waveform::{calculate_waveform, Waveform};
 
-use crate::read_metadata;
-use crate::Metadata;
-
-#[cfg(target_arch = "x86")]
-use std::arch::x86::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 use std::sync::Arc;
 use std::time::Duration;
 
-const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
+use crate::metadata::Metadata;
 
-#[derive(Debug)]
-pub enum AllDeckAction {
-    Tempo(TempoKind),
-}
+const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
@@ -127,6 +118,7 @@ impl AudioEngine {
             PlayerState::default(),
         ];
 
+        #[allow(clippy::needless_range_loop)]
         for i in 0..4 {
             while let Some(event) = self.decks[i].event() {
                 debug!("Event {:?} on deck {}", event, i);
@@ -182,7 +174,7 @@ impl AudioEngine {
                     .for_each(|deck| deck.action(player_action.clone())),
                 GuiToAudioMessage::CloneDeck { from, to } => {
                     let (from, to) = get_both(&mut self.decks, from, to);
-                    to.clone_from_player(from);
+                    to.clone_from_player(from).expect("Failed cloning deck");
                 }
             }
         }

@@ -10,14 +10,14 @@ use crossterm::{
 use crossterm::cursor;
 use crossterm::terminal;
 
-use tracing_subscriber::{prelude::*, registry::Registry, Layer};
+use tracing_subscriber::prelude::*;
 
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use std::{
     error::Error,
-    io::{self, Stdin, Stdout},
+    io,
     process::{Command, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tui::{
     backend::{Backend, CrosstermBackend},
@@ -27,11 +27,6 @@ use tui::{
     widgets::Widget,
     Terminal,
 };
-
-const APP_NAME: &str = "LibreCDJ";
-fn app_name() -> &'static str {
-    &APP_NAME
-}
 
 fn restore_terminal() {
     let mut stdout = io::stdout();
@@ -77,7 +72,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with(tui_logger::tracing_subscriber_layer())
         .init(); // create app and run it
 
-    let mut stdout = io::stdout();
+    let stdout = io::stdout();
     init_terminal()?;
 
     let backend = CrosstermBackend::new(stdout);
@@ -97,12 +92,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
+
+#[derive(Default)]
 pub struct App {}
-impl Default for App {
-    fn default() -> App {
-        App {}
-    }
-}
 
 pub fn open_editor(command: &str, args: &[&str]) {
     restore_terminal();

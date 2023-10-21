@@ -34,6 +34,7 @@ where
         None
     }
 
+    #[allow(unused)]
     pub fn clear(&mut self) {
         for queue_pos in self.queue.iter_mut() {
             if queue_pos.is_none() {
@@ -45,8 +46,9 @@ where
         }
     }
 
+    #[allow(unused)]
     pub fn is_full(&mut self) -> bool {
-        return self.queue.last().is_some();
+        self.queue.last().is_some()
     }
 }
 
@@ -57,8 +59,8 @@ mod test {
     fn should_work() {
         let mut queue: Queue<f32, 16> = Queue::new();
         assert_eq!(queue.queue.len(), 16);
-        queue.push(1.0);
-        queue.push(2.0);
+        queue.push(1.0).expect("push failed");
+        queue.push(2.0).expect("push failed");
         assert_eq!(queue.pop(), Some(2.0));
         assert_eq!(queue.pop(), Some(1.0));
         assert_eq!(queue.pop(), None);

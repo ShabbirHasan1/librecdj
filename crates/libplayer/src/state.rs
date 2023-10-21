@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use crate::action::Direction;
 use crate::HHMMSS;
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -93,7 +92,7 @@ impl Position {
 impl ToString for Position {
     fn to_string(&self) -> String {
         if self.fail {
-            return format!("--");
+            return "--".to_string();
         }
         format!(
             "{}{}",
