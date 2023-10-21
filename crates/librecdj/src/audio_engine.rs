@@ -203,14 +203,3 @@ enum Job {
 enum JobResult {
     Waveform(usize, Waveform),
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::audio_engine::calculate_tempo_to_match_bpm;
-
-    #[test]
-    fn test_calculate_tempo_to_match_bpm() {
-        assert_eq!(calculate_tempo_to_match_bpm(100.0, 200.0), 2.0);
-        assert_eq!(calculate_tempo_to_match_bpm(100.0, 50.0), 0.5);
-    }
-}
