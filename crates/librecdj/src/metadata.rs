@@ -105,7 +105,11 @@ pub fn read_metadata(file_path: &str) -> Option<Metadata> {
             } else if tag.key == "TBPM" {
                 metadata.bpm = tag.value.to_string().parse().unwrap_or(0.0);
             } else if tag.key == "TKEY" {
-                metadata.key = tag.value.to_string();
+                let key_string = tag.value.to_string();
+                metadata.key = match libkeynotation::KeyNotation::try_from_string(&key_string) {
+                    Ok(key_notation) => key_notation.into_lancelot().to_string(),
+                    Err(_) => key_string,
+                };
             } else if tag.key == "TMOO" {
                 metadata.mood = tag.value.to_string();
             } else if tag.key == "COMM!eng" {
