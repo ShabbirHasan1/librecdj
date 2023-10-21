@@ -114,20 +114,20 @@ impl SampleLoader {
             debug!("Failed sending Task::LoadSamples: {}", _err);
             return Err(());
         }
-        if let Some(samples) = self.samples.take() {
-            if let Err(_err) = self.send_task.push(Task::DropSamples { samples }) {
-                debug!("Failed sending Task::DropSamples: {}", _err);
-            }
-        }
+        self.drop_self_samples();
         Ok(())
     }
 
-    pub fn load_samples(&mut self, samples: &Option<Samples>) -> Result<(), ()> {
+    pub fn drop_self_samples(&mut self) {
         if let Some(samples) = self.samples.take() {
             if let Err(_err) = self.send_task.push(Task::DropSamples { samples }) {
                 debug!("Failed sending Task::DropSamples: {}", _err);
             }
         }
+    }
+
+    pub fn load_samples(&mut self, samples: &Option<Samples>) -> Result<(), ()> {
+        self.drop_self_samples();
         self.samples = samples.clone();
 
         Ok(())
