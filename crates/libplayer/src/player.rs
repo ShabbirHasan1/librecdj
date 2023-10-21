@@ -176,8 +176,8 @@ impl Player {
                     // to resampler.frames_next()
                     self.resampler
                         .process_into_buffer(
-                            sample_rate_in as usize,
-                            sample_rate_out as usize,
+                            sample_rate_in,
+                            sample_rate_out,
                             frame_size,
                             &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
                             &mut [buffer_left, buffer_right],
