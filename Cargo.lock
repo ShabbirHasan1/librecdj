@@ -560,6 +560,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3304a64d199bb964be99741b7a14d26972741915b3649639149b2479bb46f4b5"
 
 [[package]]
+name = "libkeynotation"
+version = "0.1.0"
+dependencies = [
+ "test-log",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "libloading"
 version = "0.7.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -604,6 +613,7 @@ dependencies = [
  "crossterm 0.26.1",
  "id3",
  "jack",
+ "libkeynotation",
  "libplayer",
  "log",
  "once_cell",
@@ -618,10 +628,6 @@ dependencies = [
  "tui-logger",
  "waveform",
 ]
-
-[[package]]
-name = "libtonality"
-version = "0.1.0"
 
 [[package]]
 name = "link-cplusplus"
@@ -1273,6 +1279,17 @@ dependencies = [
  "numtoa",
  "redox_syscall 0.2.16",
  "redox_termios",
+]
+
+[[package]]
+name = "test-log"
+version = "0.2.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f66edd6b6cd810743c0c71e1d085e92b01ce6a72782032e3f794c8284fe4bcdd"
+dependencies = [
+ "proc-macro2 1.0.56",
+ "quote 1.0.26",
+ "syn 2.0.13",
 ]
 
 [[package]]
