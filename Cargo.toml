@@ -27,4 +27,4 @@ assert_no_alloc = { version = "1.1", default-features = false, features = [ "war
 crossbeam = "0.8.1"
 rand = "0.8.5"
 rtrb = "0.2.2"
-rubato = { git = "https://github.com/HEnquist/rubato", branch = "next-0.13" }
+rubato = "0.14.1"
