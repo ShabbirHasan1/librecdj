@@ -312,24 +312,18 @@ impl App {
                         | KeyCode::Char('c')
                         | KeyCode::Char('v') => {
                             if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat {
-                                let tempo = if key.code == KeyCode::Char('y')
-                                    || key.code == KeyCode::Char('v')
-                                {
-                                    0.01
-                                } else {
-                                    0.0001
+                                let tempo = match key.code {
+                                    KeyCode::Char('y') | KeyCode::Char('v') => 0.01,
+                                    _ => 0.0001,
                                 };
-                                let tempo = if key.code == KeyCode::Char('y')
-                                    || key.code == KeyCode::Char('x')
-                                {
-                                    tempo * -1.0
-                                } else {
-                                    tempo
+                                let tempo = match key.code {
+                                    KeyCode::Char('y') | KeyCode::Char('x') => tempo * -1.0,
+                                    _ => tempo,
                                 };
                                 let deck_index = if key.modifiers == KeyModifiers::SUPER {
-                                    None
-                                } else {
                                     Some(self.backend.selected_deck())
+                                } else {
+                                    None
                                 };
                                 self.backend.tempo(deck_index, tempo);
                                 continue;

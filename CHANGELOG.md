@@ -3,6 +3,7 @@
 ## Unreleased
 ### librecdj
 - Add conversion of openkey & traditional key notations to lancelot notation
+- Change keybindings for yxcv to change tempo of all decks, and win+x,y,c,v to change tempo for selected deck 
 
 ### libkeynotation
 - initial release
