@@ -464,9 +464,9 @@ impl KeyNotation {
                     Token::Flat => return Err("Illegal Flat following Alphabetic sharp"),
                     Token::Sharp => return Err("Illegal sharp following Alphabetic sharp"),
                 },
-                ParserState::AlphabeticFlatMinor(_) => todo!(),
-                ParserState::AlphabeticSharpMinor(_) => todo!(),
-                ParserState::AlphabeticMinor(_) => todo!(),
+                ParserState::AlphabeticFlatMinor(_) => not_implemented!(),
+                ParserState::AlphabeticSharpMinor(_) => not_implemented!(),
+                ParserState::AlphabeticMinor(_) => not_implemented!(),
             }
         }
         match state {

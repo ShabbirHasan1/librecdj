@@ -7,6 +7,7 @@
 
 ### libkeynotation
 - initial release
+- fix panic because of overseen todo!
 
 ### libplayer
 - Fix bug in resampler where pitch couldnt get changed if `sample_rate_in` == `sample_rate_out`
