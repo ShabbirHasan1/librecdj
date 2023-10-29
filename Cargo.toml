@@ -23,7 +23,7 @@ waveform.path="crates/waveform"
 libkeynotation.path="crates/libkeynotation"
 libmetadata.path="crates/libmetadata"
 
-symphonia = { git="https://github.com/pdeljanov/Symphonia.git" , features=["mp3", "aiff", "wav", "flac"] }
+symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
 tracing-core = "0.1.30"
 tracing = "0.1.37"
