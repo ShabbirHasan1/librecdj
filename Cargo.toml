@@ -5,7 +5,8 @@ members = [
 	"crates/librecdj",
 	"crates/tui-playground",
 	"crates/waveform",
-	"crates/libkeynotation"
+	"crates/libkeynotation",
+	"crates/libmetadata"
 ]
 
 [profile.dev]
@@ -20,7 +21,9 @@ lto = "thin"
 libplayer.path="crates/libplayer"
 waveform.path="crates/waveform"
 libkeynotation.path="crates/libkeynotation"
-symphonia = { version="0.5.2", features=["mp3"] }
+libmetadata.path="crates/libmetadata"
+
+symphonia = { git="https://github.com/pdeljanov/Symphonia.git" , features=["mp3", "aiff", "wav", "flac"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
 tracing-core = "0.1.30"
 tracing = "0.1.37"
@@ -31,3 +34,4 @@ rand = "0.8.5"
 rtrb = "0.2.2"
 rubato = "0.14.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
+lofty = "0.16.1"

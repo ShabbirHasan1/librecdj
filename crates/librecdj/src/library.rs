@@ -203,7 +203,11 @@ impl Library {
                                     metadata,
                                 } = selected_item
                                 {
-                                    if name.ends_with(".mp3") {
+                                    if name.ends_with(".mp3")
+                                        || name.ends_with(".aiff")
+                                        || name.ends_with(".flac")
+                                        || name.ends_with(".wav")
+                                    {
                                         send_event
                                             .send(LibraryEvent::Load {
                                                 deck_index,
@@ -294,7 +298,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                         LibraryItem::Dir(name)
                     } else {
                         let path = path.join(&name).to_string_lossy().to_string();
-                        let metadata = read_metadata(&path);
+                        let metadata = read_metadata(&path).ok();
                         LibraryItem::File {
                             name,
                             metadata,
@@ -371,7 +375,7 @@ fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
         if !file_path.is_file() {
             continue;
         }
-        let metadata = read_metadata(&file_path_str);
+        let metadata = read_metadata(&file_path_str).ok();
         items.push(LibraryItem::File {
             name: file_path.file_name().unwrap().to_string_lossy().to_string(),
             path: file_path_str,
