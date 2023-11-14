@@ -241,3 +241,19 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
         count_samples,
     })
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_sample_loader() {
+        debug!("test");
+        let samples = load_samples_from_audio_file(
+            "/home/kerle/Musik/Techno/2023/05-Mai-Yuna/Brutalismus 3000 - Good Girl.aiff",
+        )
+        .expect("Failed loading file");
+
+        println!("samples.len() = {}", samples.samples[0].len());
+    }
+}
