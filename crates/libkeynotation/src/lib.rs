@@ -1,96 +1,56 @@
 use tracing::debug;
 
 macro_rules! key_notations {
-    ($(($num: tt, $is_major: tt, $lancelot: ident, $open_key: ident, $traditional: ident),)*) => {
+    ($(($num: tt, $is_major: tt, $lancelot: ident, $lancelot_str: tt, $open_key_str: tt, $traditional_str: tt),)*) => {
         #[derive(Debug, PartialEq, Clone, Copy)]
         pub enum Lancelot {
             $(
-                $lancelot,
-            )*
+                $lancelot
+            ),*
 
         }
 
-        #[derive(Debug, PartialEq, Clone, Copy)]
-        pub enum OpenKey {
-            $(
-                $open_key,
-            )*
-
-        }
-
-        #[derive(Debug, PartialEq, Clone, Copy)]
-        pub enum Traditional {
-            $(
-                $traditional,
-            )*
-
-        }
-
-        impl From<Lancelot> for OpenKey {
-            fn from(value: Lancelot) -> Self {
-                match value {
+        impl Lancelot {
+            pub fn to_string(&self) -> String {
+                match self {
                     $(
-                        Lancelot::$lancelot => OpenKey::$open_key,
-                    )*
+                        Self::$lancelot => $lancelot_str
+                    ),*
+                }.to_string()
+            }
+
+            pub fn to_lancelot_string(&self) -> String {
+                self.to_string()
+            }
+
+            pub fn to_open_key_string(&self) -> String {
+                match self {
+                    $(
+                        Self::$lancelot => $open_key_str
+                    ),*
+                }.to_string()
+            }
+
+            pub fn to_traditional_string(&self) -> String {
+                match self {
+                    $(
+                        Self::$lancelot => $traditional_str
+                    ),*
+                }.to_string()
+            }
+
+            pub fn to_numeric(&self) -> (u8, bool) {
+                match self {
+                    $(
+                         Self::$lancelot => ($num, $is_major)
+                    ),*
                 }
             }
         }
-
-
-        impl From<Traditional> for OpenKey {
-            fn from(value: Traditional) -> Self {
-                match value {
-                    $(
-                        Traditional::$traditional => OpenKey::$open_key,
-                    )*
-                }
-            }
-        }
-
-        impl From<OpenKey> for Lancelot {
-            fn from(value: OpenKey) -> Self {
-                match value {
-                    $(
-                        OpenKey::$open_key => Lancelot::$lancelot,
-                    )*
-                }
-            }
-        }
-
-        impl From<Traditional> for Lancelot {
-            fn from(value: Traditional) -> Self {
-                match value {
-                    $(
-                        Traditional::$traditional => Lancelot::$lancelot,
-                    )*
-                }
-            }
-
-        }
-
-        impl From<OpenKey> for Traditional {
-            fn from(value: OpenKey) -> Self {
-                match value {
-                    $(
-                        OpenKey::$open_key => Traditional::$traditional,
-                    )*
-                }
-            }
-        }
-
-        impl From<Lancelot> for Traditional {
-            fn from(value: Lancelot) -> Self {
-                match value {
-                    $(
-                        Lancelot::$lancelot => Traditional::$traditional,
-                    )*
-                }
-            }
-        }
-
         impl TryFrom<(u8, bool)> for Lancelot {
             type Error = ();
-            fn try_from<'a>(value: (u8, bool)) -> Result<Self, Self::Error> {
+            fn try_from(value: (u8, bool)) -> Result<Self, Self::Error> {
+                // OpenKey is offsetted by five, let's do it manually
                 Ok(match value {
                     $(
                         ($num, $is_major) => Self::$lancelot,
@@ -99,126 +59,35 @@ macro_rules! key_notations {
                 })
             }
         }
-
-
-        impl TryFrom<(u8, bool)> for Traditional {
-            type Error = ();
-            fn try_from(value: (u8, bool)) -> Result<Self, Self::Error> {
-                Ok(match value {
-                    $(
-                        ($num, $is_major) => Self::$traditional,
-                    )*
-                    _ => return Err(())
-                })
-            }
-        }
-
-        impl ToString for Lancelot {
-            fn to_string(&self) -> String {
-                match self {
-                    $(
-                        Self::$lancelot => format!("{}{}", $num, if !$is_major { "A"} else {"B"}),
-                    )*
-                }
-            }
-        }
-
-
     };
-}
-
-impl TryFrom<(u8, bool)> for OpenKey {
-    type Error = ();
-    fn try_from(value: (u8, bool)) -> Result<Self, Self::Error> {
-        // OpenKey is offsetted by five, let's do it manual
-        Ok(match value {
-            (1, false) => Self::OneM,
-            (1, true) => Self::OneD,
-            (2, false) => Self::TwoM,
-            (2, true) => Self::TwoD,
-            (3, false) => Self::ThreeM,
-            (3, true) => Self::ThreeD,
-            (4, false) => Self::FourM,
-            (4, true) => Self::FourD,
-            (5, false) => Self::FiveM,
-            (5, true) => Self::FiveD,
-            (6, false) => Self::SixM,
-            (6, true) => Self::SixD,
-            (7, false) => Self::SevenM,
-            (7, true) => Self::SevenD,
-            (8, false) => Self::EightM,
-            (8, true) => Self::EightD,
-            (9, false) => Self::NineM,
-            (9, true) => Self::NineD,
-            (10, false) => Self::TenM,
-            (10, true) => Self::TenD,
-            (11, false) => Self::ElevenM,
-            (11, true) => Self::ElevenD,
-            (12, false) => Self::TwelveM,
-            (12, true) => Self::TwelveD,
-            _ => return Err(()),
-        })
-    }
-}
-
-impl ToString for OpenKey {
-    fn to_string(&self) -> String {
-        match self {
-            OpenKey::SixM => "6m",
-            OpenKey::SixD => "6d",
-            OpenKey::SevenM => "7m",
-            OpenKey::SevenD => "7d",
-            OpenKey::EightM => "8m",
-            OpenKey::EightD => "8d",
-            OpenKey::NineM => "9m",
-            OpenKey::NineD => "9d",
-            OpenKey::TenM => "10m",
-            OpenKey::TenD => "10d",
-            OpenKey::ElevenM => "11m",
-            OpenKey::ElevenD => "11d",
-            OpenKey::TwelveM => "12m",
-            OpenKey::TwelveD => "12d",
-            OpenKey::OneM => "1m",
-            OpenKey::OneD => "1d",
-            OpenKey::TwoM => "2m",
-            OpenKey::TwoD => "2d",
-            OpenKey::ThreeM => "3m",
-            OpenKey::ThreeD => "3d",
-            OpenKey::FourM => "4m",
-            OpenKey::FourD => "4d",
-            OpenKey::FiveM => "5m",
-            OpenKey::FiveD => "5d",
-        }
-        .to_string()
-    }
 }
 
 // Generate Lancelot, OpenKey and Traditional enums with all From<_> traits
 key_notations! {
-   (1, false, OneA, SixM, AFlatMinor),       // Abm | A♭m  | G#m
-   (1, true, OneB, SixD, BMajor),            // B
-   (2, false, TwoA, SevenM, EFlatMinor),     // Ebm | E♭m
-   (2, true, TwoB, SevenD, FSharpMajor),     // F# | Gb | G♭
-   (3, false, ThreeA, EightM, BFlatMinor),   // Bbm
-   (3, true, ThreeB, EightD, DFlatMajor),    // Db | D♭
-   (4, false, FourA, NineM, FMinor),         // Fm
-   (4, true, FourB, NineD, AFlatMajor),      // Ab | A♭
-   (5, false, FiveA, TenM, CMinor),          // Cm
-   (5, true, FiveB, TenD, EFlatMajor),       // Eb | E♭
-   (6, false, SixA, ElevenM, GMinor),        // Gm
-   (6, true, SixB, ElevenD, BFlatMajor),     // Bb | B♭
-   (7, false, SevenA, TwelveM, DMinor),      // Dm
-   (7, true, SevenB, TwelveD, FMajor),       // F
-   (8, false, EightA, OneM, AMinor),         // Am
-   (8, true, EightB, OneD, CMajor),          // C
-   (9, false, NineA, TwoM, EMinor),          // Em
-   (9, true, NineB, TwoD, GMajor),           // G
-   (10, false, TenA, ThreeM, BMinor),        // Bm | Cb | C♭
-   (10, true, TenB, ThreeD, DMajor),         // D
-   (11, false, ElevenA, FourM, FSharpMinor), // F#m
-   (11, true, ElevenB, FourD, AMajor),       // A
-   (12, false, TwelveA, FiveM, DFlatMinor),  // Dbm | D♭m | C#m
-   (12, true, TwelveB, FiveD, EMajor),       // E
+   (1, false,  OneA,    "1A",  "6M",  "Abm"), // Abm | A♭m  | G#m
+   (1, true,   OneB,    "1B",  "6D",  "B"),   // B
+   (2, false,  TwoA,    "2A",  "7M",  "Ebm"), // Ebm | E♭m
+   (2, true,   TwoB,    "2B",  "7D",  "F#"),  // F# | Gb | G♭
+   (3, false,  ThreeA,  "3A",  "8M",  "Bbm"), // Bbm
+   (3, true,   ThreeB,  "3B",  "8D",  "Db"),  // Db | D♭
+   (4, false,  FourA,   "4A",  "9M",  "Fm"),  // Fm
+   (4, true,   FourB,   "4B",  "9D",  "Ab"),  // Ab | A♭
+   (5, false,  FiveA,   "5A",  "10M", "Cm"),  // Cm
+   (5, true,   FiveB,   "5B",  "10D", "Eb"),  // Eb | E♭
+   (6, false,  SixA,    "6A",  "11M", "Gm"),  // Gm
+   (6, true,   SixB,    "6B",  "11D", "Bb"),  // Bb | B♭
+   (7, false,  SevenA,  "7A",  "12M", "Dm"),  // Dm
+   (7, true,   SevenB,  "7B",  "12D", "F"),   // F
+   (8, false,  EightA,  "8A",  "1M",  "Am"),  // Am
+   (8, true,   EightB,  "8B",  "1D",  "C"),   // C
+   (9, false,  NineA,   "9A",  "2M",  "Em"),  // Em
+   (9, true,   NineB,   "9B",  "2D",  "G"),   // G
+   (10, false, TenA,    "10A", "3M",  "Bm"),  // Bm | Cb | C♭
+   (10, true,  TenB,    "10B", "3D",  "D"),   // D
+   (11, false, ElevenA, "11A", "4M",  "F#m"), // F#m
+   (11, true,  ElevenB, "11B", "4D",  "A"),   // A
+   (12, false, TwelveA, "12A", "5M",  "Dbm"), // Dbm | D♭m | C#m
+   (12, true,  TwelveB, "12B", "5D",  "E"),   // E
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -285,28 +154,6 @@ impl Token {
     }
 }
 
-enum KeyNotationInner {
-    Traditional(Traditional),
-    OpenKey(OpenKey),
-    Lancelot(Lancelot),
-}
-macro_rules! impl_from_notation_inner_for {
-    ($type:ident) => {
-        impl From<KeyNotationInner> for $type {
-            fn from(v: KeyNotationInner) -> Self {
-                match v {
-                    KeyNotationInner::Traditional(t) => t.into(),
-                    KeyNotationInner::OpenKey(t) => t.into(),
-                    KeyNotationInner::Lancelot(t) => t.into(),
-                }
-            }
-        }
-    };
-}
-impl_from_notation_inner_for!(OpenKey);
-impl_from_notation_inner_for!(Traditional);
-impl_from_notation_inner_for!(Lancelot);
-
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum KeyNotationType {
     Traditional,
@@ -324,12 +171,12 @@ enum ParserState {
     AlphabeticSharp(Alphabetic),
     AlphabeticSharpMinor(Alphabetic),
     AlphabeticMinor(Alphabetic),
-    CompleteLancelot(Lancelot),
-    CompleteOpenKey(OpenKey),
+    Complete(Lancelot),
 }
 
 pub struct KeyNotation {
-    inner: KeyNotationInner,
+    r#type: KeyNotationType,
+    lancelot: Lancelot
 }
 
 impl KeyNotation {
@@ -355,9 +202,10 @@ impl KeyNotation {
         }
 
         macro_rules! ok_traditional {
-            ($traditional:expr) => {
+            ($lancelot:ident) => {
                 return Ok(Self {
-                    inner: KeyNotationInner::Traditional($traditional),
+                    type: KeyNotationType::Traditional,
+                    lancelot: Lancelot::$lancelot 
                 })
             };
         }
@@ -371,7 +219,8 @@ impl KeyNotation {
         macro_rules! ok_self_lancelot {
             ($lancelot:expr) => {
                 return Ok(Self {
-                    inner: KeyNotationInner::Lancelot($lancelot),
+                    r#type: KeyNotationType::Lancelot,
+                    lancelot: $lancelot
                 })
             };
         }
@@ -399,13 +248,13 @@ impl KeyNotation {
                         match alphabetic {
                             Alphabetic::A => {
                                 // Lancelot minor
-                                switch_state!(ParserState::CompleteLancelot(
+                                switch_state!(ParserState::Complete(
                                     (number, false).try_into().unwrap(),
                                 ))
                             }
                             Alphabetic::B => {
                                 // Lancelot major
-                                switch_state!(ParserState::CompleteLancelot(
+                                switch_state!(ParserState::Complete(
                                     (number, true).try_into().unwrap(),
                                 ))
                             }
@@ -444,8 +293,7 @@ impl KeyNotation {
                     }
                 },
 
-                ParserState::CompleteLancelot(lancelot) => ok_self_lancelot!(lancelot),
-                ParserState::CompleteOpenKey(open_key) => ok_open_key!(open_key),
+                ParserState::Complete(lancelot) => ok_self_lancelot!(lancelot),
                 ParserState::AlphabeticFlat(key) => match t {
                     Token::Number(_) => return Err("Illegal Number following alphabetic flat"),
                     Token::Alphabetic(alphabetic) => match alphabetic {
@@ -472,13 +320,13 @@ impl KeyNotation {
         match state {
             ParserState::Init => Err("No tokens"),
             ParserState::Alphabetic(alphabetic) => match alphabetic {
-                Alphabetic::A => ok_traditional!(Traditional::AMajor),
-                Alphabetic::B => ok_traditional!(Traditional::BMajor),
-                Alphabetic::C => ok_traditional!(Traditional::CMajor),
-                Alphabetic::D => ok_traditional!(Traditional::DMajor),
-                Alphabetic::E => ok_traditional!(Traditional::EMajor),
-                Alphabetic::F => ok_traditional!(Traditional::FMajor),
-                Alphabetic::G => ok_traditional!(Traditional::GMajor),
+                Alphabetic::A => ok_traditional!(ElevenB), 
+                Alphabetic::B => ok_traditional!(OneB),
+                Alphabetic::C => ok_traditional!(EightB),
+                Alphabetic::D => ok_traditional!(TenB),
+                Alphabetic::E => ok_traditional!(TwelveB),
+                Alphabetic::F => ok_traditional!(SevenB),
+                Alphabetic::G => ok_traditional!(NineB),
                 Alphabetic::M => Err("M is not a valid key notation"),
             },
             ParserState::Number(_) => Err("Missing major or minor indicator (A,B,D,M)"),
@@ -503,8 +351,7 @@ impl KeyNotation {
                 Alphabetic::G => not_implemented!(),
                 Alphabetic::M => not_implemented!(),
             },
-            ParserState::CompleteLancelot(lancelot) => ok_self_lancelot!(lancelot),
-            ParserState::CompleteOpenKey(open_key) => ok_open_key!(open_key),
+            ParserState::Complete(lancelot) => ok_self_lancelot!(lancelot),
             ParserState::AlphabeticFlatMinor(alphabetic) => match alphabetic {
                 Alphabetic::A => ok_traditional!(Traditional::AFlatMinor),
                 Alphabetic::B => ok_traditional!(Traditional::BFlatMinor),
@@ -558,6 +405,7 @@ impl KeyNotation {
         self.inner
     }
 }
+
 
 macro_rules! impl_from_notation_for {
     ($type:ident) => {
@@ -685,3 +533,4 @@ mod test {
         }
     }
 }
+*/
