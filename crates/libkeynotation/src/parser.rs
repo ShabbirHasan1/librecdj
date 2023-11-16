@@ -1,4 +1,4 @@
-use crate::ChromaticKey;
+use crate::Key;
 
 use tracing::debug;
 
@@ -87,7 +87,7 @@ enum ParserState {
 
 pub struct Parser {
     notation_type: NotationType,
-    chromatic: ChromaticKey,
+    chromatic: Key,
 }
 
 impl Parser {
@@ -116,7 +116,7 @@ impl Parser {
             ($chromatic:ident) => {
                 return Ok(Self {
                     notation_type: NotationType::Traditional,
-                    chromatic: ChromaticKey::$chromatic,
+                    chromatic: Key::$chromatic,
                 })
             };
         }
@@ -146,7 +146,7 @@ impl Parser {
                                 // Lancelot minor
                                 return Ok(Self {
                                     notation_type: NotationType::Lancelot,
-                                    chromatic: ChromaticKey::from_lancelot_number(number * 2 - 1)
+                                    chromatic: Key::from_lancelot_number(number * 2 - 1)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
@@ -154,7 +154,7 @@ impl Parser {
                                 // Lancelot major
                                 return Ok(Self {
                                     notation_type: NotationType::Lancelot,
-                                    chromatic: ChromaticKey::from_lancelot_number(number * 2)
+                                    chromatic: Key::from_lancelot_number(number * 2)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
@@ -164,7 +164,7 @@ impl Parser {
                                 println!("number={number}");
                                 return Ok(Self {
                                     notation_type: NotationType::OpenKey,
-                                    chromatic: ChromaticKey::from_open_key_number(number * 2 - 1)
+                                    chromatic: Key::from_open_key_number(number * 2 - 1)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
@@ -173,7 +173,7 @@ impl Parser {
                                 let number = (number + 6).rem_euclid(12) + 1;
                                 return Ok(Self {
                                     notation_type: NotationType::OpenKey,
-                                    chromatic: ChromaticKey::from_open_key_number(number * 2)
+                                    chromatic: Key::from_open_key_number(number * 2)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
@@ -293,7 +293,7 @@ impl Parser {
     pub fn notation_type(&self) -> NotationType {
         self.notation_type
     }
-    pub fn chromatic(&self) -> ChromaticKey {
+    pub fn chromatic(&self) -> Key {
         self.chromatic
     }
 }
@@ -301,7 +301,7 @@ impl Parser {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::ChromaticKey;
+    use crate::Key;
     use test_log::test;
 
     #[test]
@@ -339,60 +339,60 @@ mod test {
     #[test]
     fn parse_from_string() {
         macro_rules! test_case {
-            ($str:expr, NotationType::$t:ident, ChromaticKey::$l:ident) => {{
+            ($str:expr, NotationType::$t:ident, Key::$l:ident) => {{
                 let notation = Parser::try_from_string($str).expect("Failed parsing");
                 assert_eq!(notation.notation_type(), NotationType::$t);
 
-                assert_eq!(notation.chromatic(), ChromaticKey::$l);
+                assert_eq!(notation.chromatic(), Key::$l);
             }};
         }
-        test_case!("1A", NotationType::Lancelot, ChromaticKey::GSharpMinor);
-        test_case!("1A", NotationType::Lancelot, ChromaticKey::GSharpMinor);
-        test_case!("1B", NotationType::Lancelot, ChromaticKey::BMajor);
-        test_case!("F#m", NotationType::Traditional, ChromaticKey::FSharpMinor);
-        test_case!("1D", NotationType::OpenKey, ChromaticKey::CMajor);
-        test_case!("Abm", NotationType::Traditional, ChromaticKey::GSharpMinor);
-        test_case!("A♭m", NotationType::Traditional, ChromaticKey::GSharpMinor);
-        test_case!("G#m", NotationType::Traditional, ChromaticKey::GSharpMinor);
-        test_case!("B", NotationType::Traditional, ChromaticKey::BMajor);
-        test_case!("Ebm", NotationType::Traditional, ChromaticKey::EFlatMinor);
-        test_case!("E♭m", NotationType::Traditional, ChromaticKey::EFlatMinor);
-        test_case!("F#", NotationType::Traditional, ChromaticKey::FSharpMajor);
-        test_case!("Gb", NotationType::Traditional, ChromaticKey::FSharpMajor);
-        test_case!("G♭", NotationType::Traditional, ChromaticKey::FSharpMajor);
-        test_case!("Bbm", NotationType::Traditional, ChromaticKey::BFlatMinor);
-        test_case!("Db", NotationType::Traditional, ChromaticKey::DFlatMajor);
-        test_case!("D♭", NotationType::Traditional, ChromaticKey::DFlatMajor);
-        test_case!("Fm", NotationType::Traditional, ChromaticKey::FMinor);
-        test_case!("Ab", NotationType::Traditional, ChromaticKey::AFlatMajor);
-        test_case!("A♭", NotationType::Traditional, ChromaticKey::AFlatMajor);
-        test_case!("Cm", NotationType::Traditional, ChromaticKey::CMinor);
-        test_case!("Eb", NotationType::Traditional, ChromaticKey::EFlatMajor);
-        test_case!("E♭", NotationType::Traditional, ChromaticKey::EFlatMajor);
-        test_case!("Gm", NotationType::Traditional, ChromaticKey::GMinor);
-        test_case!("Bb", NotationType::Traditional, ChromaticKey::BFlatMajor);
-        test_case!("B♭", NotationType::Traditional, ChromaticKey::BFlatMajor);
-        test_case!("Dm", NotationType::Traditional, ChromaticKey::DMinor);
-        test_case!("F", NotationType::Traditional, ChromaticKey::FMajor);
-        test_case!("Am", NotationType::Traditional, ChromaticKey::AMinor);
-        test_case!("C", NotationType::Traditional, ChromaticKey::CMajor);
-        test_case!("Em", NotationType::Traditional, ChromaticKey::EMinor);
-        test_case!("G", NotationType::Traditional, ChromaticKey::GMajor);
-        test_case!("Bm", NotationType::Traditional, ChromaticKey::BMinor);
-        test_case!("Cb", NotationType::Traditional, ChromaticKey::BMinor);
-        test_case!("C♭", NotationType::Traditional, ChromaticKey::BMinor);
-        test_case!("D", NotationType::Traditional, ChromaticKey::DMajor);
-        test_case!("F#m", NotationType::Traditional, ChromaticKey::FSharpMinor);
-        test_case!("A", NotationType::Traditional, ChromaticKey::AMajor);
-        test_case!("Dbm", NotationType::Traditional, ChromaticKey::CSharpMinor);
-        test_case!("D♭m", NotationType::Traditional, ChromaticKey::CSharpMinor);
-        test_case!("C#m", NotationType::Traditional, ChromaticKey::CSharpMinor);
-        test_case!("E", NotationType::Traditional, ChromaticKey::EMajor);
+        test_case!("1A", NotationType::Lancelot, Key::GSharpMinor);
+        test_case!("1A", NotationType::Lancelot, Key::GSharpMinor);
+        test_case!("1B", NotationType::Lancelot, Key::BMajor);
+        test_case!("F#m", NotationType::Traditional, Key::FSharpMinor);
+        test_case!("1D", NotationType::OpenKey, Key::CMajor);
+        test_case!("Abm", NotationType::Traditional, Key::GSharpMinor);
+        test_case!("A♭m", NotationType::Traditional, Key::GSharpMinor);
+        test_case!("G#m", NotationType::Traditional, Key::GSharpMinor);
+        test_case!("B", NotationType::Traditional, Key::BMajor);
+        test_case!("Ebm", NotationType::Traditional, Key::EFlatMinor);
+        test_case!("E♭m", NotationType::Traditional, Key::EFlatMinor);
+        test_case!("F#", NotationType::Traditional, Key::FSharpMajor);
+        test_case!("Gb", NotationType::Traditional, Key::FSharpMajor);
+        test_case!("G♭", NotationType::Traditional, Key::FSharpMajor);
+        test_case!("Bbm", NotationType::Traditional, Key::BFlatMinor);
+        test_case!("Db", NotationType::Traditional, Key::DFlatMajor);
+        test_case!("D♭", NotationType::Traditional, Key::DFlatMajor);
+        test_case!("Fm", NotationType::Traditional, Key::FMinor);
+        test_case!("Ab", NotationType::Traditional, Key::AFlatMajor);
+        test_case!("A♭", NotationType::Traditional, Key::AFlatMajor);
+        test_case!("Cm", NotationType::Traditional, Key::CMinor);
+        test_case!("Eb", NotationType::Traditional, Key::EFlatMajor);
+        test_case!("E♭", NotationType::Traditional, Key::EFlatMajor);
+        test_case!("Gm", NotationType::Traditional, Key::GMinor);
+        test_case!("Bb", NotationType::Traditional, Key::BFlatMajor);
+        test_case!("B♭", NotationType::Traditional, Key::BFlatMajor);
+        test_case!("Dm", NotationType::Traditional, Key::DMinor);
+        test_case!("F", NotationType::Traditional, Key::FMajor);
+        test_case!("Am", NotationType::Traditional, Key::AMinor);
+        test_case!("C", NotationType::Traditional, Key::CMajor);
+        test_case!("Em", NotationType::Traditional, Key::EMinor);
+        test_case!("G", NotationType::Traditional, Key::GMajor);
+        test_case!("Bm", NotationType::Traditional, Key::BMinor);
+        test_case!("Cb", NotationType::Traditional, Key::BMinor);
+        test_case!("C♭", NotationType::Traditional, Key::BMinor);
+        test_case!("D", NotationType::Traditional, Key::DMajor);
+        test_case!("F#m", NotationType::Traditional, Key::FSharpMinor);
+        test_case!("A", NotationType::Traditional, Key::AMajor);
+        test_case!("Dbm", NotationType::Traditional, Key::CSharpMinor);
+        test_case!("D♭m", NotationType::Traditional, Key::CSharpMinor);
+        test_case!("C#m", NotationType::Traditional, Key::CSharpMinor);
+        test_case!("E", NotationType::Traditional, Key::EMajor);
 
         test_case!(
             "1A (Abm)",
             NotationType::Lancelot,
-            ChromaticKey::GSharpMinor
+            Key::GSharpMinor
         );
     }
 

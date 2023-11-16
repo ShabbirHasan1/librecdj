@@ -3,12 +3,12 @@ mod parser;
 
 //use parser::KeyNotationType;
 
-pub use crate::notations::ChromaticKey;
+pub use crate::notations::Key;
 pub use crate::parser::Parser;
 
 /*
 pub struct KeyNotation {
-    chromatic: ChromaticKey,
+    chromatic: Key,
     notation_type: KeyNotationType,
 }
 impl KeyNotation {
@@ -25,7 +25,7 @@ impl KeyNotation {
         self.notation_type
     }
 
-    pub fn chromatic_key(&self) -> ChromaticKey {
+    pub fn key(&self) -> Key {
         self.chromatic
     }
 

@@ -2,16 +2,16 @@ pub fn wrap(number: i32) -> i32 {
     (number - 1).rem_euclid(24) + 1
 }
 
-macro_rules! generate_chromatic_key {
+macro_rules! generate_key {
     ($(($chromatic_num: tt, $open_key_num: tt, $chromatic: ident, $chromatic_str: tt, $lancelot_str: tt, $open_key_str: tt),)*) => {
         #[derive(Debug, PartialEq, Clone, Copy)]
-        pub enum ChromaticKey {
+        pub enum Key {
             $(
                 $chromatic
             ),*
         }
 
-        impl ChromaticKey {
+        impl Key {
             pub fn from_number(number: u8) -> Result<Self, ()> {
                 Ok(match number {
                     $(
@@ -33,7 +33,7 @@ macro_rules! generate_chromatic_key {
                 }
             }
 
-            pub fn from_open_key_number(number: u8) -> Result<Self, ()> {
+            pub fn from_open_key(number: u8, is_major: bool) -> Result<Self, ()> {
                 Ok(match number {
                     $(
                         $open_key_num => Self::$chromatic,
@@ -74,10 +74,10 @@ macro_rules! generate_chromatic_key {
             }
 
             pub fn transpose_semitones(&self, semitones: i32) -> Self {
-                Self::from_number_wrapping(self.number() as i32 + semitones)
+                Self::from_number_wrapping(self.number() as i32 + semitones * 2)
             }
              pub fn transpose_factor(&self, factor: f32) -> Self {
-                Self::from_number_wrapping(self.number() as i32 + factor_to_semitones(factor) * 2)
+                Self::from_number_wrapping(self.number() as i32 + factor_to_semitones(factor))
             }
 
 
@@ -108,7 +108,7 @@ macro_rules! generate_chromatic_key {
             }
         }
 
-        impl std::fmt::Display for ChromaticKey {
+        impl std::fmt::Display for Key {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 write!(f, "{}", self.chromatic())
             }
@@ -119,12 +119,12 @@ macro_rules! generate_chromatic_key {
 - First column describes the chromatic ordering. This is helpful for semitone tansposing.
 - Second column describes the open key ordering. This is helpful for
 circle of fifths/knowing which keys are harmonic to each other.
-- Third colum is the identifier of the ChromaticKey enum variant
+- Third colum is the identifier of the Key enum variant
 - Fourth column is the string representation of the chromatic key variant
 - Sixth column is the lancelot string representation
 - Seventh column is the open key string representation
 */
-generate_chromatic_key! {
+generate_key! {
     (1,   1, CMajor,       "C",   "8B",  "1d"),
     (2,  15, DFlatMajor,   "Db",  "3B",  "8d"),
     (3,   5, DMajor,       "D",   "10B", "3d"),
@@ -162,32 +162,32 @@ mod test {
 
     #[test]
     fn from_number() {
-        assert_eq!(ChromaticKey::from_number_wrapping(0), ChromaticKey::BMinor);
-        assert_eq!(ChromaticKey::from_number_wrapping(1), ChromaticKey::CMajor);
+        assert_eq!(Key::from_number_wrapping(0), Key::BMinor);
+        assert_eq!(Key::from_number_wrapping(1), Key::CMajor);
         assert_eq!(
-            ChromaticKey::from_number_wrapping(2),
-            ChromaticKey::DFlatMajor
+            Key::from_number_wrapping(2),
+            Key::DFlatMajor
         );
-        assert_eq!(ChromaticKey::from_number_wrapping(3), ChromaticKey::DMajor);
+        assert_eq!(Key::from_number_wrapping(3), Key::DMajor);
         assert_eq!(
-            ChromaticKey::from_number_wrapping(23),
-            ChromaticKey::BFlatMinor
+            Key::from_number_wrapping(23),
+            Key::BFlatMinor
         );
-        assert_eq!(ChromaticKey::from_number_wrapping(24), ChromaticKey::BMinor);
-        assert_eq!(ChromaticKey::from_number_wrapping(25), ChromaticKey::CMajor);
+        assert_eq!(Key::from_number_wrapping(24), Key::BMinor);
+        assert_eq!(Key::from_number_wrapping(25), Key::CMajor);
     }
 
     #[test]
     fn test_transpose_semitones() {
-        let root = ChromaticKey::from_number_wrapping(1);
+        let root = Key::from_number_wrapping(1);
         println!("root={root:?}");
-        assert_eq!(root.transpose_semitones(24), root);
-        assert_eq!(root.transpose_semitones(1), ChromaticKey::DFlatMajor);
+        assert_eq!(root.transpose_semitones(12), root);
+        assert_eq!(root.transpose_semitones(1), Key::DMajor);
     }
 
     #[test]
     fn test_transpose_factor() {
-        let root = ChromaticKey::CMajor;
+        let root = Key::CMajor;
         println!("root={root:?}");
 
         assert_eq!(root.transpose_factor(2.0), root);
