@@ -1,16 +1,16 @@
 mod notations;
 mod parser;
 
-use parser::KeyNotationType;
+//use parser::KeyNotationType;
 
 pub use crate::notations::ChromaticKey;
 pub use crate::parser::Parser;
 
+/*
 pub struct KeyNotation {
     chromatic: ChromaticKey,
     notation_type: KeyNotationType,
 }
-
 impl KeyNotation {
     pub fn try_from(string: &str) -> Result<Self, &str> {
         let parser = Parser::try_from_string(string)?;
@@ -40,3 +40,4 @@ impl KeyNotation {
         self.chromatic.lancelot()
     }
 }
+*/
