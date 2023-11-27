@@ -1,3 +1,4 @@
+use libkeynotation::Key;
 use lofty::{ItemKey, LoftyError, Probe, Tag, TagExt, TaggedFileExt};
 use std::path::Path;
 
@@ -87,11 +88,20 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
 
     let bpm: f32 = get_tag_string!(ItemKey::Bpm).parse::<f32>().unwrap_or(0.0);
 
+    let key = {
+        let initial_key = get_tag_string!(ItemKey::InitialKey);
+
+        match Key::from_string(&initial_key) {
+            Ok(key) => key.lancelot(),
+            Err(_) => initial_key,
+        }
+    };
+
     let metadata = Metadata {
         artist: get_tag_string!(ItemKey::TrackArtist),
         title: get_tag_string!(ItemKey::TrackTitle),
         bpm,
-        key: get_tag_string!(ItemKey::InitialKey),
+        key,
         comment: get_tag_string!(ItemKey::Comment),
         mood: get_tag_string!(ItemKey::Mood),
     };
