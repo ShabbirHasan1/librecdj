@@ -300,7 +300,7 @@ mod test {
     use test_log::test;
 
     #[test]
-    fn token_parsing() {
+    fn test_token_parsing() {
         assert_eq!(
             Token::try_from_char('a'),
             Some(Token::Alphabetic(Alphabetic::A))
@@ -337,7 +337,7 @@ mod test {
     }
 
     #[test]
-    fn parse_from_string() {
+    fn test_parse_from_string() {
         macro_rules! test_case {
             ($str:expr, NotationType::$t:ident, Key::$l:ident) => {{
                 let notation = KeyParser::try_from_string($str).expect("Failed parsing");
@@ -399,30 +399,30 @@ mod test {
     }
 
     #[test]
-    fn lancelot() {
+    fn test_parse_lancelot_string() {
         let test_cases: Vec<String> = (1..13)
             .flat_map(|i| [format!("{}A", i), format!("{}B", i)])
             .collect();
         for t in &test_cases {
             let parsed = KeyParser::try_from_string(t).expect("Failed parsing");
+            assert_eq!(parsed.notation_type(), NotationType::Lancelot);
             assert_eq!(parsed.key().lancelot().to_string(), t.to_string());
         }
     }
     #[test]
-    fn open_key() {
+    fn test_parse_open_key_string() {
         assert_eq!(
             KeyParser::try_from_string("1m").unwrap().key().open_key(),
             "1m"
         );
-        /*
         let test_cases: Vec<String> = (1..13)
             .flat_map(|i| [format!("{}m", i), format!("{}d", i)])
             .collect();
         for t in &test_cases {
-            let parsed = Parser::try_from_string(t).expect("Failed parsing key");
+            println!("testing {}", t);
+            let parsed = KeyParser::try_from_string(t).expect("Failed parsing key");
             assert_eq!(parsed.notation_type(), NotationType::OpenKey);
             assert_eq!(parsed.key().open_key(), t.to_string());
         }
-        */
     }
 }
