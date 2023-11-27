@@ -8,6 +8,7 @@
 ### libkeynotation
 - initial release
 - fix panic because of overseen todo!
+- implement transposing
 
 ### libmetadata
 - initial release
