@@ -1,13 +1,43 @@
-use libkeynotation::Key;
+pub use libkeynotation::Key;
 use lofty::{ItemKey, LoftyError, Probe, Tag, TagExt, TaggedFileExt};
 use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub enum KeyContainer {
+    Parsed(Key),
+    Unparsed(String),
+}
+
+impl Default for KeyContainer {
+    fn default() -> Self {
+        Self::Unparsed("".to_string())
+    }
+}
+
+impl KeyContainer {
+    pub fn from_string(s: &str) -> Self {
+        match Key::from_string(s) {
+            Ok(key) => Self::Parsed(key),
+            Err(()) => Self::Unparsed(s.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for KeyContainer {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Parsed(key) => write!(f, "{}", key),
+            Self::Unparsed(s) => write!(f, "{}", s),
+        }
+    }
+}
 
 #[derive(Default, Debug, Clone)]
 pub struct Metadata {
     pub artist: String,
     pub title: String,
     pub bpm: f32,
-    pub key: String,
+    pub key: KeyContainer,
     pub comment: String,
     pub mood: String,
 }
@@ -24,7 +54,7 @@ impl Metadata {
         let mut artist: String = "".into();
         let mut title: String = "".into();
         let mut bpm: f32 = -1.0;
-        let mut key: String = "".into();
+        let mut key = KeyContainer::default();
         let mut comment: String = "".into();
         let mut mood: String = "".into();
 
@@ -48,7 +78,7 @@ impl Metadata {
                         return Err(format!("Line {}: Could not parse {} to a f32", i + 1, v))
                     }
                 },
-                "key" => key = v.into(),
+                "key" => key = KeyContainer::from_string(v.into()),
                 "mood" => mood = v.into(),
                 "comment" => comment = v.into(),
                 _ => return Err(format!("Line: {}: Invalid key: {}", i + 1, key)),
@@ -88,14 +118,7 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
 
     let bpm: f32 = get_tag_string!(ItemKey::Bpm).parse::<f32>().unwrap_or(0.0);
 
-    let key = {
-        let initial_key = get_tag_string!(ItemKey::InitialKey);
-
-        match Key::from_string(&initial_key) {
-            Ok(key) => key.lancelot(),
-            Err(_) => initial_key,
-        }
-    };
+    let key = KeyContainer::from_string(&get_tag_string!(ItemKey::InitialKey));
 
     let metadata = Metadata {
         artist: get_tag_string!(ItemKey::TrackArtist),
@@ -132,7 +155,7 @@ pub fn write_metadata(
     tag.insert_text(ItemKey::TrackArtist, metadata.artist.clone());
     tag.insert_text(ItemKey::TrackTitle, metadata.title.clone());
     tag.insert_text(ItemKey::Bpm, metadata.bpm.to_string());
-    tag.insert_text(ItemKey::InitialKey, metadata.key.clone());
+    tag.insert_text(ItemKey::InitialKey, metadata.key.to_string());
     tag.insert_text(ItemKey::Comment, metadata.comment.clone());
     tag.insert_text(ItemKey::Mood, metadata.mood.clone());
     tag.save_to_path(path)?;

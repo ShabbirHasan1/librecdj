@@ -116,15 +116,6 @@ macro_rules! generate_key {
 
     }
 }
-/*
-- First column describes the chromatic ordering. This is helpful for semitone tansposing.
-- Second column describes the open key ordering. This is helpful for
-circle of fifths/knowing which keys are harmonic to each other.
-- Third colum is the identifier of the Key enum variant
-- Fourth column is the string representation of the chromatic key variant
-- Sixth column is the lancelot string representation
-- Seventh column is the open key string representation
-*/
 
 generate_key! {
     (CMajor       ,  1,  8,  1,  true, "C"),
