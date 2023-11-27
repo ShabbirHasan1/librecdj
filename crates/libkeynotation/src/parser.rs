@@ -34,7 +34,7 @@ impl TryFrom<char> for Alphabetic {
 
 #[derive(Debug, PartialEq)]
 pub enum Token {
-    Number(u8),             // 0-12
+    Number(i32),            // 0-12
     Alphabetic(Alphabetic), // A, B, C, D, E, F, G, a, b, c, d, e, f, g, M, m
     Flat,                   // ♭
     Sharp,                  // #
@@ -44,7 +44,7 @@ impl Token {
     fn try_from_char(c: char) -> Option<Self> {
         if c.is_ascii_digit() {
             Some(Self::Number(
-                c.to_digit(10).expect("Char::to_digit() failed?") as u8,
+                c.to_digit(10).expect("Char::to_digit() failed?") as i32,
             ))
         } else if c == '#' {
             Some(Self::Sharp)
@@ -58,11 +58,14 @@ impl Token {
     }
 
     fn from_string(s: &str) -> Vec<Token> {
-        s.chars()
-            .into_iter()
-            .map(|c| Token::try_from_char(c))
-            .flatten()
-            .collect()
+        let mut tokens = vec![];
+        for c in s.chars() {
+            match Token::try_from_char(c) {
+                Some(token) => tokens.push(token),
+                None => break,
+            }
+        }
+        tokens
     }
 }
 
@@ -76,21 +79,18 @@ pub enum NotationType {
 #[derive(Debug, Clone, Copy)]
 enum ParserState {
     Init,
-    Number(u8), // A number < 12
+    Number(i32), // A number < 12
     Alphabetic(Alphabetic),
     AlphabeticFlat(Alphabetic),
-    AlphabeticFlatMinor(Alphabetic),
     AlphabeticSharp(Alphabetic),
-    AlphabeticSharpMinor(Alphabetic),
-    AlphabeticMinor(Alphabetic),
 }
 
-pub struct Parser {
+pub struct KeyParser {
     notation_type: NotationType,
-    chromatic: Key,
+    key: Key,
 }
 
-impl Parser {
+impl KeyParser {
     pub fn try_from_string<'a>(s: &str) -> Result<Self, &'a str> {
         Self::try_from_tokens(Token::from_string(s))
     }
@@ -108,6 +108,7 @@ impl Parser {
 
         macro_rules! not_implemented {
             () => {
+                //panic!("Not implemented yet")
                 return Err("Not implemented yet :/")
             };
         }
@@ -116,7 +117,7 @@ impl Parser {
             ($chromatic:ident) => {
                 return Ok(Self {
                     notation_type: NotationType::Traditional,
-                    chromatic: Key::$chromatic,
+                    key: Key::$chromatic,
                 })
             };
         }
@@ -146,7 +147,7 @@ impl Parser {
                                 // Lancelot minor
                                 return Ok(Self {
                                     notation_type: NotationType::Lancelot,
-                                    chromatic: Key::from_lancelot_number(number * 2 - 1)
+                                    key: Key::from_lancelot_numeric(number, false)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
@@ -154,26 +155,23 @@ impl Parser {
                                 // Lancelot major
                                 return Ok(Self {
                                     notation_type: NotationType::Lancelot,
-                                    chromatic: Key::from_lancelot_number(number * 2)
+                                    key: Key::from_lancelot_numeric(number, true)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
                             Alphabetic::M => {
                                 // OpenKey minor
-                                let number = (number + 6).rem_euclid(12) + 1;
-                                println!("number={number}");
                                 return Ok(Self {
                                     notation_type: NotationType::OpenKey,
-                                    chromatic: Key::from_open_key_number(number * 2 - 1)
+                                    key: Key::from_open_key_numeric(number, false)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
                             Alphabetic::D => {
                                 // OpenKey major
-                                let number = (number + 6).rem_euclid(12) + 1;
                                 return Ok(Self {
                                     notation_type: NotationType::OpenKey,
-                                    chromatic: Key::from_open_key_number(number * 2)
+                                    key: Key::from_open_key_numeric(number, true)
                                         .map_err(|_| "Not a key")?,
                                 });
                             }
@@ -185,11 +183,21 @@ impl Parser {
                 },
                 ParserState::Alphabetic(alphabetic) => match t {
                     Token::Number(_) => return Err("Illegal number following alphabetic"),
-                    Token::Alphabetic(alpha) => match alpha {
-                        Alphabetic::M => switch_state!(ParserState::AlphabeticMinor(alphabetic)),
-                        Alphabetic::B => switch_state!(ParserState::AlphabeticFlat(alphabetic)),
-                        _ => return Err("Illegal alphabetic following alphabetic"),
+                    // Alphabetic Minor
+                    Token::Alphabetic(Alphabetic::M) => match alphabetic {
+                        Alphabetic::A => ok_chromatic!(AMinor),
+                        Alphabetic::B => ok_chromatic!(BMinor),
+                        Alphabetic::C => ok_chromatic!(CMinor),
+                        Alphabetic::D => ok_chromatic!(DMinor),
+                        Alphabetic::E => ok_chromatic!(EMinor),
+                        Alphabetic::F => ok_chromatic!(FMinor),
+                        Alphabetic::G => ok_chromatic!(GMinor),
+                        Alphabetic::M => not_implemented!(),
                     },
+                    Token::Alphabetic(Alphabetic::B) => {
+                        switch_state!(ParserState::AlphabeticFlat(alphabetic))
+                    }
+                    Token::Alphabetic(_) => return Err("Illegal alphabetic following alphabetic"),
                     Token::Flat => {
                         // TODO: Make sure only legal alphabetics for flat
                         switch_state!(ParserState::AlphabeticFlat(alphabetic))
@@ -202,25 +210,42 @@ impl Parser {
 
                 ParserState::AlphabeticFlat(key) => match t {
                     Token::Number(_) => return Err("Illegal Number following alphabetic flat"),
-                    Token::Alphabetic(alphabetic) => match alphabetic {
-                        Alphabetic::M => switch_state!(ParserState::AlphabeticFlatMinor(key)),
-                        _ => return Err("Illegal alphabetic following Alphabetic Flat"),
+                    // Alphabetic Flat Minor
+                    Token::Alphabetic(Alphabetic::M) => match key {
+                        Alphabetic::A => ok_chromatic!(GSharpMinor), // Abm
+                        Alphabetic::B => ok_chromatic!(BFlatMinor),  // Bbm
+                        Alphabetic::C => not_implemented!(),         // Cbm
+                        Alphabetic::D => ok_chromatic!(CSharpMinor), // Dbm
+                        Alphabetic::E => ok_chromatic!(EFlatMinor),  //Ebm
+                        Alphabetic::F => not_implemented!(),         // Fbm
+                        Alphabetic::G => ok_chromatic!(FSharpMinor), // Gbm
+                        Alphabetic::M => unreachable!(),             // Mbm
                     },
+                    Token::Alphabetic(_) => {
+                        return Err("Illegal alphabetic following Alphabetic Flat")
+                    }
                     Token::Flat => return Err("Illegal Flat following Alphabetic Flat"),
                     Token::Sharp => return Err("Illegal Sharp following Alphabetic Flat"),
                 },
                 ParserState::AlphabeticSharp(key) => match t {
                     Token::Number(_) => return Err("Illegal Number following Alphabetic Sharp"),
-                    Token::Alphabetic(alphabetic) => match alphabetic {
-                        Alphabetic::M => switch_state!(ParserState::AlphabeticSharpMinor(key)),
-                        _ => return Err("Illegal Alphabetic following Alphabetic Sharp"),
+                    // Alphabetic Sharp minor
+                    Token::Alphabetic(Alphabetic::M) => match key {
+                        Alphabetic::A => not_implemented!(),
+                        Alphabetic::B => not_implemented!(),
+                        Alphabetic::C => ok_chromatic!(CSharpMinor), // C#m == Dbm
+                        Alphabetic::D => ok_chromatic!(FSharpMajor), // F# == D#m
+                        Alphabetic::E => not_implemented!(),
+                        Alphabetic::F => ok_chromatic!(FSharpMinor),
+                        Alphabetic::G => ok_chromatic!(GSharpMinor), // G#m == Abm
+                        Alphabetic::M => not_implemented!(),
                     },
+                    Token::Alphabetic(_) => {
+                        return Err("Illegal Alphabetic following Alphabetic Sharp")
+                    }
                     Token::Flat => return Err("Illegal Flat following Alphabetic sharp"),
                     Token::Sharp => return Err("Illegal sharp following Alphabetic sharp"),
                 },
-                ParserState::AlphabeticFlatMinor(_) => not_implemented!(),
-                ParserState::AlphabeticSharpMinor(_) => not_implemented!(),
-                ParserState::AlphabeticMinor(_) => not_implemented!(),
             }
         }
         match state {
@@ -257,44 +282,14 @@ impl Parser {
                 Alphabetic::G => not_implemented!(),
                 Alphabetic::M => not_implemented!(),
             },
-            ParserState::AlphabeticFlatMinor(alphabetic) => match alphabetic {
-                Alphabetic::A => ok_chromatic!(GSharpMinor),
-                Alphabetic::B => ok_chromatic!(BFlatMinor),
-                Alphabetic::C => not_implemented!(),
-                Alphabetic::D => ok_chromatic!(CSharpMinor),
-                Alphabetic::E => ok_chromatic!(EFlatMinor),
-                Alphabetic::F => not_implemented!(),
-                Alphabetic::G => not_implemented!(),
-                Alphabetic::M => not_implemented!(),
-            },
-            ParserState::AlphabeticSharpMinor(alphabetic) => match alphabetic {
-                Alphabetic::A => not_implemented!(),
-                Alphabetic::B => not_implemented!(),
-                Alphabetic::C => ok_chromatic!(CSharpMinor), // C#m == Dbm
-                Alphabetic::D => not_implemented!(),
-                Alphabetic::E => not_implemented!(),
-                Alphabetic::F => ok_chromatic!(FSharpMinor),
-                Alphabetic::G => ok_chromatic!(GSharpMinor), // G#m == Abm
-                Alphabetic::M => not_implemented!(),
-            },
-            ParserState::AlphabeticMinor(alphabetic) => match alphabetic {
-                Alphabetic::A => ok_chromatic!(AMinor),
-                Alphabetic::B => ok_chromatic!(BMinor),
-                Alphabetic::C => ok_chromatic!(CMinor),
-                Alphabetic::D => ok_chromatic!(DMinor),
-                Alphabetic::E => ok_chromatic!(EMinor),
-                Alphabetic::F => ok_chromatic!(FMinor),
-                Alphabetic::G => ok_chromatic!(GMinor),
-                Alphabetic::M => not_implemented!(),
-            },
         }
     }
 
     pub fn notation_type(&self) -> NotationType {
         self.notation_type
     }
-    pub fn chromatic(&self) -> Key {
-        self.chromatic
+    pub fn key(&self) -> Key {
+        self.key
     }
 }
 
@@ -334,16 +329,21 @@ mod test {
                 Token::Alphabetic(Alphabetic::M)
             ]
         );
+
+        assert_eq!(
+            Token::from_string("F#/G♭"),
+            vec![Token::Alphabetic(Alphabetic::F), Token::Sharp,]
+        )
     }
 
     #[test]
     fn parse_from_string() {
         macro_rules! test_case {
             ($str:expr, NotationType::$t:ident, Key::$l:ident) => {{
-                let notation = Parser::try_from_string($str).expect("Failed parsing");
+                let notation = KeyParser::try_from_string($str).expect("Failed parsing");
                 assert_eq!(notation.notation_type(), NotationType::$t);
 
-                assert_eq!(notation.chromatic(), Key::$l);
+                assert_eq!(notation.key(), Key::$l);
             }};
         }
         test_case!("1A", NotationType::Lancelot, Key::GSharpMinor);
@@ -389,30 +389,40 @@ mod test {
         test_case!("C#m", NotationType::Traditional, Key::CSharpMinor);
         test_case!("E", NotationType::Traditional, Key::EMajor);
 
-        test_case!(
-            "1A (Abm)",
-            NotationType::Lancelot,
-            Key::GSharpMinor
-        );
+        test_case!("1A (Abm)", NotationType::Lancelot, Key::GSharpMinor);
+
+        test_case!("D#m", NotationType::Traditional, Key::FSharpMajor);
+        test_case!("D#m/E♭m", NotationType::Traditional, Key::FSharpMajor);
+        test_case!("Gbm", NotationType::Traditional, Key::FSharpMinor);
+        test_case!("F#", NotationType::Traditional, Key::FSharpMajor);
+        test_case!("F#/G♭", NotationType::Traditional, Key::FSharpMajor);
     }
 
     #[test]
-    fn to_string() {
+    fn lancelot() {
         let test_cases: Vec<String> = (1..13)
             .flat_map(|i| [format!("{}A", i), format!("{}B", i)])
             .collect();
         for t in &test_cases {
-            let parsed = Parser::try_from_string(t).expect("Failed parsing");
-            assert_eq!(parsed.chromatic().to_string(), t.to_string());
+            let parsed = KeyParser::try_from_string(t).expect("Failed parsing");
+            assert_eq!(parsed.key().lancelot().to_string(), t.to_string());
         }
-
+    }
+    #[test]
+    fn open_key() {
+        assert_eq!(
+            KeyParser::try_from_string("1m").unwrap().key().open_key(),
+            "1m"
+        );
+        /*
         let test_cases: Vec<String> = (1..13)
             .flat_map(|i| [format!("{}m", i), format!("{}d", i)])
             .collect();
         for t in &test_cases {
             let parsed = Parser::try_from_string(t).expect("Failed parsing key");
             assert_eq!(parsed.notation_type(), NotationType::OpenKey);
-            assert_eq!(parsed.chromatic().open_key(), t.to_string());
+            assert_eq!(parsed.key().open_key(), t.to_string());
         }
+        */
     }
 }

@@ -4,7 +4,7 @@ mod parser;
 //use parser::KeyNotationType;
 
 pub use crate::notations::Key;
-pub use crate::parser::Parser;
+pub use crate::parser::KeyParser;
 
 /*
 pub struct KeyNotation {

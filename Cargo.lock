@@ -606,6 +606,7 @@ checksum = "348108ab3fba42ec82ff6e9564fc4ca0247bdccdc68dd8af9764bbc79c3c8ffb"
 name = "libmetadata"
 version = "0.1.0"
 dependencies = [
+ "libkeynotation",
  "lofty",
 ]
 

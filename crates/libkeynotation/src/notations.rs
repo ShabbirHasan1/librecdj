@@ -1,9 +1,11 @@
+use crate::KeyParser;
+
 pub fn wrap(number: i32) -> i32 {
-    (number - 1).rem_euclid(24) + 1
+    number.rem_euclid(24).abs()
 }
 
 macro_rules! generate_key {
-    ($(($chromatic_num: tt, $open_key_num: tt, $chromatic: ident, $chromatic_str: tt, $lancelot_str: tt, $open_key_str: tt),)*) => {
+    ($(($chromatic:tt, $chromatic_num: tt, $lancelot_num: tt, $open_key_num: tt, $is_major: tt, $chromatic_str: tt),)*) => {
         #[derive(Debug, PartialEq, Clone, Copy)]
         pub enum Key {
             $(
@@ -12,7 +14,10 @@ macro_rules! generate_key {
         }
 
         impl Key {
-            pub fn from_number(number: u8) -> Result<Self, ()> {
+            pub fn from_string(s: &str) -> Result<Self, ()> {
+                Ok(KeyParser::try_from_string(s).map_err(|_| ())?.key())
+            }
+            pub fn from_number(number: i32) -> Result<Self, ()> {
                 Ok(match number {
                     $(
                         $chromatic_num => Self::$chromatic,
@@ -22,10 +27,10 @@ macro_rules! generate_key {
             }
             pub fn from_number_wrapping(number: i32) -> Self {
                 let number = wrap(number);
-                Self::from_number(number.abs() as u8).expect("unreachable")
+                Self::from_number(number).expect("unreachable")
             }
 
-            pub fn number(&self) -> u8 {
+            pub fn number(&self) -> i32 {
                 match self {
                     $(
                         Self::$chromatic => $chromatic_num
@@ -33,51 +38,64 @@ macro_rules! generate_key {
                 }
             }
 
-            pub fn from_open_key(number: u8, is_major: bool) -> Result<Self, ()> {
-                Ok(match number {
+            pub fn from_open_key_numeric(number: i32, is_major: bool) -> Result<Self, ()> {
+                Ok(match (number, is_major) {
                     $(
-                        $open_key_num => Self::$chromatic,
+                       ($open_key_num, $is_major) => Self::$chromatic,
                     )*
                     _ => return Err(())
                 })
 
             }
 
-            pub fn from_open_key_number_wrapping(number: i32) -> Result<Self, ()> {
+            pub fn from_open_key_numeric_wrapping(number: i32, is_major: bool) -> Result<Self, ()> {
                 let number = wrap(number);
-                Self::from_open_key_number(number as u8)
+                Self::from_open_key_numeric(number, is_major)
             }
 
-            pub fn open_key_number(&self) -> u8 {
+            pub fn open_key_numeric(&self) -> (i32, bool) {
                 match self {
                     $(
-                        Self::$chromatic => $open_key_num
+                        Self::$chromatic => ($open_key_num, $is_major)
                     ),*
                 }
             }
 
-            pub fn from_lancelot_number(number: u8) -> Result<Self, ()> {
+            pub fn from_lancelot_numeric(number: i32, is_major: bool) -> Result<Self, ()> {
                 if number > 24 {
-                    return Err(());
                 }
-                Self::from_lancelot_number_wrapping(number as i32 + 6)
+                Ok(match (number, is_major) {
+                    $(
+                       ($lancelot_num, $is_major) => Self::$chromatic,
+                    )*
+                    _ => return Err(())
+                })
 
             }
 
-            pub fn from_lancelot_number_wrapping(number: i32) -> Result<Self, ()> {
-                let number = wrap(number);
-                Self::from_open_key_number_wrapping(number as i32 + 6)
+            pub fn from_lancelot_numeric_wrapping(number: i32, is_major: bool) -> Result<Self, ()> {
+                Self::from_lancelot_numeric(wrap(number), is_major)
             }
 
-            pub fn lancelot_number(&self) -> u8 {
-                wrap(self.number() as i32 + 6) as u8
+            pub fn lancelot_numeric(&self) -> (i32, bool) {
+                match self {
+                    $(
+                        Self::$chromatic => ($lancelot_num, $is_major)
+                    ),*
+                }
             }
 
             pub fn transpose_semitones(&self, semitones: i32) -> Self {
-                Self::from_number_wrapping(self.number() as i32 + semitones * 2)
+                Self::from_number_wrapping(self.number() as i32 + semitones)
             }
-             pub fn transpose_factor(&self, factor: f32) -> Self {
-                Self::from_number_wrapping(self.number() as i32 + factor_to_semitones(factor))
+
+
+            pub fn transpose_tones(&self, tones: i32) -> Self {
+                Self::from_number_wrapping(self.number() as i32 + tones * 2)
+            }
+
+            pub fn transpose_factor(&self, factor: f32) -> Self {
+                self.transpose_tones(factor_to_semitones(factor).round() as i32)
             }
 
 
@@ -92,7 +110,7 @@ macro_rules! generate_key {
             pub fn open_key(&self) -> String {
                 match self {
                     $(
-                        Self::$chromatic => $open_key_str
+                        Self::$chromatic => format!("{}{}", $open_key_num, if $is_major { "d" } else { "m" })
                     ),*
                 }.to_string()
 
@@ -101,7 +119,7 @@ macro_rules! generate_key {
             pub fn lancelot(&self) -> String {
                 match self {
                     $(
-                        Self::$chromatic => $lancelot_str
+                        Self::$chromatic => format!("{}{}", $lancelot_num, if $is_major { "B" } else { "A" })
                     ),*
                 }.to_string()
 
@@ -124,36 +142,35 @@ circle of fifths/knowing which keys are harmonic to each other.
 - Sixth column is the lancelot string representation
 - Seventh column is the open key string representation
 */
-generate_key! {
-    (1,   1, CMajor,       "C",   "8B",  "1d"),
-    (2,  15, DFlatMajor,   "Db",  "3B",  "8d"),
-    (3,   5, DMajor,       "D",   "10B", "3d"),
-    (4,  19, EFlatMajor,   "Eb",  "5B",  "10d"),
-    (5,   9, EMajor,       "E",   "12B", "5d"),
-    (6,  23, FMajor,       "F",   "7B",  "12d"),
-    (7,  13, FSharpMajor,  "F#",  "2B",  "7d"), // Same as GFlatMajor (Gb)
-    (8,   3, GMajor,       "G",   "9B",  "2d"),
-    (9,  17, AFlatMajor,   "Ab",  "4B",  "9d"),
-    (10,  7, AMajor,       "A",   "11B", "4d"),
-    (11, 21, BFlatMajor,   "Bb",  "6B",  "11d"),
-    (12, 11, BMajor,       "B",   "1B",  "6m"),
-    (13, 20, CMinor,       "Cm",  "5A",  "10m"),
-    (14, 10, CSharpMinor,  "C#m", "12A", "5m"), // Same as Dbm
-    (15, 24, DMinor,       "Dm",  "7A",  "12m"),
-    (16, 14, EFlatMinor,   "Ebm", "2A",  "7m"), // Same as DSharpMinor (D#m)
-    (17,  4, EMinor,       "Em",  "9A",  "2m"),
-    (18, 18, FMinor,       "Fm",  "4A",  "9m"),
-    (19,  8, FSharpMinor,  "F#m", "11A", "4m"),
-    (20, 22, GMinor,       "Gm",  "6A",  "11m"),
-    (21, 12, GSharpMinor,  "G#m", "1A",  "6m"),
-    (22,  2, AMinor,       "Am",  "8A",  "1m"),
-    (23, 16, BFlatMinor,   "Bbm", "3A",  "8m"),
-    (24,  6, BMinor,       "Bm",  "10A", "3m"),
-}
 
-// 2^(1/12)^n =
-pub fn factor_to_semitones(factor: f32) -> i32 {
-    (factor.log2() * 12.0) as i32
+generate_key! {
+    (CMajor       ,  0,  8,  1,  true, "C"),
+    (DFlatMajor   ,  1,  3,  8,  true, "Db"),
+    (DMajor       ,  2, 10,  3,  true, "D"),
+    (EFlatMajor   ,  3,  5, 10,  true, "Eb"),
+    (EMajor       ,  4, 12,  5,  true, "E"),
+    (FMajor       ,  5,  7,  0,  true, "F"),
+    (FSharpMajor  ,  6,  2,  7,  true, "F#"),
+    (GMajor       ,  7,  9,  2,  true, "G"),
+    (AFlatMajor   ,  8,  4,  9,  true, "Ab"),
+    (AMajor       ,  9, 11,  4,  true, "A"),
+    (BFlatMajor   , 10,  6, 11,  true, "Bb"),
+    (BMajor       , 11,  1,  6,  true, "B"),
+    (CMinor       , 12,  5, 10, false, "Cm"),
+    (CSharpMinor  , 13, 12,  5, false, "C#m"),
+    (DMinor       , 14,  7,  0, false, "Dm"),
+    (EFlatMinor   , 15,  2,  7, false, "Ebm"),
+    (EMinor       , 16,  9,  2, false, "Em"),
+    (FMinor       , 17,  4,  9, false, "Fm"),
+    (FSharpMinor  , 18, 11,  4, false, "F#m"),
+    (GMinor       , 19,  6, 11, false, "Gm"),
+    (GSharpMinor  , 20,  1,  6, false, "G#m"),
+    (AMinor       , 21,  8,  1, false, "Am"),
+    (BFlatMinor   , 22,  3,  8, false, "Bbm"),
+    (BMinor       , 23, 10,  3, false, "Bm"),
+}
+pub fn factor_to_semitones(factor: f32) -> f32 {
+    factor.log2() * 24.0
 }
 
 #[cfg(test)]
@@ -162,27 +179,24 @@ mod test {
 
     #[test]
     fn from_number() {
-        assert_eq!(Key::from_number_wrapping(0), Key::BMinor);
-        assert_eq!(Key::from_number_wrapping(1), Key::CMajor);
-        assert_eq!(
-            Key::from_number_wrapping(2),
-            Key::DFlatMajor
-        );
-        assert_eq!(Key::from_number_wrapping(3), Key::DMajor);
-        assert_eq!(
-            Key::from_number_wrapping(23),
-            Key::BFlatMinor
-        );
-        assert_eq!(Key::from_number_wrapping(24), Key::BMinor);
-        assert_eq!(Key::from_number_wrapping(25), Key::CMajor);
+        assert_eq!(Key::from_number_wrapping(-1), Key::BMinor);
+        assert_eq!(Key::from_number_wrapping(0), Key::CMajor);
+        assert_eq!(Key::from_number_wrapping(1), Key::DFlatMajor);
+        assert_eq!(Key::from_number_wrapping(2), Key::DMajor);
+        assert_eq!(Key::from_number_wrapping(22), Key::BFlatMinor);
+        assert_eq!(Key::from_number_wrapping(23), Key::BMinor);
+        assert_eq!(Key::from_number_wrapping(24), Key::CMajor);
     }
 
     #[test]
     fn test_transpose_semitones() {
-        let root = Key::from_number_wrapping(1);
-        println!("root={root:?}");
-        assert_eq!(root.transpose_semitones(12), root);
-        assert_eq!(root.transpose_semitones(1), Key::DMajor);
+        let root = Key::from_number_wrapping(0);
+        println!("root={root:?}, root.number()={}", root.number());
+        let transposed = root.transpose_semitones(24);
+        println!("transposed={transposed:?}");
+
+        assert_eq!(transposed, root);
+        assert_eq!(root.transpose_semitones(2), Key::DMajor);
     }
 
     #[test]
@@ -195,8 +209,8 @@ mod test {
 
     #[test]
     fn test_factor_to_semitones() {
-        assert_eq!(factor_to_semitones(1.0), 0);
-        assert_eq!(factor_to_semitones(2.0), 12);
-        assert_eq!(factor_to_semitones(1.0595), 1);
+        assert_eq!(factor_to_semitones(1.0), 0.0);
+        assert_eq!(factor_to_semitones(2.0), 24.0);
+        assert_eq!(factor_to_semitones(1.0595).round(), 2.0);
     }
 }
