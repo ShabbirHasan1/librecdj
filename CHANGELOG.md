@@ -3,12 +3,13 @@
 ## Unreleased
 ### librecdj
 - Add conversion of openkey & traditional key notations to lancelot notation
+- Transpose key notation according to deck bpm or in library view according to main bpm
 - Change keybindings for yxcv to change tempo of all decks, and win+x,y,c,v to change tempo for selected deck 
 
 ### libkeynotation
 - initial release
 - fix panic because of overseen todo!
-- implement transposing
+- implement transposing by factor/bpm
 
 ### libmetadata
 - initial release
