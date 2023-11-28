@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 
+use libmetadata::KeyContainer;
 use libplayer::{BeatPosition, LoopState};
 use once_cell::sync::Lazy;
 use tracing::trace;
@@ -475,6 +476,11 @@ impl Widget for DeckWidget {
             format_beat_position(self.position),
             Style::default(),
         );
+        let key = format_key(
+            &self.deck.metadata.key,
+            self.deck.metadata.bpm,
+            self.beat.bpm,
+        );
         buf.set_string(
             area.x + 4,
             area.y + 3,
@@ -487,7 +493,7 @@ impl Widget for DeckWidget {
                 },
                 self.deck.player_state.tempo,
                 self.beat.bpm,
-                self.deck.metadata.key
+                key
             ),
             Style::default(),
         );
@@ -557,6 +563,7 @@ pub struct LibraryWidget<'a> {
     library_state: &'a LibraryState,
     selected_deck: usize,
     selected_deck_short: char,
+    main_beat: BeatState,
 }
 
 impl<'a> LibraryWidget<'a> {
@@ -571,6 +578,7 @@ impl<'a> LibraryWidget<'a> {
                 _ => panic!("Invalid selected deck"),
             },
             selected_deck: app.backend.selected_deck(),
+            main_beat: app.backend.state.beat[4],
         }
     }
     fn format_track_line(&self, selected: bool, item: LibraryItem) -> String {
@@ -591,17 +599,15 @@ impl<'a> LibraryWidget<'a> {
                 metadata: Some(metadata),
             } => {
                 let (artist, title) = (&metadata.artist, &metadata.title);
+                let bpm = metadata.bpm;
+                let key = format_key(&metadata.key, bpm, self.main_beat.bpm);
+
                 if artist.is_empty() && title.is_empty() {
                     name
                 } else {
                     format!(
                         "{:03} | {: <3.3} |  {: <16.16} | {: <32.32} | {: <12.12} |  {}",
-                        metadata.bpm as usize,
-                        metadata.key,
-                        metadata.artist,
-                        metadata.title,
-                        metadata.mood,
-                        metadata.comment
+                        bpm, key, metadata.artist, metadata.title, metadata.mood, metadata.comment
                     )
                 }
             }
@@ -611,6 +617,18 @@ impl<'a> LibraryWidget<'a> {
             }
         };
         format!("{} {}", selected, name)
+    }
+}
+
+pub fn format_key(key: &KeyContainer, initial_bpm: f32, transposed_bpm: f32) -> String {
+    match key {
+        KeyContainer::Invalid(invalid_key) => invalid_key.to_string(),
+        KeyContainer::Key(key) => if initial_bpm == 0.0 || transposed_bpm == 0.0 {
+            *key
+        } else {
+            key.transpose_bpm(initial_bpm, transposed_bpm)
+        }
+        .lancelot(),
     }
 }
 

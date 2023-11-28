@@ -4,21 +4,21 @@ use std::path::Path;
 
 #[derive(Debug, Clone)]
 pub enum KeyContainer {
-    Parsed(Key),
-    Unparsed(String),
+    Key(Key),
+    Invalid(String),
 }
 
 impl Default for KeyContainer {
     fn default() -> Self {
-        Self::Unparsed("".to_string())
+        Self::Invalid("".to_string())
     }
 }
 
 impl KeyContainer {
     pub fn from_string(s: &str) -> Self {
         match Key::from_string(s) {
-            Ok(key) => Self::Parsed(key),
-            Err(()) => Self::Unparsed(s.to_string()),
+            Ok(key) => Self::Key(key),
+            Err(()) => Self::Invalid(s.to_string()),
         }
     }
 }
@@ -26,8 +26,8 @@ impl KeyContainer {
 impl std::fmt::Display for KeyContainer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Parsed(key) => write!(f, "{}", key),
-            Self::Unparsed(s) => write!(f, "{}", s),
+            Self::Key(key) => write!(f, "{}", key),
+            Self::Invalid(s) => write!(f, "{}", s),
         }
     }
 }
