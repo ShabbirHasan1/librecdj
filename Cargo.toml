@@ -5,7 +5,6 @@ members = [
 	"crates/librecdj",
 	"crates/tui-playground",
 	"crates/waveform",
-	"crates/libkeynotation",
 	"crates/libmetadata"
 ]
 
@@ -20,7 +19,7 @@ lto = "thin"
 [workspace.dependencies]
 libplayer.path="crates/libplayer"
 waveform.path="crates/waveform"
-libkeynotation.path="crates/libkeynotation"
+libkeynotation = "0.1"
 libmetadata.path="crates/libmetadata"
 
 symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
