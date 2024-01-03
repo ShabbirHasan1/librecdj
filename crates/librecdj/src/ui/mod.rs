@@ -1,3 +1,5 @@
+pub mod popups;
+
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use libplayer::{BeatPosition, LoopState};
@@ -12,6 +14,11 @@ use tui::{
     Frame,
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
+
+use crate::ui::popups::{
+    main_menu::{MainMenuPopup, MainMenuState},
+    move_to_section::{MoveToSectionPopup, MoveToSectionState},
+};
 
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
@@ -141,15 +148,20 @@ impl<'a> Skeleton<'a> {
                     f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(widget.clone(), area)
                 }
-                PopupState::MainMenu => {
+                PopupState::MainMenu(main_menu_state) => {
                     let area = side_bottom_rect(60, 20, f.size());
                     f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(
                         MainMenuPopup {
-                            state: &MainMenuState {},
+                            state: &main_menu_state,
                         },
                         area,
                     )
+                }
+                PopupState::MoveToM3USection(state) => {
+                    let area = centered_rect(60, 20, f.size());
+                    f.render_widget(Clear, area); //this clears out the background
+                    f.render_widget(MoveToSectionPopup { state }, area)
                 }
             };
         }
@@ -776,32 +788,6 @@ impl Widget for DeletePlaylistItemPopup {
     }
 }
 
-struct MainMenuState {}
-struct MainMenuPopup<'a> {
-    state: &'a MainMenuState,
-}
-
-impl<'a> MainMenuPopup<'a> {
-    fn format_playlist_line(&self, selected: bool, item: Playlist) -> String {
-        let selected = if selected {
-            " >".to_string()
-        } else {
-            "  ".to_string()
-        };
-        format!("{} {}", selected, item.name)
-    }
-}
-
-impl<'a> Widget for MainMenuPopup<'a> {
-    fn render(self, area: Rect, buf: &mut Buffer) {
-        let block = Block::default().title(" Menu  ").borders(Borders::ALL);
-
-        block.render(area, buf);
-
-        // Somehow the area we get for the popup is too big
-        let real_area_y = area.height / 2;
-    }
-}
 /*
  *
  *  61.0 => 01:01.0

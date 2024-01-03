@@ -15,8 +15,8 @@ use crate::backend::{AddToPlaylistState, Backend, PopupState, Screen, WaveformMo
 use crate::jack_backend::JackBackend;
 use crate::library::{add_to_m3u, LibraryAction, LibraryItem, Position};
 use crate::metadata::edit_metadata_with_editor;
+use crate::ui::popups::{main_menu::MainMenuState, move_to_section::MoveToSectionState};
 use crate::ui::{ui, DeletePlaylistItemPopup, LIBRARY_HEIGHT};
-
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 
 pub struct App {
@@ -132,6 +132,55 @@ impl App {
                             self.backend.state.popup = None;
                             continue;
                         };
+                        continue;
+                    }
+
+                    {
+                        if let Some(PopupState::MoveToM3USection(MoveToSectionState {
+                            selected,
+                            items,
+                        })) = &self.backend.state.popup
+                        {
+                            if key.code == KeyCode::Esc && key.kind == KeyEventKind::Press {
+                                self.backend.state.popup = None;
+                                continue;
+                            /*
+                            } else if key.code == KeyCode::Up && key.kind == KeyEventKind::Press {
+                                *selected = if *selected > 0 { *selected - 1 } else { 0 };
+                            } else if key.code == KeyCode::Down && key.kind == KeyEventKind::Press {
+                                *selected = if items.is_empty() {
+                                    0
+                                } else if items.len() >= 2 && *selected < items.len() - 2 {
+                                    *selected + 1
+                                } else if !items.is_empty() {
+                                    items.len() - 1
+                                } else {
+                                    0
+                                };
+                            */
+                            } else if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press
+                            {
+                                let selected_library_item = &self.backend.state.library.items
+                                    [self.backend.state.library.selected];
+                                let selected_section_id = &items[*selected];
+
+                                self.backend.library_action(LibraryAction::MoveItem(
+                                    Position::EndOfSection(selected_section_id.1),
+                                ));
+                                self.backend.state.popup = None;
+                                continue;
+                            };
+                            continue;
+                        }
+                    }
+
+                    if let Some(PopupState::MainMenu(main_menu_state)) =
+                        &mut self.backend.state.popup
+                    {
+                        if !main_menu_state.on_key(key) {
+                            self.backend.state.popup = None;
+                        }
+
                         continue;
                     }
 
@@ -383,7 +432,8 @@ impl App {
                         }
                         KeyCode::Esc => {
                             if self.backend.state.popup.is_none() {
-                                self.backend.state.popup = Some(PopupState::MainMenu);
+                                self.backend.state.popup =
+                                    Some(PopupState::MainMenu(MainMenuState::default()));
                             } else {
                                 self.backend.state.popup = None;
                             }
@@ -491,6 +541,15 @@ impl App {
                             while let Ok(true) = event::poll(Duration::from_millis(125)) {
                                 event::read().ok();
                             }
+                        }
+                        KeyCode::Char('t') => {
+                            if self.backend.state.library.sections.is_empty() {
+                                continue;
+                            }
+                            self.backend.state.popup = PopupState::open_move_to_section(
+                                &self.backend.state.library.items,
+                                &self.backend.state.library.sections,
+                            )
                         }
                         _ => {}
                     }
