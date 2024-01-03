@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
-use tracing::debug;
+use tracing::{debug, info};
 use waveform::Waveform;
 
 use crate::audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage};
@@ -120,15 +120,18 @@ impl PopupState {
     }
 
     pub fn open_move_to_section(items: &Vec<LibraryItem>, sections: &M3USections) -> Option<Self> {
+        let items = sections
+            .iter()
+            .enumerate()
+            .map(|(section_id, section_pos)| {
+                let section_name = items[*section_pos].name().to_string();
+                (section_name, section_id)
+            })
+            .collect::<Vec<SectionItem>>();
+        info!("SectionItems: {:?}", items);
         Some(Self::MoveToM3USection(MoveToSectionState {
             selected: 0,
-            items: sections
-                .iter()
-                .enumerate()
-                .map(|(section_id, section_pos)| {
-                    (items[*section_pos].name().to_string(), section_id)
-                })
-                .collect::<Vec<SectionItem>>(),
+            items,
         }))
     }
 }

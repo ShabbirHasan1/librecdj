@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicU16, Ordering};
 
 use libplayer::{BeatPosition, LoopState};
 use once_cell::sync::Lazy;
-use tracing::trace;
 use tui::{
     backend::Backend,
     buffer::Buffer,
@@ -635,7 +634,7 @@ impl<'a> Widget for LibraryWidget<'a> {
             .title(format!("{} ", self.library_state.path))
             .borders(Borders::LEFT)
             .border_type(BorderType::Plain);
-        trace!("area.height: {}", area.height);
+        //trace!("area.height: {}", area.height);
 
         let virtual_list_range = {
             let half_area_height = (area.height) / 2;
@@ -689,7 +688,7 @@ impl TopBar {
 
 impl Widget for TopBar {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        trace!("area.height: {}", area.height);
+        //trace!("area.height: {}", area.height);
 
         let bpm_text = format!("bpm: {:3.02}", self.main_beat.bpm);
 

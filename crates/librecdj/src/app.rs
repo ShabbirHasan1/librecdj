@@ -139,12 +139,11 @@ impl App {
                         if let Some(PopupState::MoveToM3USection(MoveToSectionState {
                             selected,
                             items,
-                        })) = &self.backend.state.popup
+                        })) = &mut self.backend.state.popup
                         {
                             if key.code == KeyCode::Esc && key.kind == KeyEventKind::Press {
                                 self.backend.state.popup = None;
                                 continue;
-                            /*
                             } else if key.code == KeyCode::Up && key.kind == KeyEventKind::Press {
                                 *selected = if *selected > 0 { *selected - 1 } else { 0 };
                             } else if key.code == KeyCode::Down && key.kind == KeyEventKind::Press {
@@ -157,11 +156,14 @@ impl App {
                                 } else {
                                     0
                                 };
-                            */
-                            } else if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press
-                            {
-                                let selected_library_item = &self.backend.state.library.items
-                                    [self.backend.state.library.selected];
+                            }
+                        }
+                        if let Some(PopupState::MoveToM3USection(MoveToSectionState {
+                            selected,
+                            items,
+                        })) = &self.backend.state.popup
+                        {
+                            if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
                                 let selected_section_id = &items[*selected];
 
                                 self.backend.library_action(LibraryAction::MoveItem(

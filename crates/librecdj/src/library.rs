@@ -202,22 +202,7 @@ impl Library {
                                     as usize,
                                 Position::Start => 0,
                                 Position::End => items.len() - 1,
-                                Position::EndOfSection(section_id) => {
-                                    // First make sure section_pos is a section
-                                    match sections.get(section_id) {
-                                        Some(section_pos) => {
-                                            if section_id == sections.len() - 1 {
-                                                items.len() - 1
-                                            } else {
-                                                sections[section_id + 1] - 1
-                                            }
-                                        }
-                                        _ => {
-                                            error!("Tried moving a library item to non existant section with section_id={section_id}");
-                                            0
-                                        }
-                                    }
-                                }
+                                Position::EndOfSection(_) => continue,
                             };
 
                             if let Some((deck_index, play)) = load {
@@ -279,6 +264,7 @@ impl Library {
                                 }
                             };
                             items.insert(insert_pos, item);
+                            sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
                         LibraryAction::RemoveItem => {
@@ -393,7 +379,6 @@ fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
     };
     let reader = BufReader::new(file);
     let mut items = vec![];
-    let mut sections = vec![];
     for file_path_str in reader.lines() {
         let file_path_str = file_path_str.unwrap();
 
@@ -408,8 +393,6 @@ fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
                 items.push(LibraryItem::Section {
                     name: name.to_string(),
                 });
-                let position = items.len() - 1;
-                sections.push(position);
             }
             continue;
         } else if file_path_str.starts_with('#') {
@@ -426,7 +409,19 @@ fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
             metadata,
         });
     }
+    let sections = refresh_sections(&items);
     Ok((items, sections))
+}
+
+fn refresh_sections(items: &Vec<LibraryItem>) -> M3USections {
+    let mut sections = vec![];
+
+    for (pos, item) in items.iter().enumerate() {
+        if let LibraryItem::Section { name: _ } = item {
+            sections.push(pos);
+        }
+    }
+    sections
 }
 
 fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
