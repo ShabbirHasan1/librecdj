@@ -15,6 +15,7 @@ use crate::backend::{AddToPlaylistState, Backend, PopupState, Screen, WaveformMo
 use crate::jack_backend::JackBackend;
 use crate::library::{add_to_m3u, LibraryAction, LibraryItem, Position};
 use crate::metadata::edit_metadata_with_editor;
+use crate::ui::popups::jump_to_section::JumpToSectionState;
 use crate::ui::popups::{main_menu::MainMenuState, move_to_section::MoveToSectionState};
 use crate::ui::{ui, DeletePlaylistItemPopup, LIBRARY_HEIGHT};
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
@@ -169,6 +170,48 @@ impl App {
                                 self.backend.library_action(LibraryAction::MoveItem(
                                     Position::EndOfSection(selected_section_id.1),
                                 ));
+                                self.backend.state.popup = None;
+                                continue;
+                            };
+                            continue;
+                        }
+                    }
+
+                    {
+                        if let Some(PopupState::JumpToM3USection(JumpToSectionState {
+                            selected,
+                            items,
+                        })) = &mut self.backend.state.popup
+                        {
+                            if key.code == KeyCode::Esc && key.kind == KeyEventKind::Press {
+                                self.backend.state.popup = None;
+                                continue;
+                            } else if key.code == KeyCode::Up && key.kind == KeyEventKind::Press {
+                                *selected = if *selected > 0 { *selected - 1 } else { 0 };
+                            } else if key.code == KeyCode::Down && key.kind == KeyEventKind::Press {
+                                *selected = if items.is_empty() {
+                                    0
+                                } else if items.len() >= 2 && *selected < items.len() - 2 {
+                                    *selected + 1
+                                } else if !items.is_empty() {
+                                    items.len() - 1
+                                } else {
+                                    0
+                                };
+                            }
+                        }
+                        if let Some(PopupState::JumpToM3USection(JumpToSectionState {
+                            selected,
+                            items,
+                        })) = &self.backend.state.popup
+                        {
+                            if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
+                                let selected_section_id = &items[*selected];
+
+                                self.backend.library_action(LibraryAction::Move {
+                                    position: Position::StartOfSection(selected_section_id.1),
+                                    load: None,
+                                });
                                 self.backend.state.popup = None;
                                 continue;
                             };
@@ -549,6 +592,15 @@ impl App {
                                 continue;
                             }
                             self.backend.state.popup = PopupState::open_move_to_section(
+                                &self.backend.state.library.items,
+                                &self.backend.state.library.sections,
+                            )
+                        }
+                        KeyCode::Char('z') => {
+                            if self.backend.state.library.sections.is_empty() {
+                                continue;
+                            }
+                            self.backend.state.popup = PopupState::open_jump_to_section(
                                 &self.backend.state.library.items,
                                 &self.backend.state.library.sections,
                             )

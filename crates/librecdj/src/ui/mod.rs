@@ -14,10 +14,7 @@ use tui::{
 };
 use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
-use crate::ui::popups::{
-    main_menu::{MainMenuPopup, MainMenuState},
-    move_to_section::{MoveToSectionPopup, MoveToSectionState},
-};
+use crate::ui::popups::{main_menu::MainMenuPopup, move_to_section::MoveToSectionPopup};
 
 pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
 
@@ -162,6 +159,11 @@ impl<'a> Skeleton<'a> {
                     f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(MoveToSectionPopup { state }, area)
                 }
+                PopupState::JumpToM3USection(state) => {
+                    let area = centered_rect(60, 20, f.size());
+                    f.render_widget(Clear, area); //this clears out the background
+                    f.render_widget(JumpToSectionPopup { state }, area)
+                }
             };
         }
     }
@@ -223,6 +225,8 @@ use crate::{
     colors,
     library::{LibraryItem, LibraryState},
 };
+
+use self::popups::jump_to_section::JumpToSectionPopup;
 #[derive(Default, Debug)]
 pub struct DeckWidget {
     is_selected: bool,

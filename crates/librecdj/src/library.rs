@@ -73,6 +73,7 @@ impl LibraryState {
 
 pub enum Position {
     Relative(i32),
+    StartOfSection(usize),
     EndOfSection(usize),
     Start,
     End,
@@ -203,6 +204,15 @@ impl Library {
                                 Position::Start => 0,
                                 Position::End => items.len() - 1,
                                 Position::EndOfSection(_) => continue,
+                                Position::StartOfSection(section_id) => {
+                                    match sections.get(section_id) {
+                                        Some(section_pos) => *section_pos,
+                                        None => {
+                                            error!("Tried moving section with section_id={section_id} but id does not exist");
+                                            0
+                                        }
+                                    }
+                                }
                             };
 
                             if let Some((deck_index, play)) = load {
@@ -253,7 +263,7 @@ impl Library {
                                             if section_id == sections.len() - 1 {
                                                 (items_len - 1) as usize
                                             } else {
-                                                (sections[section_id + 1] - 1) as usize
+                                                (sections[section_id + 1]) as usize
                                             }
                                         }
                                         None => {
@@ -262,6 +272,7 @@ impl Library {
                                         }
                                     }
                                 }
+                                Position::StartOfSection(_) => continue,
                             };
                             items.insert(insert_pos, item);
                             sections = refresh_sections(&items);
@@ -273,6 +284,7 @@ impl Library {
                             }
                             items.remove(selected);
                             debug!("{:?}", items);
+                            sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
                         LibraryAction::Refresh => {

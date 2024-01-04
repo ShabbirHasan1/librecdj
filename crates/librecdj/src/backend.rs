@@ -16,6 +16,7 @@ use crate::library::{
     Library, LibraryAction, LibraryEvent, LibraryItem, LibraryState, M3USections,
 };
 use crate::metadata::Metadata;
+use crate::ui::popups::jump_to_section::JumpToSectionState;
 use crate::ui::popups::move_to_section::SectionItem;
 use crate::ui::DeletePlaylistItemPopup;
 
@@ -73,6 +74,7 @@ pub enum PopupState {
     DeletePlaylistItem(DeletePlaylistItemPopup),
     MainMenu(MainMenuState),
     MoveToM3USection(MoveToSectionState),
+    JumpToM3USection(JumpToSectionState),
 }
 
 impl PopupState {
@@ -130,6 +132,22 @@ impl PopupState {
             .collect::<Vec<SectionItem>>();
         info!("SectionItems: {:?}", items);
         Some(Self::MoveToM3USection(MoveToSectionState {
+            selected: 0,
+            items,
+        }))
+    }
+
+    pub fn open_jump_to_section(items: &Vec<LibraryItem>, sections: &M3USections) -> Option<Self> {
+        let items = sections
+            .iter()
+            .enumerate()
+            .map(|(section_id, section_pos)| {
+                let section_name = items[*section_pos].name().to_string();
+                (section_name, section_id)
+            })
+            .collect::<Vec<SectionItem>>();
+        info!("SectionItems: {:?}", items);
+        Some(Self::JumpToM3USection(JumpToSectionState {
             selected: 0,
             items,
         }))
