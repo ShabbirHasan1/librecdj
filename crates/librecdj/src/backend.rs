@@ -8,12 +8,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
-use tracing::debug;
+use tracing::{debug, info};
 use waveform::Waveform;
 
 use crate::audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage};
-use crate::library::{Library, LibraryAction, LibraryEvent, LibraryState};
+use crate::library::{
+    Library, LibraryAction, LibraryEvent, LibraryItem, LibraryState, M3USections,
+};
 use crate::metadata::Metadata;
+use crate::ui::popups::jump_to_section::JumpToSectionState;
+use crate::ui::popups::move_to_section::SectionItem;
 use crate::ui::DeletePlaylistItemPopup;
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
@@ -62,11 +66,15 @@ pub struct AddToPlaylistState {
     pub items: Vec<Playlist>,
 }
 
+use crate::ui::popups::{main_menu::MainMenuState, move_to_section::MoveToSectionState};
+
 #[derive(Debug)]
 pub enum PopupState {
     AddToPlaylist(AddToPlaylistState),
     DeletePlaylistItem(DeletePlaylistItemPopup),
-    MainMenu,
+    MainMenu(MainMenuState),
+    MoveToM3USection(MoveToSectionState),
+    JumpToM3USection(JumpToSectionState),
 }
 
 impl PopupState {
@@ -112,6 +120,38 @@ impl PopupState {
             items: PopupState::load_playlists(),
         }))
     }
+
+    pub fn open_move_to_section(items: &Vec<LibraryItem>, sections: &M3USections) -> Option<Self> {
+        let items = sections
+            .iter()
+            .enumerate()
+            .map(|(section_id, section_pos)| {
+                let section_name = items[*section_pos].name().to_string();
+                (section_name, section_id)
+            })
+            .collect::<Vec<SectionItem>>();
+        info!("SectionItems: {:?}", items);
+        Some(Self::MoveToM3USection(MoveToSectionState {
+            selected: 0,
+            items,
+        }))
+    }
+
+    pub fn open_jump_to_section(items: &Vec<LibraryItem>, sections: &M3USections) -> Option<Self> {
+        let items = sections
+            .iter()
+            .enumerate()
+            .map(|(section_id, section_pos)| {
+                let section_name = items[*section_pos].name().to_string();
+                (section_name, section_id)
+            })
+            .collect::<Vec<SectionItem>>();
+        info!("SectionItems: {:?}", items);
+        Some(Self::JumpToM3USection(JumpToSectionState {
+            selected: 0,
+            items,
+        }))
+    }
 }
 #[derive(PartialEq, Default, Debug, Copy, Clone)]
 pub enum WaveformMode {
@@ -136,6 +176,12 @@ pub struct State {
     pub positions: [BeatPosition; 5],
     pub popup: Option<PopupState>,
     pub waveform_mode: WaveformMode,
+}
+
+impl State {
+    pub fn popup_mut(&mut self) -> &mut Option<PopupState> {
+        &mut self.popup
+    }
 }
 
 impl Default for State {

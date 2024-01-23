@@ -54,11 +54,14 @@ impl LibraryItem {
     }
 }
 
+pub type M3USections = Vec<usize>;
+
 #[derive(Default, Debug)]
 pub struct LibraryState {
     pub path: String,
     pub selected: usize,
     pub items: Vec<LibraryItem>,
+    pub sections: M3USections,
 }
 
 impl LibraryState {
@@ -70,6 +73,8 @@ impl LibraryState {
 
 pub enum Position {
     Relative(i32),
+    StartOfSection(usize),
+    EndOfSection(usize),
     Start,
     End,
 }
@@ -135,6 +140,7 @@ impl Library {
             let mut items: Vec<LibraryItem> = vec![];
             let mut selected = 0;
             let mut is_playlist = false;
+            let mut sections: M3USections = vec![];
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
@@ -153,9 +159,12 @@ impl Library {
                                 LibraryItem::File { name, .. } => {
                                     if name.ends_with(".m3u") || name.ends_with(".m3u8") {
                                         let m3u_path = path.join(name);
-                                        if let Ok(m3u_items) = refresh_m3u(&m3u_path) {
+                                        if let Ok((m3u_items, m3u_sections)) =
+                                            refresh_m3u(&m3u_path)
+                                        {
                                             path = m3u_path;
                                             items = m3u_items;
+                                            sections = m3u_sections;
                                             selected = 0;
                                             is_playlist = true;
                                         }
@@ -183,6 +192,7 @@ impl Library {
                                         false
                                     })
                                     .unwrap_or(0);
+                                sections.clear();
                                 is_playlist = false;
                             };
                         }
@@ -193,6 +203,16 @@ impl Library {
                                     as usize,
                                 Position::Start => 0,
                                 Position::End => items.len() - 1,
+                                Position::EndOfSection(_) => continue,
+                                Position::StartOfSection(section_id) => {
+                                    match sections.get(section_id) {
+                                        Some(section_pos) => *section_pos,
+                                        None => {
+                                            error!("Tried moving section with section_id={section_id} but id does not exist");
+                                            0
+                                        }
+                                    }
+                                }
                             };
 
                             if let Some((deck_index, play)) = load {
@@ -237,8 +257,25 @@ impl Library {
                                 }
                                 Position::Start => 0,
                                 Position::End => (items_len - 1) as usize,
+                                Position::EndOfSection(section_id) => {
+                                    match sections.get(section_id) {
+                                        Some(_section_pos) => {
+                                            if section_id == sections.len() - 1 {
+                                                (items_len - 1) as usize
+                                            } else {
+                                                (sections[section_id + 1]) as usize
+                                            }
+                                        }
+                                        None => {
+                                            error!("Tried moving library item to section with section_id={section_id} but id does not exist");
+                                            0
+                                        }
+                                    }
+                                }
+                                Position::StartOfSection(_) => continue,
                             };
                             items.insert(insert_pos, item);
+                            sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
                         LibraryAction::RemoveItem => {
@@ -247,19 +284,21 @@ impl Library {
                             }
                             items.remove(selected);
                             debug!("{:?}", items);
+                            sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
                         LibraryAction::Refresh => {
-                            items = if is_playlist {
+                            (items, sections) = if is_playlist {
                                 refresh_m3u(&path).unwrap()
                             } else {
-                                refresh_folder(&path)
+                                (refresh_folder(&path), vec![])
                             }
                         }
                     }
                     let current_state = LibraryState {
                         path: path.to_string_lossy().into_owned(),
                         selected,
+                        sections: sections.clone(),
                         items: items.clone(),
                     };
                     state_tx
@@ -337,7 +376,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
     };
     vec![]
 }
-fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
+fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
     if !path.is_file() {
         error!("path is not file: {:?}", path);
         return Err(());
@@ -382,7 +421,19 @@ fn refresh_m3u(path: &Path) -> Result<Vec<LibraryItem>, ()> {
             metadata,
         });
     }
-    Ok(items)
+    let sections = refresh_sections(&items);
+    Ok((items, sections))
+}
+
+fn refresh_sections(items: &Vec<LibraryItem>) -> M3USections {
+    let mut sections = vec![];
+
+    for (pos, item) in items.iter().enumerate() {
+        if let LibraryItem::Section { name: _ } = item {
+            sections.push(pos);
+        }
+    }
+    sections
 }
 
 fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
