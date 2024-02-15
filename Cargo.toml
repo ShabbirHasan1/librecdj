@@ -33,4 +33,4 @@ rand = "0.8.5"
 rtrb = "0.2.2"
 rubato = "0.14.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
-lofty = "0.16.1"
+lofty.path = "../lofty-rs"
