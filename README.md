@@ -1,7 +1,17 @@
-# LibreCDJ
+<div align="right">
+    <a href="https://codeberg.org/obsoleszenz/librecdj/releases"><img src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/version-badge.svg" alt="version badge" width="120px"/></a>
+   <a href="https://www.gnu.org/licenses/gpl-3.0"><img src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/license-badge.png" alt="gpl license badge" width="120px"/></a>
+</div>
+<br>
+<br>
+<div align="center">
+  <h1>LibreCDJ</h1>
+  <br>
 
-An experimental playground to develop a 4 Deck DJ Software for Linux.
+</div>
+  <h4 align="center">An experimental playground to develop a 4 Deck DJ Software for Linux.</h4>
 
+  <br>
 
 ## Screenshots
 
