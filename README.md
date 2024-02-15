@@ -6,9 +6,6 @@
 <br>
 <div align="center">
   <h1>LibreCDJ</h1>
-  <br>
-
-</div>
   <h4 align="center">An experimental playground to develop a 4 Deck DJ Software for Linux.</h4>
 
   <br>
