@@ -1,0 +1,36 @@
+[package]
+name = "libbackend"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+assert_no_alloc = { workspace = true}
+better-panic = "0.3.0"
+crossbeam = {workspace = true}
+crossterm = "0.26.1"
+rand = {workspace = true}
+rtrb = {workspace = true}
+libplayer = { workspace=true }
+libkeynotation = { workspace=true }
+libmetadata.workspace = true
+symphonia = { workspace=true }
+tracing-subscriber = { workspace = true}
+tracing-core = {workspace=true}
+tracing = {workspace=true}
+log = {workspace=true}
+waveform =  { workspace = true }
+once_cell = "1.17.1"
+tempfile = "3.5.0"
+id3 = "1.7.0"
+lofty = "0.16.1"
+
+[target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
+# Load libjack at runtime.
+jack = "0.11.4"
+
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dependencies]
+# Link libjack at build time.
+jack = { version = "0.11.4", default-features = false }
+
+[features]
+log = ["libplayer/log"]
