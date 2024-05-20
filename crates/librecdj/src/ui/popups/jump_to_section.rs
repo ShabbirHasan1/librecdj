@@ -1,3 +1,4 @@
+use libbackend::state::JumpToSectionState;
 use tui::{
     buffer::Buffer,
     layout::Rect,
@@ -6,13 +7,6 @@ use tui::{
 };
 
 use super::move_to_section::SectionItem;
-
-#[derive(Debug)]
-pub struct JumpToSectionState {
-    pub selected: usize,
-
-    pub items: Vec<SectionItem>,
-}
 
 pub struct JumpToSectionPopup<'a> {
     pub state: &'a JumpToSectionState,

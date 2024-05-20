@@ -1,23 +1,26 @@
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction};
-use std::collections::HashMap;
-use std::path::Path;
 use std::{
+    collections::HashMap,
     io,
+    path::Path,
     time::{Duration, Instant},
 };
 use tracing::{debug, trace};
 use tui::Terminal;
 use tui_logger::TuiWidgetState;
 
-use crate::audio_engine::{AudioEngine, AudioEngineToGUIMessage, GuiToAudioMessage};
-use crate::backend::{AddToPlaylistState, Backend, PopupState, Screen, WaveformMode};
-use crate::jack_backend::JackBackend;
-use crate::library::{add_to_m3u, LibraryAction, LibraryItem, Position};
-use crate::metadata::edit_metadata_with_editor;
-use crate::ui::popups::jump_to_section::JumpToSectionState;
-use crate::ui::popups::{main_menu::MainMenuState, move_to_section::MoveToSectionState};
-use crate::ui::{ui, DeletePlaylistItemPopup, LIBRARY_HEIGHT};
+use crate::{
+    metadata::edit_metadata_with_editor,
+    ui::{ui, DeletePlaylistItemPopup, LIBRARY_HEIGHT},
+};
+use libbackend::{
+    audio_engine::{AudioEngine, AudioEngineToGUIMessage, GuiToAudioMessage},
+    backend::{AddToPlaylistState, Backend, PopupState, Screen, WaveformMode},
+    jack_backend::JackBackend,
+    libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction},
+    library::{add_to_m3u, LibraryAction, LibraryItem, Position},
+    state::{DeletePlaylistItemState, JumpToSectionState, MainMenuState, MoveToSectionState},
+};
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 
 pub struct App {
@@ -222,15 +225,16 @@ impl App {
                     if let Some(PopupState::MainMenu(main_menu_state)) =
                         &mut self.backend.state.popup
                     {
-                        if !main_menu_state.on_key(key) {
-                            self.backend.state.popup = None;
-                        }
+                        // TODO: Fix
+                        // if !main_menu_state.on_key(key) {
+                        //     self.backend.state.popup = None;
+                        // }
 
                         continue;
                     }
 
                     // Handle DeletePlaylistItemPopup
-                    if let Some(PopupState::DeletePlaylistItem(DeletePlaylistItemPopup {
+                    if let Some(PopupState::DeletePlaylistItem(DeletePlaylistItemState {
                         selected: _,
                         filename: _,
                     })) = &self.backend.state.popup
@@ -447,7 +451,7 @@ impl App {
                             )) = self.backend.state.library.selected()
                             {
                                 self.backend.state.popup =
-                                    Some(PopupState::DeletePlaylistItem(DeletePlaylistItemPopup {
+                                    Some(PopupState::DeletePlaylistItem(DeletePlaylistItemState {
                                         selected,
                                         filename: name.clone(),
                                     }));

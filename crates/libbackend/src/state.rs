@@ -16,8 +16,23 @@ pub struct JumpToSectionState {
 #[derive(Debug, PartialEq, Clone)]
 pub struct MainMenuState {}
 
+impl MainMenuState {
+    // pub fn on_key(&mut self, key: KeyEvent) -> bool {
+    //     if key.code == KeyCode::F(1) && key.kind == KeyEventKind::Press {
+    //         return false;
+    //     }
+    //     true
+    // }
+}
+
+impl Default for MainMenuState {
+    fn default() -> Self {
+        Self {}
+    }
+}
+
 #[derive(Debug, Clone)]
-pub struct DeletePlaylistItemPopup {
+pub struct DeletePlaylistItemState {
     pub selected: usize,
     pub filename: String,
 }

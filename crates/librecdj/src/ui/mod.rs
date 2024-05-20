@@ -2,7 +2,7 @@ pub mod popups;
 
 use std::sync::atomic::{AtomicU16, Ordering};
 
-use libplayer::{BeatPosition, LoopState};
+use libbackend::libplayer::{BeatPosition, LoopState};
 use once_cell::sync::Lazy;
 use tui::{
     backend::Backend,
@@ -142,7 +142,9 @@ impl<'a> Skeleton<'a> {
                 PopupState::DeletePlaylistItem(widget) => {
                     let area = centered_rect(60, 20, f.size());
                     f.render_widget(Clear, area); //this clears out the background
-                    f.render_widget(widget.clone(), area)
+                    todo!()
+                    // TODO: Fix
+                    // f.render_widget(widget.clone(), area)
                 }
                 PopupState::MainMenu(main_menu_state) => {
                     let area = side_bottom_rect(60, 20, f.size());
@@ -219,10 +221,9 @@ fn side_bottom_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
         )
         .split(popup_layout[1])[1]
 }
-use crate::{
-    app::App,
+use crate::{app::App, colors};
+use libbackend::{
     backend::{AddToPlaylistState, BeatState, Deck, Playlist, PopupState, Screen, WaveformMode},
-    colors,
     library::{LibraryItem, LibraryState},
 };
 

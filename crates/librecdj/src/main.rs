@@ -1,12 +1,8 @@
 mod app;
-mod audio_engine;
-mod backend;
-mod jack_backend;
-mod library;
 mod metadata;
 mod ui;
 
-use crossterm::{
+pub use crossterm::{
     cursor,
     event::{
         DisableMouseCapture, EnableMouseCapture, KeyboardEnhancementFlags,

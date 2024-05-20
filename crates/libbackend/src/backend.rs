@@ -17,7 +17,7 @@ use crate::library::{
     Library, LibraryAction, LibraryEvent, LibraryItem, LibraryState, M3USections,
 };
 use crate::state::{
-    DeletePlaylistItemPopup, JumpToSectionState, MainMenuState, MoveToSectionState, SectionItem,
+    DeletePlaylistItemState, JumpToSectionState, MainMenuState, MoveToSectionState, SectionItem,
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
@@ -69,7 +69,7 @@ pub struct AddToPlaylistState {
 #[derive(Debug)]
 pub enum PopupState {
     AddToPlaylist(AddToPlaylistState),
-    DeletePlaylistItem(DeletePlaylistItemPopup),
+    DeletePlaylistItem(DeletePlaylistItemState),
     MainMenu(MainMenuState),
     MoveToM3USection(MoveToSectionState),
     JumpToM3USection(JumpToSectionState),

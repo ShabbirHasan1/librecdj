@@ -3,3 +3,5 @@ pub mod backend;
 pub mod jack_backend;
 pub mod library;
 pub mod state;
+
+pub use libplayer;
