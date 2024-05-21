@@ -427,7 +427,7 @@ impl App {
                             .expect("Failed setting selected deck");
                     }
                 }
-                KeyCode::F(12) => {
+                KeyCode::F(10) => {
                     self.backend.state.screen = match self.backend.state.screen {
                         Screen::Log => Screen::Main,
                         _ => Screen::Log,

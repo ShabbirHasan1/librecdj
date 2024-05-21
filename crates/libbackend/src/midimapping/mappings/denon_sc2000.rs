@@ -1,0 +1,74 @@
+use std::time::{Duration, Instant};
+
+use crate::midimapping::{midi_mapping::Action::Player, MidiMapping};
+use libplayer::PlayerAction;
+use num_derive::{FromPrimitive, ToPrimitive};
+use num_traits::{FromPrimitive, ToPrimitive};
+pub const MIDI_STATUS_CC: u8 = 0xB;
+
+const DB_LED_REFRESH_RATE: Duration = Duration::from_millis(1000 / 8);
+
+#[derive(Debug, PartialEq, FromPrimitive, ToPrimitive)]
+pub enum MidiNote {
+    Cue = 0x42,
+    Play = 0x43,
+}
+impl TryFrom<u8> for MidiNote {
+    type Error = String;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        Self::from_u8(value).ok_or("Not a MidiNote".to_string())
+    }
+}
+
+pub struct DenonSC2000 {
+    last_db_led_update: Instant,
+    max_db: [f32; 11],
+}
+
+impl DenonSC2000 {
+    pub fn new() -> Self {
+        Self {
+            last_db_led_update: Instant::now(),
+            max_db: [-70.0; 11],
+        }
+    }
+}
+
+impl MidiMapping for DenonSC2000 {
+    fn name(&self) -> String {
+        "DN-SC2000".into()
+    }
+
+    fn on_midi_in<'a>(
+        &mut self,
+        state: &'a crate::state::State,
+        send_action: crate::midimapping::midi_mapping::SendAction<'a>,
+        send_midi: crate::midimapping::midi_mapping::SendMidi<'a>,
+        midi_in: crate::midimapping::Midi,
+    ) -> Result<(), String> {
+        let status = midi.status();
+        let channel: MidiChannel = midi.channel().try_into()?;
+        let note: MidiNote = midi.note().try_into()?;
+        let value = midi.value();
+        let value_normalized = midi.value_normalized();
+        match note {
+            MidiNote::Cue => {
+                send_action(Player(PlayerAction::Cue(libplayer::CueKind::Press, None)))
+            }
+            MidiNote::Play => todo!(),
+        }
+
+        Ok(())
+    }
+
+    fn on_process<'a>(
+        &mut self,
+        state: &'a crate::state::State,
+        send_action: crate::midimapping::midi_mapping::SendAction<'a>,
+        send_midi: crate::midimapping::midi_mapping::SendMidi<'_>,
+        state_changed: bool,
+    ) {
+        todo!()
+    }
+}
