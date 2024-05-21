@@ -1,4 +1,5 @@
 mod app;
+mod key;
 mod metadata;
 mod ui;
 
