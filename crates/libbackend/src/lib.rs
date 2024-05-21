@@ -1,6 +1,6 @@
 pub mod audio_engine;
 pub mod backend;
-pub mod jack_backend;
+pub mod jack;
 pub mod library;
 pub mod state;
 

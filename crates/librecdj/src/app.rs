@@ -11,14 +11,15 @@ use tui_logger::TuiWidgetState;
 
 use crate::{
     metadata::edit_metadata_with_editor,
-    ui::{ui, DeletePlaylistItemPopup, LIBRARY_HEIGHT},
+    ui::{ui, LIBRARY_HEIGHT},
 };
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineToGUIMessage, GuiToAudioMessage},
-    backend::{AddToPlaylistState, Backend, PopupState, Screen, WaveformMode},
-    jack_backend::JackBackend,
+    backend::Backend,
+    jack::JackBackend,
     libplayer::{BeatPosition, CueKind, Direction, LoopKind, NudgeKind, PlayerAction},
     library::{add_to_m3u, LibraryAction, LibraryItem, Position},
+    state::{AddToPlaylistState, PopupState, Screen, WaveformMode},
     state::{DeletePlaylistItemState, JumpToSectionState, MainMenuState, MoveToSectionState},
 };
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);

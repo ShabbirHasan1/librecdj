@@ -257,6 +257,7 @@ impl Backend {
         self.state.selected_deck_index
     }
 }
+
 fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
     target_bpm / original_bpm
 }

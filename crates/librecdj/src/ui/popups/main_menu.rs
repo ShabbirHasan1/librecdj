@@ -1,5 +1,4 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
-use libbackend::{backend::Playlist, state::MainMenuState};
+use libbackend::state::{MainMenuState, Playlist};
 
 use tui::{
     buffer::Buffer,

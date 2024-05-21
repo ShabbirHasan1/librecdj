@@ -223,8 +223,8 @@ fn side_bottom_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
 }
 use crate::{app::App, colors};
 use libbackend::{
-    backend::{AddToPlaylistState, BeatState, Deck, Playlist, PopupState, Screen, WaveformMode},
     library::{LibraryItem, LibraryState},
+    state::{AddToPlaylistState, BeatState, Deck, Playlist, PopupState, Screen, WaveformMode},
 };
 
 use self::popups::jump_to_section::JumpToSectionPopup;
