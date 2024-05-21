@@ -1,9 +1,6 @@
 use std::{collections::HashMap, io, path::Path, time::Duration};
 
-use crossterm::{
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
-    terminal,
-};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libbackend::{
     libplayer::{CueKind, Direction, LoopKind, NudgeKind, PlayerAction},
     library::{add_to_m3u, LibraryAction, LibraryItem, Position},
@@ -15,7 +12,7 @@ use libbackend::{
 use tracing::{debug, trace};
 use tui::Terminal;
 
-use crate::{app::App, metadata::edit_metadata_with_editor, ui::LIBRARY_HEIGHT};
+use crate::{app::App, metadata::edit_metadata_with_editor, ui::library::LIBRARY_HEIGHT};
 
 pub enum HandleKeyEvent {
     Continue,
