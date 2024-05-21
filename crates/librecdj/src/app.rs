@@ -223,15 +223,14 @@ impl App {
                         }
                     }
 
-                    if let Some(PopupState::MainMenu(main_menu_state)) =
+                    if let Some(PopupState::MainMenu(_main_menu_state)) =
                         &mut self.backend.state.popup
                     {
                         // TODO: Fix
-                        // if !main_menu_state.on_key(key) {
-                        //     self.backend.state.popup = None;
-                        // }
-
-                        continue;
+                        if key.code == KeyCode::F(1) && key.kind == KeyEventKind::Press {
+                            continue;
+                        }
+                        self.backend.state.popup = None;
                     }
 
                     // Handle DeletePlaylistItemPopup

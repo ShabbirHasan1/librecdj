@@ -2,7 +2,10 @@ pub mod popups;
 
 use std::sync::atomic::{AtomicU16, Ordering};
 
-use libbackend::libplayer::{BeatPosition, LoopState};
+use libbackend::{
+    libplayer::{BeatPosition, LoopState},
+    state::DeletePlaylistItemState,
+};
 use once_cell::sync::Lazy;
 use tui::{
     backend::Backend,
@@ -139,12 +142,10 @@ impl<'a> Skeleton<'a> {
                     f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(AddToPlaylistPopup { state }, area)
                 }
-                PopupState::DeletePlaylistItem(widget) => {
+                PopupState::DeletePlaylistItem(state) => {
                     let area = centered_rect(60, 20, f.size());
                     f.render_widget(Clear, area); //this clears out the background
-                    todo!()
-                    // TODO: Fix
-                    // f.render_widget(widget.clone(), area)
+                    f.render_widget(DeletePlaylistItemPopup { state }, area)
                 }
                 PopupState::MainMenu(main_menu_state) => {
                     let area = side_bottom_rect(60, 20, f.size());
@@ -771,12 +772,11 @@ impl<'a> Widget for AddToPlaylistPopup<'a> {
 }
 
 #[derive(Debug, Clone)]
-pub struct DeletePlaylistItemPopup {
-    pub selected: usize,
-    pub filename: String,
+pub struct DeletePlaylistItemPopup<'a> {
+    state: &'a DeletePlaylistItemState,
 }
 
-impl Widget for DeletePlaylistItemPopup {
+impl<'a> Widget for DeletePlaylistItemPopup<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
             .title(" Remove from Playlist")
@@ -786,7 +786,7 @@ impl Widget for DeletePlaylistItemPopup {
         buf.set_string(
             area.x + 2,
             area.y + 1,
-            format!("Do you really want to remove {} ?", self.filename),
+            format!("Do you really want to remove {} ?", self.state.filename),
             Style::default(),
         );
     }
