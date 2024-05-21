@@ -1,12 +1,17 @@
 use libmetadata::Metadata;
 use libplayer::{Player, PlayerAction, PlayerState};
-use tracing::debug;
+use tracing::{debug, error};
 use waveform::{calculate_waveform, Waveform};
 
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 use std::sync::Arc;
 use std::time::Duration;
+
+use crate::midimapping::{
+    midi_mapping::{self, Action, SendMidi},
+    registered_midi_mappings, Midi, MidiMapping, MidiMappings,
+};
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
@@ -38,6 +43,8 @@ pub struct AudioEngine {
 
     send_job: rtrb::Producer<Job>,
     recv_job_result: rtrb::Consumer<JobResult>,
+
+    midi_mappings: MidiMappings,
 }
 
 impl AudioEngine {
@@ -74,6 +81,7 @@ impl AudioEngine {
             }
         });
 
+        let midi_mappings = registered_midi_mappings();
         AudioEngine {
             decks,
             to_gui_tx,
@@ -81,7 +89,40 @@ impl AudioEngine {
 
             send_job,
             recv_job_result,
+            midi_mappings,
         }
+    }
+
+    pub fn midi_mappings(&self) -> &[Box<dyn MidiMapping + Send>] {
+        self.midi_mappings.as_slice()
+    }
+
+    pub fn on_midi(
+        &mut self,
+        midi_mapping_index: usize,
+        midi: Midi,
+        send_midi: SendMidi,
+    ) -> Result<(), ()> {
+        debug!("index={midi_mapping_index} midi={midi:?}");
+        match self.midi_mappings.get_mut(midi_mapping_index) {
+            Some(midi_mapping) => {
+                let mut send_action = |action: Action| {
+                    debug!("send_action action={action:?}");
+                    match action {
+                        Action::Player(deck_index, player_action) => {
+                            match self.decks.get_mut(deck_index) {
+                                Some(deck) => deck.action(player_action),
+                                None => error!("Invalid deck index: {deck_index}"),
+                            }
+                        }
+                        Action::Library(_) => todo!(),
+                    }
+                };
+                midi_mapping.on_midi_in(&(), &mut send_action, send_midi, midi)
+            }
+            None => todo!(),
+        };
+        Ok(())
     }
 
     pub fn process(&mut self, buffers_out_interleaved: [&mut [f32]; 8], sample_rate_out: usize) {
@@ -142,6 +183,12 @@ impl AudioEngine {
             states[i] = self.decks[i].state;
         }
 
+        for midi_mapping in self.midi_mappings.iter_mut() {
+            let mut send_midi = |midi: Midi| {};
+            let mut send_action = |action: Action| {};
+            midi_mapping.on_process(&(), &mut send_action, &mut send_midi)
+        }
+
         while let Ok(job_result) = self.recv_job_result.pop() {
             match job_result {
                 JobResult::Waveform(deck_index, waveform) => {
@@ -191,6 +238,7 @@ fn get_both<T>(arr: &mut [T], a_pos: usize, b_pos: usize) -> (&mut T, &mut T) {
         (&mut a[0], &mut b[b_pos])
     }
 }
+
 enum Job {
     CalculateWaveform {
         deck_index: usize,

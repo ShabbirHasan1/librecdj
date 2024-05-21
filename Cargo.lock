@@ -553,6 +553,8 @@ dependencies = [
  "libplayer",
  "lofty 0.16.1",
  "log",
+ "num-derive",
+ "num-traits",
  "once_cell",
  "rand",
  "rtrb",

@@ -25,6 +25,9 @@ libkeynotation = "0.1"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
 
+num-derive = "0.4.2"
+num-traits = "0.2.19"
+
 symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
 tracing-core = "0.1.30"

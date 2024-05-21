@@ -1,7 +1,10 @@
 use std::time::{Duration, Instant};
 
-use crate::midimapping::{midi_mapping::Action::Player, MidiMapping};
-use libplayer::PlayerAction;
+use crate::midimapping::{
+    midi_mapping::{Action::Player, MidiMappingState, SendAction, SendMidi},
+    Midi, MidiMapping,
+};
+use libplayer::{CueKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, ToPrimitive};
 pub const MIDI_STATUS_CC: u8 = 0xB;
@@ -42,21 +45,33 @@ impl MidiMapping for DenonSC2000 {
 
     fn on_midi_in<'a>(
         &mut self,
-        state: &'a crate::state::State,
-        send_action: crate::midimapping::midi_mapping::SendAction<'a>,
-        send_midi: crate::midimapping::midi_mapping::SendMidi<'a>,
-        midi_in: crate::midimapping::Midi,
+        state: &'a MidiMappingState,
+        send_action: SendAction<'a>,
+        send_midi: SendMidi<'a>,
+        midi: Midi,
     ) -> Result<(), String> {
         let status = midi.status();
-        let channel: MidiChannel = midi.channel().try_into()?;
+        // let channel: MidiChannel = midi.channel().try_into()?;
         let note: MidiNote = midi.note().try_into()?;
         let value = midi.value();
         let value_normalized = midi.value_normalized();
+        let is_press = value == 64;
         match note {
-            MidiNote::Cue => {
-                send_action(Player(PlayerAction::Cue(libplayer::CueKind::Press, None)))
-            }
-            MidiNote::Play => todo!(),
+            MidiNote::Cue => send_action(Player(
+                midi.channel() as usize,
+                PlayerAction::Cue(
+                    match is_press {
+                        true => CueKind::Press,
+                        false => CueKind::Release,
+                    },
+                    None,
+                ),
+            )),
+            MidiNote::Play if is_press => send_action(Player(
+                midi.channel() as usize,
+                PlayerAction::Play(None, None),
+            )),
+            _ => (),
         }
 
         Ok(())
@@ -64,11 +79,10 @@ impl MidiMapping for DenonSC2000 {
 
     fn on_process<'a>(
         &mut self,
-        state: &'a crate::state::State,
-        send_action: crate::midimapping::midi_mapping::SendAction<'a>,
-        send_midi: crate::midimapping::midi_mapping::SendMidi<'_>,
-        state_changed: bool,
+        state: &'a MidiMappingState,
+        send_action: SendAction<'a>,
+        send_midi: SendMidi<'_>,
     ) {
-        todo!()
+        ()
     }
 }

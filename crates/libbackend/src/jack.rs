@@ -1,9 +1,9 @@
 use crate::{
-    audio_engine,
-    midimapping::{registered_midi_mappings, Midi, MidiMapping, MAX_MIDI},
+    audio_engine::{self, AudioEngine},
+    midimapping::{Midi, MAX_MIDI},
 };
 
-use jack::{Client, MidiWriter, Port, RawMidi};
+use jack::{AudioIn, Client, MidiWriter, Port, RawMidi};
 use tracing::{debug, info};
 
 /// JackProcessHandler responds to JACK's requests to generate new buffers
@@ -19,7 +19,6 @@ struct JackProcessHandler {
     out_deck_d_l: jack::Port<jack::AudioOut>,
     out_deck_d_r: jack::Port<jack::AudioOut>,
 
-    midi_mappings: Vec<Box<dyn MidiMapping + Send>>,
     ports_midi_in: PortsMidiIn,
     ports_midi_out: PortsMidiOut,
 }
@@ -37,7 +36,6 @@ impl JackProcessHandler {
         out_deck_d_l: jack::Port<jack::AudioOut>,
         out_deck_d_r: jack::Port<jack::AudioOut>,
 
-        midi_mappings: Vec<Box<dyn MidiMapping + Send>>,
         ports_midi_in: PortsMidiIn,
         ports_midi_out: PortsMidiOut,
     ) -> JackProcessHandler {
@@ -52,13 +50,12 @@ impl JackProcessHandler {
             out_deck_d_l,
             out_deck_d_r,
 
-            midi_mappings,
             ports_midi_in,
             ports_midi_out,
         }
     }
 
-    fn handle_midi(&mut self, client: &jack::Client, ps: &jack::ProcessScope) {
+    fn handle_midi(&mut self, _client: &jack::Client, ps: &jack::ProcessScope) {
         // Get all midi out writers in advance as they
         // clean the midi buffer whenever a new one is get.
         let mut midi_out_writers: Vec<MidiWriter<'_>> = self
@@ -67,7 +64,7 @@ impl JackProcessHandler {
             .map(|midi_out_port| midi_out_port.writer(ps))
             .collect();
 
-        for (i, midi_mapping) in self.midi_mappings.iter_mut().enumerate() {
+        for i in 0..self.audio_engine.midi_mappings().len() {
             let midi_in_port = self.ports_midi_in.get(i).unwrap();
             let midi_out_writer = midi_out_writers.get_mut(i).unwrap();
             let mut send_midi = |midi: Midi| {
@@ -81,11 +78,7 @@ impl JackProcessHandler {
             };
             for midi in midi_in_port.iter(ps) {
                 let midi: Midi = jack_midi_to_midi(midi);
-                debug!("Midi in: {midi:?}");
-                if let Err(err) = midi_mapping.on_midi_in(&mut self.dsp, &mut send_midi, midi) {
-                    debug!("Error in midi_mapping.on_midi_in(): {}", err);
-                }
-                // state_changed = true;
+                self.audio_engine.on_midi(i, midi, &mut send_midi).unwrap()
             }
         }
     }
@@ -148,7 +141,7 @@ impl JackBackend {
         let out_deck_d_l = register_port_audio_out!("deck_d_L");
         let out_deck_d_r = register_port_audio_out!("deck_d_R");
 
-        let (midi_mappings, ports_midi_in, ports_midi_out) = jack_register_midi_ports(&jack_client);
+        let (ports_midi_in, ports_midi_out) = jack_register_midi_ports(&jack_client, &audio_engine);
 
         let process_handler = JackProcessHandler::new(
             audio_engine,
@@ -160,7 +153,6 @@ impl JackBackend {
             out_deck_c_r,
             out_deck_d_l,
             out_deck_d_r,
-            midi_mappings,
             ports_midi_in,
             ports_midi_out,
         );
@@ -173,11 +165,13 @@ impl JackBackend {
     }
 }
 
-pub type MidiMappings = Vec<Box<dyn MidiMapping + Send>>;
 pub type PortsMidiIn = Vec<Port<jack::MidiIn>>;
 pub type PortsMidiOut = Vec<Port<jack::MidiOut>>;
 
-pub fn jack_register_midi_ports(jack_client: &Client) -> (MidiMappings, PortsMidiIn, PortsMidiOut) {
+pub fn jack_register_midi_ports(
+    jack_client: &Client,
+    audio_engine: &AudioEngine,
+) -> (PortsMidiIn, PortsMidiOut) {
     macro_rules! register_port_midi_in {
         ($name:expr) => {
             jack_client
@@ -195,15 +189,13 @@ pub fn jack_register_midi_ports(jack_client: &Client) -> (MidiMappings, PortsMid
     let mut ports_midi_in: PortsMidiIn = Vec::new();
     let mut ports_midi_out: PortsMidiOut = Vec::new();
 
-    let midi_mappings = registered_midi_mappings();
-
-    for midi_mapping in &midi_mappings {
+    for midi_mapping in audio_engine.midi_mappings() {
         let name = midi_mapping.name();
         ports_midi_in.push(register_port_midi_in!(&format!("{} in", name)));
         ports_midi_out.push(register_port_midi_out!(&format!("{} out", name)));
     }
 
-    (midi_mappings, ports_midi_in, ports_midi_out)
+    (ports_midi_in, ports_midi_out)
 }
 
 pub fn jack_midi_to_midi(jack_midi: jack::RawMidi<'_>) -> Midi {

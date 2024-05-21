@@ -70,6 +70,7 @@ impl LibraryState {
     }
 }
 
+#[derive(Debug)]
 pub enum Position {
     Relative(i32),
     StartOfSection(usize),
@@ -77,6 +78,8 @@ pub enum Position {
     Start,
     End,
 }
+
+#[derive(Debug)]
 pub enum LibraryAction {
     Select,
     Back,
