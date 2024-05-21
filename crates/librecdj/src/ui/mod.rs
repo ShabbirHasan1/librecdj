@@ -1,8 +1,6 @@
-pub mod deck;
-pub mod library;
 pub mod popups;
 pub mod screens;
-pub mod top_bar;
+pub mod widgets;
 
 use libbackend::state::Screen;
 use tui::{
@@ -14,10 +12,8 @@ use tui::{
 use crate::app::App;
 
 use self::{
-    deck::DeckWidget,
-    library::LibraryWidget,
     screens::{exit::ShowExitScreen, log::ShowLogScreen, main::MainScreen},
-    top_bar::TopBar,
+    widgets::{deck::DeckWidget, library::LibraryWidget, top_bar::TopBar},
 };
 
 pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
