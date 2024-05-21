@@ -27,7 +27,8 @@ pub fn ui<B: Backend>(f: &mut Frame<B>, app: &App) {
                     .map(|i| DeckWidget::new(app, i))
                     .collect::<Vec<DeckWidget>>()
                     .try_into()
-                    .unwrap(),
+                    .expect("Unreachable: This should not happen"),
+
                 library: LibraryWidget::new(app, &app.backend.state.library),
                 popup: &app.backend.state.popup,
             }

@@ -24,11 +24,6 @@ use tui::{backend::CrosstermBackend, Terminal};
 
 use crate::app::App;
 
-const APP_NAME: &str = "LibreCDJ";
-fn app_name() -> &'static str {
-    APP_NAME
-}
-
 // hack around https://github.com/Windfisch/rust-assert-no-alloc/issues/7
 #[cfg(not(all(windows, target_env = "gnu")))]
 #[global_allocator]

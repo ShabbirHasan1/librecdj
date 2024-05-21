@@ -8,15 +8,13 @@ use tui::{
 
 use crate::ui::{
     centered_rect,
-    deck::DeckWidget,
-    library::LibraryWidget,
     popups::{
         add_to_playlist::AddToPlaylistPopup, delete_playlist_item::DeletePlaylistItemPopup,
         jump_to_section::JumpToSectionPopup, main_menu::MainMenuPopup,
         move_to_section::MoveToSectionPopup,
     },
     side_bottom_rect,
-    top_bar::TopBar,
+    widgets::{deck::DeckWidget, library::LibraryWidget, top_bar::TopBar},
 };
 
 pub struct MainScreen<'a> {

@@ -12,7 +12,7 @@ use libbackend::{
 use tracing::{debug, trace};
 use tui::Terminal;
 
-use crate::{app::App, metadata::edit_metadata_with_editor, ui::library::LIBRARY_HEIGHT};
+use crate::{app::App, metadata::edit_metadata_with_editor, ui::widgets::library::LIBRARY_HEIGHT};
 
 pub enum HandleKeyEvent {
     Continue,
