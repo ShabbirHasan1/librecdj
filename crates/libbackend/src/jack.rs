@@ -80,30 +80,21 @@ impl JackBackend {
         let (jack_client, _status) =
             jack::Client::new("librecdj", jack::ClientOptions::NO_START_SERVER).unwrap();
 
-        let out_deck_a_l = jack_client
-            .register_port("deck_a_L", jack::AudioOut)
-            .unwrap();
-        let out_deck_a_r = jack_client
-            .register_port("deck_a_R", jack::AudioOut)
-            .unwrap();
-        let out_deck_b_l = jack_client
-            .register_port("deck_b_L", jack::AudioOut)
-            .unwrap();
-        let out_deck_b_r = jack_client
-            .register_port("deck_b_R", jack::AudioOut)
-            .unwrap();
-        let out_deck_c_l = jack_client
-            .register_port("deck_c_L", jack::AudioOut)
-            .unwrap();
-        let out_deck_c_r = jack_client
-            .register_port("deck_c_R", jack::AudioOut)
-            .unwrap();
-        let out_deck_d_l = jack_client
-            .register_port("deck_d_L", jack::AudioOut)
-            .unwrap();
-        let out_deck_d_r = jack_client
-            .register_port("deck_d_R", jack::AudioOut)
-            .unwrap();
+        macro_rules! register_port_audio_out {
+            ($name:expr) => {
+                jack_client
+                    .register_port($name, jack::AudioOut)
+                    .expect(&format!("Failed registering audio out port {}", $name))
+            };
+        }
+        let out_deck_a_l = register_port_audio_out!("deck_a_L");
+        let out_deck_a_r = register_port_audio_out!("deck_a_R");
+        let out_deck_b_l = register_port_audio_out!("deck_b_L");
+        let out_deck_b_r = register_port_audio_out!("deck_b_R");
+        let out_deck_c_l = register_port_audio_out!("deck_c_L");
+        let out_deck_c_r = register_port_audio_out!("deck_c_R");
+        let out_deck_d_l = register_port_audio_out!("deck_d_L");
+        let out_deck_d_r = register_port_audio_out!("deck_d_R");
 
         let process_handler = JackProcessHandler::new(
             audio_engine,
