@@ -1,5 +1,5 @@
 use libmetadata::Metadata;
-use libplayer::{Player, PlayerAction, PlayerState};
+use libplayer::{csv_writer::CSVWriter, Player, PlayerAction, PlayerState};
 use tracing::{debug, error};
 use waveform::{calculate_waveform, Waveform};
 
@@ -45,6 +45,11 @@ pub struct AudioEngine {
     recv_job_result: rtrb::Consumer<JobResult>,
 
     midi_mappings: MidiMappings,
+
+    /// The number of frames in the current process cycle.
+    frame_count: u32,
+
+    csv_writer: CSVWriter,
 }
 
 impl AudioEngine {
@@ -90,9 +95,15 @@ impl AudioEngine {
             send_job,
             recv_job_result,
             midi_mappings,
+
+            frame_count: 0,
+            csv_writer: CSVWriter::new(),
         }
     }
 
+    pub fn set_frame_count(&mut self, frame_count: u32) {
+        self.frame_count = frame_count
+    }
     pub fn midi_mappings(&self) -> &[Box<dyn MidiMapping + Send>] {
         self.midi_mappings.as_slice()
     }
@@ -103,7 +114,15 @@ impl AudioEngine {
         midi: Midi,
         send_midi: SendMidi,
     ) -> Result<(), ()> {
-        debug!("index={midi_mapping_index} midi={midi:?}");
+        debug!(
+            "index={midi_mapping_index} midi={midi:?} frame_count={} time={}",
+            self.frame_count, midi.time
+        );
+        if midi.status() == 0xB && midi.note() == 0x51 {
+            self.csv_writer
+                .write(format!("{},{}", self.frame_count + midi.time, midi.value()))
+                .unwrap()
+        }
         match self.midi_mappings.get_mut(midi_mapping_index) {
             Some(midi_mapping) => {
                 let mut send_action = |action: Action| {
@@ -118,7 +137,10 @@ impl AudioEngine {
                         Action::Library(_) => todo!(),
                     }
                 };
-                midi_mapping.on_midi_in(&(), &mut send_action, send_midi, midi)
+                match midi_mapping.on_midi_in(&(), &mut send_action, send_midi, midi) {
+                    Ok(()) => (),
+                    Err(err) => error!("Error in midi mapping. err={err:?}"),
+                }
             }
             None => todo!(),
         };

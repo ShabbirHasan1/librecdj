@@ -6,7 +6,7 @@ use crate::midimapping::{
 };
 use libplayer::{CueKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
-use num_traits::{FromPrimitive, ToPrimitive};
+use num_traits::{FromPrimitive, Saturating, ToPrimitive};
 pub const MIDI_STATUS_CC: u8 = 0xB;
 
 const DB_LED_REFRESH_RATE: Duration = Duration::from_millis(1000 / 8);
@@ -21,6 +21,47 @@ impl TryFrom<u8> for MidiNote {
 
     fn try_from(value: u8) -> Result<Self, Self::Error> {
         Self::from_u8(value).ok_or("Not a MidiNote".to_string())
+    }
+}
+
+pub struct ScratchEngine {
+    intervals_per_rev: i32,
+    rpm: f32,
+    alpha: f32,
+    beta: f32,
+    ramp: bool,
+
+    is_scratching: bool,
+}
+
+impl ScratchEngine {
+    pub fn new(intervals_per_rev: i32, rpm: f32, alpha: f32, beta: f32, ramp: bool) -> Self {
+        Self {
+            intervals_per_rev,
+            rpm,
+            alpha,
+            beta,
+            ramp,
+
+            is_scratching: false,
+        }
+    }
+
+    pub fn set_scratching(&mut self, is_scratching: bool) {
+        self.is_scratching = is_scratching;
+    }
+
+    pub fn scratching(&self) -> bool {
+        self.is_scratching
+    }
+
+    pub fn tick(&mut self, interval: i32) {
+        todo!()
+    }
+
+    /// Return the relative tempo change
+    pub fn process(&mut self) -> f32 {
+        todo!()
     }
 }
 
@@ -55,10 +96,11 @@ impl MidiMapping for DenonSC2000 {
         let note: MidiNote = midi.note().try_into()?;
         let value = midi.value();
         let value_normalized = midi.value_normalized();
+        let channel = (midi.channel().saturating_sub(1)) as usize;
         let is_press = value == 64;
         match note {
             MidiNote::Cue => send_action(Player(
-                midi.channel() as usize,
+                channel,
                 PlayerAction::Cue(
                     match is_press {
                         true => CueKind::Press,
@@ -67,10 +109,9 @@ impl MidiMapping for DenonSC2000 {
                     None,
                 ),
             )),
-            MidiNote::Play if is_press => send_action(Player(
-                midi.channel() as usize,
-                PlayerAction::Play(None, None),
-            )),
+            MidiNote::Play if is_press => {
+                send_action(Player(channel, PlayerAction::Play(None, None)))
+            }
             _ => (),
         }
 

@@ -90,6 +90,8 @@ impl Player {
         }
     }
 
+    /// Helper method to initialize [`Player`] with mono samples.
+    /// Used for testing/debugging mainly.
     pub fn from_mono_wave(
         sample_rate_in: usize,
         sample_rate_out: usize,

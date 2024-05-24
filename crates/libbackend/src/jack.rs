@@ -89,6 +89,8 @@ impl jack::ProcessHandler for JackProcessHandler {
         //assert_no_alloc::assert_no_alloc(|| {
 
         let sample_rate_out = client.sample_rate();
+        let frame_count = ps.last_frame_time();
+        self.audio_engine.set_frame_count(frame_count);
 
         self.handle_midi(client, ps);
 

@@ -9,11 +9,12 @@ edition = "2021"
 log = []
 
 [dependencies]
-crossbeam = {workspace = true}
-rtrb = {workspace = true}
-symphonia = { workspace = true }
-tracing = {workspace = true}
-rubato = { workspace=true }
+crossbeam.workspace = true
+rtrb.workspace = true
+symphonia.workspace = true
+tracing.workspace = true
+rubato.workspace =true
+chrono.workspace = true
 
 [dev-dependencies]
 tracing-test = "0.2.4"

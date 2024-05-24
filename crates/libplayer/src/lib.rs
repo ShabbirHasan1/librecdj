@@ -2,6 +2,7 @@
 mod macros;
 mod action;
 mod constants;
+pub mod csv_writer;
 mod event;
 mod player;
 mod queue;
