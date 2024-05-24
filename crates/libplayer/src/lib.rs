@@ -10,6 +10,7 @@ mod ramping;
 mod resampler;
 mod sample_loader;
 mod state;
+mod time_queue;
 mod utils;
 
 pub use action::*;
