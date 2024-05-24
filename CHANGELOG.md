@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### libmetadata
+- Upgrade lofty
+### libbackend
+- Create libbackend crate which holds the backend
+### tui
+- Restructure tui widgets
+- Move out backend code
+
+
+
 ## v0.1.0 -- 15-02-2024
 
 ### librecdj
