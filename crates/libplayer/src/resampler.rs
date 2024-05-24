@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::constants::MIN_TEMPO_RATIO;
 
+/// Time to wait to try to receive another resampler Job
 pub const RESAMPLER_REQUEST_INTERVAL: Duration = Duration::from_millis(1000 / 30);
 
 pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationParameters {

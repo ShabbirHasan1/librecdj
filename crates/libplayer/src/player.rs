@@ -10,7 +10,7 @@ use crate::{
     state::FileInfo,
     state::{LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    CueKind, Event, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind,
+    CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -54,7 +54,7 @@ pub struct Player {
     // overrun the player will panic. We might want to increase this
     // at some point and probably switch to an rtrb.
     after_effects: Queue<AfterEffect, 16>,
-    events: Queue<Event, 16>,
+    events: Queue<PlayerEvent, 16>,
 }
 
 impl Default for Player {
@@ -141,7 +141,7 @@ impl Player {
             self.ramping = Some(Ramping::Up);
 
             // Also add event
-            self.events.push(Event::FileLoaded).unwrap();
+            self.events.push(PlayerEvent::FileLoaded).unwrap();
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
@@ -424,11 +424,18 @@ impl Player {
         self.resampler.set_tempo(self.state.tempo);
     }
 
-    pub fn event(&mut self) -> Option<Event> {
+    pub fn event(&mut self) -> Option<PlayerEvent> {
         self.events.pop()
     }
 
-    pub fn action(&mut self, action: PlayerAction) {
+    /// Pushed an action with it's timestamp to the internal [`TimeQueue`]
+    pub fn action(&mut self, time: u32, action: PlayerAction) {
+        todo!()
+    }
+
+    /// Apply action. This changes the internal state to reflect whatever
+    /// this action needs.
+    fn apply_action(&mut self, action: PlayerAction) {
         debug!("Processing {:?}", action);
         match action {
             PlayerAction::Seek(position) => {
@@ -772,7 +779,7 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.action(PlayerAction::Play(Some(true), None));
+        player.apply_action(PlayerAction::Play(Some(true), None));
         player
             .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
             .expect("proceed failed");
@@ -826,8 +833,8 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.action(PlayerAction::Play(Some(true), None));
-        player.action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+        player.apply_action(PlayerAction::Play(Some(true), None));
+        player.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
             length: Unit::Sample((BUFFER_SIZE * 3) as i64),
             enabled: true,
         })));
@@ -898,7 +905,7 @@ mod test {
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
         let mut player = Player::new();
-        player.action(PlayerAction::Load {
+        player.apply_action(PlayerAction::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(true),
         });
@@ -913,10 +920,10 @@ mod test {
         tracing::debug!("File loaded!");
 
         tracing::debug!("Playhead: {}", player.state.playhead_samples);
-        player.action(PlayerAction::Play(Some(true), None));
+        player.apply_action(PlayerAction::Play(Some(true), None));
 
         tracing::debug!("Seek to sample 420");
-        player.action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
+        player.apply_action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
         assert_eq!(player.state.playhead_samples, 420);
 
         println!(" ");
@@ -927,7 +934,7 @@ mod test {
 
         println!(" ");
         tracing::debug!("Load file again");
-        player.action(PlayerAction::Load {
+        player.apply_action(PlayerAction::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(false),
         });

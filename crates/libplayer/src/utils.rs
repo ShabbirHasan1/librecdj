@@ -89,6 +89,7 @@ impl HHMMSS for Duration {
 /// BPM = Beats per Minute
 /// Bar = 4 beats
 /// Phrase = 4 bars
+// TODO: this is only used in libbackend/tui so move it there.
 #[derive(Default, Debug, Clone, Copy)]
 pub struct BeatPosition {
     pub position_secs: f64,

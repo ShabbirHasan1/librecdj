@@ -1,7 +1,55 @@
+/// Different ways to modify the [`crate::Player`]
+#[derive(Debug, Clone)]
+pub enum PlayerAction {
+    /// Move/Seek the playhead to a specific position
+    Seek(Position),
+    /// Cue the track
+    Cue(CueKind, Option<Unit>),
+    /// Put the player into reverse mode. This will make it play backwards.
+    Reverse(bool),
+    /// Set slip mode. When turned on this saves the current player state and
+    /// when disabled returns to that. You can do cool DJ effects with this.
+    Slip(bool, Option<Unit>),
+    /// Put into play mode
+    Play(
+        /// Some(true) for playing, Some(false) for pausing, None for inverting.
+        Option<bool>,
+        /// Set to some position to play from. None for keeping current position.
+        Option<Unit>,
+    ),
+    /// Change the tempo
+    Tempo(TempoKind),
+    /// Load a file into this player
+    Load {
+        /// Path to file
+        // TODO: Shall this be a [`std::path::Path`] ?
+        path: String,
+        /// Set to Some(true) to play immediatly after loaded
+        play: Option<bool>,
+    },
+    Nudge(NudgeKind),
+    Loop(LoopKind),
+}
+
+/// A generic time unit container.
+// TODO: Maybe TimeUnit is a better name?
 #[derive(Debug, Copy, Clone)]
 pub enum Unit {
-    Beat { bpm: f32, beat: f32 },
+    /// Time unit in beats.
+    /// As [`libplayer`] doesn't hold information about the bpm of the currently
+    /// loaded song, you need to pass it with this unit.
+    Beat {
+        /// BPM of the currently loaded song
+        bpm: f32,
+        /// Amount of beats
+        beat: f32,
+    },
+    /// Time unit in samples.
+    // TODO: Is this in relation to the original sample rate of the
+    /// loaded song? Or to the resampled?
     Sample(i64),
+    /// Time unit in seconds
+    // TODO: Maybe Seconds is a better name?
     Time(f32),
 }
 
@@ -18,6 +66,7 @@ impl Unit {
     }
 }
 
+/// Generic container to specificy an absolute or relative Position.
 #[derive(Debug, Copy, Clone)]
 pub enum Position {
     Absolute(Unit),
@@ -88,6 +137,7 @@ pub enum ResizeKind {
     Length(Unit),
 }
 
+// TODO: Rename to LoopSetKind
 #[derive(Debug, Clone)]
 pub enum SetKind {
     Absolute {
@@ -107,23 +157,4 @@ pub enum LoopKind {
     Resize(ResizeKind),
     Enable(Option<bool>),
     Move(Unit),
-}
-
-#[derive(Debug, Clone)]
-pub enum PlayerAction {
-    Seek(Position),
-    Cue(CueKind, Option<Unit>),
-    Reverse(bool),
-    Slip(bool, Option<Unit>),
-    /// Play Deck.
-    /// First parameter overwrites play state. True for playing, false for paused. None for inverting.
-    /// Second parameter is for setting a position to play from.
-    Play(Option<bool>, Option<Unit>),
-    Tempo(TempoKind),
-    Load {
-        path: String,
-        play: Option<bool>,
-    },
-    Nudge(NudgeKind),
-    Loop(LoopKind),
 }

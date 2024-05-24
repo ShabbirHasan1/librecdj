@@ -19,3 +19,4 @@ chrono.workspace = true
 [dev-dependencies]
 tracing-test = "0.2.4"
 wavegen = "0.4.1"
+assert_no_alloc.workspace = true
