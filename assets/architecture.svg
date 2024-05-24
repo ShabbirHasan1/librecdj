@@ -1,0 +1,629 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="182.26237mm"
+   height="209.23006mm"
+   viewBox="0 0 182.26237 209.23005"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="architecture.svg"
+   inkscape:version="1.3.2 (091e20ef0f, 2023-11-25, custom)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="false"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showborder="false"
+     borderlayer="false"
+     inkscape:zoom="0.83189979"
+     inkscape:cx="333.57383"
+     inkscape:cy="141.24297"
+     inkscape:window-width="1366"
+     inkscape:window-height="740"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1"
+     showguides="false">
+    <sodipodi:guide
+       position="67.352414,120.60817"
+       orientation="1,0"
+       id="guide31"
+       inkscape:locked="false" />
+    <sodipodi:guide
+       position="28.961713,155.23201"
+       orientation="0.70710678,-0.70710678"
+       id="guide47"
+       inkscape:locked="false" />
+    <sodipodi:guide
+       position="88.315619,111.90041"
+       orientation="-0.70710678,-0.70710678"
+       id="guide48"
+       inkscape:locked="false" />
+    <sodipodi:guide
+       position="85.174314,109.16706"
+       orientation="-0.70710678,-0.70710678"
+       id="guide49"
+       inkscape:locked="false" />
+    <sodipodi:guide
+       position="96.822629,183.9665"
+       orientation="1,0"
+       id="guide53"
+       inkscape:locked="false" />
+    <sodipodi:guide
+       position="90.947979,183.9665"
+       orientation="1,0"
+       id="guide54"
+       inkscape:locked="false" />
+  </sodipodi:namedview>
+  <defs
+     id="defs1">
+    <marker
+       style="overflow:visible"
+       id="marker8"
+       refX="0"
+       refY="0"
+       orient="auto-start-reverse"
+       inkscape:stockid="Wide arrow"
+       markerWidth="1"
+       markerHeight="1"
+       viewBox="0 0 1 1"
+       inkscape:isstock="true"
+       inkscape:collect="always"
+       preserveAspectRatio="xMidYMid">
+      <path
+         style="fill:none;stroke:context-stroke;stroke-width:1;stroke-linecap:butt"
+         d="M 3,-3 0,0 3,3"
+         transform="rotate(180,0.125,0)"
+         sodipodi:nodetypes="ccc"
+         id="path8" />
+    </marker>
+    <marker
+       style="overflow:visible"
+       id="ArrowWide"
+       refX="0"
+       refY="0"
+       orient="auto-start-reverse"
+       inkscape:stockid="Wide arrow"
+       markerWidth="1"
+       markerHeight="1"
+       viewBox="0 0 1 1"
+       inkscape:isstock="true"
+       inkscape:collect="always"
+       preserveAspectRatio="xMidYMid">
+      <path
+         style="fill:none;stroke:context-stroke;stroke-width:1;stroke-linecap:butt"
+         d="M 3,-3 0,0 3,3"
+         transform="rotate(180,0.125,0)"
+         sodipodi:nodetypes="ccc"
+         id="path1" />
+    </marker>
+  </defs>
+  <g
+     inkscape:label="Ebene 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(-63.680686,2.4907095)">
+    <rect
+       style="fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:0.426318;stroke-linecap:round;stroke-dasharray:0.426318, 0.852638;stroke-dashoffset:0;stroke-opacity:1"
+       id="rect54"
+       width="181.83606"
+       height="208.80374"
+       x="63.893845"
+       y="-2.2775505" />
+    <rect
+       style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.361969;stroke-linecap:round;stroke-dasharray:0.361969, 0.723939;stroke-dashoffset:0;stroke-opacity:1"
+       id="rect8"
+       width="163.6069"
+       height="158.52109"
+       x="73.098915"
+       y="12.443279"
+       ry="0" />
+    <rect
+       style="fill:#fbc5f7;stroke-width:0.207926;stroke-linecap:round;stroke-dasharray:0.62378, 0.62378"
+       id="rect1"
+       width="36.064445"
+       height="15.936695"
+       x="139.55769"
+       y="54.800571"
+       ry="4.4645357" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+       x="147.69717"
+       y="63.751633"
+       id="text1"><tspan
+         sodipodi:role="line"
+         id="tspan1"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="147.69717"
+         y="63.751633">libPlayer</tspan></text>
+    <g
+       id="g53"
+       transform="translate(14.260027,-2.1130912)">
+      <rect
+         style="fill:#fbc5f7;stroke-width:0.207926;stroke-linecap:round;stroke-dasharray:0.62378, 0.62378"
+         id="rect2"
+         width="36.064445"
+         height="15.936695"
+         x="125.29768"
+         y="84.986061"
+         ry="4.4645357" />
+      <text
+         xml:space="preserve"
+         style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+         x="131.39009"
+         y="93.915596"
+         id="text2"><tspan
+           sodipodi:role="line"
+           id="tspan2"
+           style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+           x="131.39009"
+           y="93.915596">AudioEngine</tspan><tspan
+           sodipodi:role="line"
+           style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+           x="131.39009"
+           y="97.443367"
+           id="tspan3" /></text>
+    </g>
+    <rect
+       style="fill:#fbc5f7;stroke-width:0.169479;stroke-linecap:round;stroke-dasharray:0.50844, 0.50844"
+       id="rect3"
+       width="23.960505"
+       height="15.936695"
+       x="199.69595"
+       y="82.872986"
+       ry="4.4645357" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+       x="207.2422"
+       y="92.125481"
+       id="text5"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="207.2422"
+         y="92.125481"
+         id="tspan5">JACK</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#ArrowWide);marker-end:url(#marker8)"
+       d="m 175.62214,90.841316 24.07382,10e-6"
+       id="path7"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+       x="211.95581"
+       y="169.57184"
+       id="text8"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="211.95581"
+         y="169.57184"
+         id="tspan8">libBackend</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.177928;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1;marker-start:url(#marker8)"
+       d="M 154.32506,70.737266 V 83.392681"
+       id="path13"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="126.4376"
+       y="77.259659"
+       id="text14"><tspan
+         sodipodi:role="line"
+         id="tspan14"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="126.4376"
+         y="77.259659">PlayerAction</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
+       d="M 160.19971,70.737262 V 82.872966"
+       id="path15"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="160.84756"
+       y="75.761559"
+       id="text15"><tspan
+         sodipodi:role="line"
+         id="tspan15"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="160.84756"
+         y="75.761559">PlayerEvent</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="160.84756"
+         y="79.28933"
+         id="tspan18">Samples</tspan></text>
+    <g
+       id="g16"
+       transform="translate(-30.106209,48.841113)">
+      <rect
+         style="fill:#fbc5f7;stroke-width:0.207926;stroke-linecap:round;stroke-dasharray:0.62378, 0.62378"
+         id="rect15"
+         width="36.064445"
+         height="15.936695"
+         x="106.30204"
+         y="85.743027"
+         ry="4.4645357" />
+      <text
+         xml:space="preserve"
+         style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+         x="120.0174"
+         y="94.684608"
+         id="text16"><tspan
+           sodipodi:role="line"
+           id="tspan16"
+           style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+           x="120.0174"
+           y="94.684608">Caja</tspan></text>
+    </g>
+    <g
+       id="g20"
+       transform="translate(-36.175185,-16.549814)">
+      <rect
+         style="fill:#fbc5f7;stroke-width:0.207926;stroke-linecap:round;stroke-dasharray:0.62378, 0.62378"
+         id="rect16"
+         width="36.064445"
+         height="15.936695"
+         x="150.83891"
+         y="38.493111"
+         ry="4.4645357" />
+      <text
+         xml:space="preserve"
+         style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+         x="155.71143"
+         y="47.444168"
+         id="text17"><tspan
+           sodipodi:role="line"
+           id="tspan17"
+           style="stroke-width:0.265"
+           x="155.71143"
+           y="47.444168">SampleLoader</tspan></text>
+    </g>
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="180.12775"
+       y="94.945694"
+       id="text19"><tspan
+         sodipodi:role="line"
+         id="tspan19"
+         style="stroke-width:0.265"
+         x="180.12775"
+         y="94.945694">Samples</tspan><tspan
+         sodipodi:role="line"
+         style="stroke-width:0.265"
+         x="180.12775"
+         y="98.473473"
+         id="tspan20">MIDI</tspan></text>
+    <rect
+       style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.298378;stroke-linecap:round;stroke-dasharray:0.298378, 0.895127;stroke-dashoffset:0;stroke-opacity:1"
+       id="rect20"
+       width="155.3457"
+       height="59.168011"
+       x="76.252022"
+       y="49.261684"
+       ry="0" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+       x="202.06204"
+       y="103.23605"
+       id="text21"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="202.06204"
+         y="103.23605"
+         id="tspan21">AudioCallback</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="202.06204"
+         y="106.76382"
+         id="tspan23">(RT Safe)</tspan></text>
+    <rect
+       style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.375;stroke-linecap:round;stroke-dasharray:0.375, 1.125;stroke-dashoffset:0;stroke-opacity:1"
+       id="rect21"
+       width="155.36188"
+       height="22.629375"
+       x="76.227707"
+       y="18.980299"
+       ry="0" />
+    <rect
+       style="fill:#fbc5f7;stroke-width:0.221341;stroke-linecap:round;stroke-dasharray:0.664025, 0.664025"
+       id="rect23"
+       width="40.86824"
+       height="15.936695"
+       x="156.7484"
+       y="21.9433"
+       ry="4.4645357" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+       x="201.71289"
+       y="36.694534"
+       id="text22"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="201.71289"
+         y="36.694534"
+         id="tspan22">WorkerThreads</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="201.71289"
+         y="40.222305"
+         id="tspan47">(Non RT work)</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="160.73428"
+       y="30.894356"
+       id="text24"><tspan
+         sodipodi:role="line"
+         id="tspan24"
+         style="stroke-width:0.265"
+         x="160.73428"
+         y="30.894356">ResamplerLoader</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#marker8);marker-end:url(#ArrowWide)"
+       d="M 150.79795,54.853418 135.87642,37.879992"
+       id="path24"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#marker8);marker-end:url(#ArrowWide)"
+       d="M 165.27062,54.800571 180.36307,37.879997"
+       id="path25"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <rect
+       style="fill:#fbc5f7;stroke-width:0.196383;stroke-linecap:round;stroke-dasharray:0.589151, 0.589151"
+       id="rect25"
+       width="32.171368"
+       height="15.936695"
+       x="80.088913"
+       y="84.592079"
+       ry="4.4645357" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke-width:0.264583;stroke-linecap:round;stroke-dasharray:0.79375, 0.79375"
+       x="83.802238"
+       y="93.521606"
+       id="text26"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke-width:0.264583"
+         x="83.802238"
+         y="93.521606"
+         id="tspan26">MidiMappings</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="119.87649"
+       y="99.164642"
+       id="text28"><tspan
+         sodipodi:role="line"
+         id="tspan27"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="119.87649"
+         y="99.164642">State</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="119.87649"
+         y="102.69241"
+         id="tspan30">Midi</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
+       d="M 139.63962,95.204486 H 112.26028"
+       id="path31"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
+       d="m 112.26028,90.910577 27.29741,-0.06926"
+       id="path32"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="112.46253"
+       y="85.694183"
+       id="text33"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="112.46253"
+         y="85.694183"
+         id="tspan34">LibraryAction</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="112.46253"
+         y="89.221954"
+         id="tspan35">PlayerAction</tspan></text>
+    <rect
+       style="fill:#fbc5f7;stroke-width:0.207926;stroke-linecap:round;stroke-dasharray:0.62378, 0.62378"
+       id="rect35"
+       width="36.064445"
+       height="15.936695"
+       x="140.87068"
+       y="134.58414"
+       ry="4.4645357" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="151.29236"
+       y="143.86765"
+       id="text36"><tspan
+         sodipodi:role="line"
+         id="tspan36"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="151.29236"
+         y="143.86765">Backend</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
+       d="M 160.19971,97.344584 V 134.58415"
+       id="path36"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="106.07693"
+       y="-162.68169"
+       id="text38"
+       transform="rotate(90)"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="106.07693"
+         y="-162.68169"
+         id="tspan38">PlayerState</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="106.07693"
+         y="-159.15392"
+         id="tspan41" /></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#marker8)"
+       d="M 154.32506,96.859044 V 134.58415"
+       id="path39"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="103.34983"
+       y="-149.89374"
+       id="text39"
+       transform="rotate(90)"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="103.34983"
+         y="-149.89374"
+         id="tspan39">PlayerAction</tspan><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="103.34983"
+         y="-146.36597"
+         id="tspan49">LibraryAction</tspan></text>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#marker8)"
+       d="m 112.26025,146.05947 28.61044,-0.003"
+       id="path40"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
+       d="m 112.26025,139.04549 28.61044,0.003"
+       id="path41"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="112.33486"
+       y="150.66379"
+       id="text42"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="112.33486"
+         y="150.66379"
+         id="tspan42">LibraryAction</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="113.37733"
+       y="137.7355"
+       id="text43"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="113.37733"
+         y="137.7355"
+         id="tspan43">LibraryState</tspan></text>
+    <g
+       id="g49"
+       transform="translate(-27.874352,-9.304729)">
+      <rect
+         style="fill:#84d09c;fill-opacity:1;stroke:#000000;stroke-width:0.125422;stroke-linecap:round;stroke-dasharray:0.125422, 0.376266;stroke-dashoffset:0;stroke-opacity:1"
+         id="rect45"
+         width="41.173359"
+         height="15.153837"
+         x="166.19058"
+         y="185.89354"
+         ry="6.2428017" />
+      <text
+         xml:space="preserve"
+         style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+         x="183.61226"
+         y="194.75461"
+         id="text46"><tspan
+           sodipodi:role="line"
+           id="tspan46"
+           style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+           x="183.61226"
+           y="194.75461">GUI</tspan></text>
+    </g>
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
+       d="m 153.95364,150.52083 v 27.66522"
+       id="path43"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <path
+       style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#marker8)"
+       d="m 160.31136,150.52083 v 27.66522"
+       id="path44"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="-166.42274"
+       y="151.52835"
+       id="text44"
+       transform="rotate(-90)"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="-166.42274"
+         y="151.52835"
+         id="tspan44">State</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="155.68336"
+       y="-161.99783"
+       id="text45"
+       transform="rotate(90)"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="155.68336"
+         y="-161.99783"
+         id="tspan45">Action</tspan></text>
+  </g>
+</svg>
