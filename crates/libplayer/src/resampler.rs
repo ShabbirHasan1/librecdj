@@ -1,4 +1,3 @@
-use crate::utils::fill_buffer;
 use rtrb::{Consumer, Producer};
 use rubato::{
     SincFixedOut, SincInterpolationParameters, SincInterpolationType, VecResampler, WindowFunction,
@@ -94,9 +93,9 @@ impl Resampler {
     /// the buffer requirements and if not requests a new one.
     pub fn frames_next(
         &self,
-        sample_rate_in: usize,
-        sample_rate_out: usize,
-        chunk_size: usize,
+        _sample_rate_in: usize,
+        _sample_rate_out: usize,
+        _chunk_size: usize,
     ) -> Result<(usize, usize), ()> {
         debug!("halloo!");
         match &self.resampler_pack {

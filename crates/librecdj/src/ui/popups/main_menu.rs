@@ -1,29 +1,10 @@
-use crate::backend::Playlist;
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
+use libbackend::state::{MainMenuState, Playlist};
 
 use tui::{
     buffer::Buffer,
     layout::Rect,
     widgets::{Block, Borders, Widget},
 };
-
-#[derive(Debug, PartialEq, Clone)]
-pub struct MainMenuState {}
-
-impl MainMenuState {
-    pub fn on_key(&mut self, key: KeyEvent) -> bool {
-        if key.code == KeyCode::F(1) && key.kind == KeyEventKind::Press {
-            return false;
-        }
-        true
-    }
-}
-
-impl Default for MainMenuState {
-    fn default() -> Self {
-        Self {}
-    }
-}
 
 pub struct MainMenuPopup<'a> {
     pub state: &'a MainMenuState,

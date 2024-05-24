@@ -1,3 +1,4 @@
+use libmetadata::{read_metadata, Metadata};
 use std::{
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, LineWriter, Write},
@@ -6,8 +7,6 @@ use std::{
 use tracing::{debug, error};
 
 use crossbeam::channel::{self, Receiver, Sender};
-
-use crate::metadata::{read_metadata, Metadata};
 
 #[derive(Debug, Clone)]
 pub enum LibraryItem {
@@ -113,7 +112,7 @@ impl Library {
         let (state_tx, state_rx) = channel::bounded(2);
         let (send_event, recv_event) = channel::bounded(64);
         Self::start_backend(
-            "/home/kerle/Musik/Techno/".to_string(),
+            "/home/k/Musik/Techno/".to_string(),
             state_tx,
             action_rx,
             send_event,

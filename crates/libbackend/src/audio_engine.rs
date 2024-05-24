@@ -1,3 +1,4 @@
+use libmetadata::Metadata;
 use libplayer::{Player, PlayerAction, PlayerState};
 use tracing::debug;
 use waveform::{calculate_waveform, Waveform};
@@ -6,8 +7,6 @@ use waveform::{calculate_waveform, Waveform};
 use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 use std::sync::Arc;
 use std::time::Duration;
-
-use crate::metadata::Metadata;
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 

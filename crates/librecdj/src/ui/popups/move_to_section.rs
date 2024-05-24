@@ -1,19 +1,12 @@
+use libbackend::state::MoveToSectionState;
 use tui::{
     buffer::Buffer,
     layout::Rect,
     style::{Color, Style},
     widgets::{Block, Borders, Widget},
 };
-use tui_logger::{TuiLoggerLevelOutput, TuiLoggerSmartWidget, TuiWidgetState};
 
 pub type SectionItem = (String, usize);
-
-#[derive(Debug)]
-pub struct MoveToSectionState {
-    pub selected: usize,
-
-    pub items: Vec<SectionItem>,
-}
 
 pub struct MoveToSectionPopup<'a> {
     pub state: &'a MoveToSectionState,

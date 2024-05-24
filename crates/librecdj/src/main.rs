@@ -1,12 +1,9 @@
 mod app;
-mod audio_engine;
-mod backend;
-mod jack_backend;
-mod library;
+mod key;
 mod metadata;
 mod ui;
 
-use crossterm::{
+pub use crossterm::{
     cursor,
     event::{
         DisableMouseCapture, EnableMouseCapture, KeyboardEnhancementFlags,
@@ -26,11 +23,6 @@ use std::{
 use tui::{backend::CrosstermBackend, Terminal};
 
 use crate::app::App;
-
-const APP_NAME: &str = "LibreCDJ";
-fn app_name() -> &'static str {
-    APP_NAME
-}
 
 // hack around https://github.com/Windfisch/rust-assert-no-alloc/issues/7
 #[cfg(not(all(windows, target_env = "gnu")))]

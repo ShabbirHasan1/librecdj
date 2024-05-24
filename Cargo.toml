@@ -1,11 +1,13 @@
 [workspace]
+resolver = "2"
 default-members =  ["crates/librecdj"]
 members = [
 	"crates/libplayer",
 	"crates/librecdj",
 	"crates/tui-playground",
 	"crates/waveform",
-	"crates/libmetadata"
+	"crates/libmetadata",
+	"crates/libbackend"
 ]
 
 [profile.dev]
@@ -21,6 +23,7 @@ libplayer.path="crates/libplayer"
 waveform.path="crates/waveform"
 libkeynotation = "0.1"
 libmetadata.path="crates/libmetadata"
+libbackend.path="crates/libbackend"
 
 symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
 tracing-subscriber = { version="0.3.16", features=["registry"]}
@@ -33,4 +36,4 @@ rand = "0.8.5"
 rtrb = "0.2.2"
 rubato = "0.14.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
-lofty.path = "../lofty-rs"
+lofty = "0.19.2"

@@ -1,5 +1,5 @@
 use libkeynotation::Key;
-use lofty::{ItemKey, LoftyError, Probe, Tag, TagExt, TaggedFileExt};
+use lofty::{config::WriteOptions, error::LoftyError, prelude::*, probe::Probe, tag::Tag};
 use std::path::Path;
 
 #[derive(Default, Debug, Clone)]
@@ -135,7 +135,7 @@ pub fn write_metadata(
     tag.insert_text(ItemKey::InitialKey, metadata.key.clone());
     tag.insert_text(ItemKey::Comment, metadata.comment.clone());
     tag.insert_text(ItemKey::Mood, metadata.mood.clone());
-    tag.save_to_path(path)?;
+    tag.save_to_path(path, WriteOptions::default())?;
     Ok(())
 }
 
