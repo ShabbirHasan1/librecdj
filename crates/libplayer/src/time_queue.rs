@@ -1,9 +1,4 @@
-use std::{
-    borrow::{Borrow, BorrowMut},
-    cell::RefCell,
-    iter::{Enumerate, Filter, FilterMap, Map, Rev},
-    slice::Iter,
-};
+use std::{cell::RefCell, ops::Range};
 
 use symphonia::core::conv::IntoSample;
 
@@ -11,14 +6,15 @@ use symphonia::core::conv::IntoSample;
 pub enum TimeQueueError {
     InsertError(String),
     Full,
+    Empty,
 }
 
 pub type Result<T> = std::result::Result<T, TimeQueueError>;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-enum TimeQueueElement<T>
+pub enum TimeQueueElement<T>
 where
-    T: Clone,
+    T: Clone + Sized,
 {
     Zone(Zone),
     Item(Option<T>),
@@ -26,7 +22,7 @@ where
 
 impl<T> TimeQueueElement<T>
 where
-    T: Copy,
+    T: Copy + Sized,
 {
     pub fn from_item(item: T) -> Self {
         Self::Item(Some(item))
@@ -37,7 +33,7 @@ where
 }
 impl<T> From<Zone> for TimeQueueElement<T>
 where
-    T: Copy,
+    T: Copy + Sized,
 {
     fn from(zone: Zone) -> Self {
         TimeQueueElement::Zone(zone)
@@ -50,14 +46,14 @@ where
 /// hold multiple items with the same time.
 struct TimeQueue<T>
 where
-    T: Copy,
+    T: Copy + Sized,
 {
     queue: RefCell<Vec<TimeQueueElement<T>>>,
 }
 
 impl<T> TimeQueue<T>
 where
-    T: Copy,
+    T: Copy + Sized,
 {
     pub fn new(size: usize) -> Self {
         Self {
@@ -162,7 +158,7 @@ where
     }
 
     pub fn take_item(&self, index: usize) -> Option<T> {
-        match self.queue.borrow_mut().get(index) {
+        match self.queue.borrow().get(index) {
             Some(TimeQueueElement::Item(mut item)) => item.take(),
             _ => None,
         }
@@ -175,10 +171,112 @@ where
     pub fn inner(&self) -> &RefCell<Vec<TimeQueueElement<T>>> {
         &self.queue
     }
+
+    pub fn iter_slices(&self) -> TimeQueueIterator<T> {
+        TimeQueueIterator {
+            queue: self,
+            zone_iter_pos: 0,
+        }
+    }
+}
+
+pub struct Slice<'a, T>
+where
+    T: Copy + Sized,
+{
+    time_start: u32,
+    time_end: Option<u32>,
+    pos_item_start: usize,
+    pos_item_end: usize,
+    pos_iter: usize,
+    queue: &'a TimeQueue<T>,
+}
+
+impl<'a, T> Slice<'a, T>
+where
+    T: Copy + Sized,
+{
+    pub fn time_start(&self) -> u32 {
+        self.time_start
+    }
+    pub fn time_end(&self) -> Option<u32> {
+        self.time_end
+    }
+
+    pub fn time_span(&self) -> (u32, Option<u32>) {
+        (self.time_start, self.time_end)
+    }
+
+    pub fn item_range(&self) -> Range<usize> {
+        self.pos_item_start..self.pos_item_end
+    }
+}
+
+impl<'a, T> std::iter::Iterator for Slice<'a, T>
+where
+    T: Copy + Sized,
+{
+    type Item = T;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self.queue.take_item(self.pos_item_start + self.pos_iter) {
+            Some(item) => {
+                self.pos_iter += 1;
+                Some(item)
+            }
+            None => None,
+        }
+    }
+}
+
+pub struct TimeQueueIterator<'a, T>
+where
+    T: Copy + Sized,
+{
+    queue: &'a TimeQueue<T>,
+    zone_iter_pos: usize,
+}
+
+impl<'a, T> std::iter::Iterator for TimeQueueIterator<'a, T>
+where
+    T: Copy + Sized,
+{
+    type Item = Slice<'a, T>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let zone_pos_start = self.zone_iter_pos;
+        match self.queue.get_zone(zone_pos_start) {
+            Some(zone_start) => {
+                let time_start = zone_start.time;
+                let pos_item_start = zone_pos_start + 1;
+                let pos_item_end = zone_pos_start + zone_start.len_items;
+                let next_zone_pos = pos_item_end + 1;
+                let next_zone = self.queue.get_zone(next_zone_pos);
+                let time_end = next_zone.map(|z| z.time);
+                self.zone_iter_pos = next_zone_pos;
+
+                Some(Slice {
+                    time_start,
+                    time_end,
+                    pos_item_start,
+                    pos_item_end,
+                    pos_iter: 0,
+                    queue: &self.queue,
+                })
+            }
+            None => None,
+        }
+    }
+}
+
+pub struct ZoneIterItem<'a, T>
+where
+    T: Copy,
+{
+    queue: &'a TimeQueue<T>,
 }
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
-struct Zone {
+pub struct Zone {
     pub time: u32,
     pub len_items: usize,
 }
@@ -307,19 +405,38 @@ mod tests {
             matches!(queue.insert(0, Event::FooBar), Err(TimeQueueError::Full));
         });
 
-        // assert_no_alloc(|| {
-        //     let mut zone_iter = queue.iter_zipped_zones();
-        //     let (curr_zone, next_zone) = zone_iter.next();
-        // });
+        assert_no_alloc(|| {
+            let mut iter = queue.iter_slices();
 
-        queue.reset();
+            let mut slice = iter.next().expect("Should exist");
+            assert_eq!(slice.time_span(), (0, Some(1)));
+            assert_eq!(slice.next(), Some(Event::Foo));
+            assert_eq!(slice.next(), Some(Event::FooBar));
+            assert_eq!(slice.next(), None);
 
-        // assert_eq!(
-        //     queue
-        //         .raw_iter()
-        //         .filter_map(|x| *x)
-        //         .collect::<Vec<TimeQueueElement<Event>>>(),
-        //     vec![]
-        // );
+            let mut slice = iter.next().expect("Should exist");
+            assert_eq!(slice.time_span(), (1, Some(128)));
+            assert_eq!(slice.next(), Some(Event::FooBar));
+            assert_eq!(slice.next(), None);
+
+            let mut slice = iter.next().expect("Should exist");
+            assert_eq!(slice.time_span(), (128, None));
+            assert_eq!(slice.next(), Some(Event::Bar));
+            assert_eq!(slice.next(), None);
+        });
+
+        assert_no_alloc(|| {
+            queue.reset();
+        });
+
+        assert_eq!(
+            queue
+                .inner()
+                .borrow()
+                .iter()
+                .map(|e| e.to_owned())
+                .collect::<Vec<TimeQueueElement<Event>>>(),
+            vec![]
+        );
     }
 }
