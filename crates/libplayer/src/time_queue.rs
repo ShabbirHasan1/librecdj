@@ -56,9 +56,12 @@ where
     T: Copy + Sized,
 {
     pub fn new(size: usize) -> Self {
-        Self {
+        let mut time_queue = Self {
             queue: RefCell::new(Vec::with_capacity(size)),
-        }
+        };
+        // Call reset so we insert the Zone 0 element
+        time_queue.reset();
+        time_queue
     }
     /// Insert a new [`Zone`]
     fn insert_new_zone(&mut self, insert_index: usize, time: u32, item: T) -> Result<usize> {
@@ -132,6 +135,7 @@ where
         Some((closest_zone_index, closest_zone))
     }
 
+    /// Insert a new item with a time.
     pub fn insert(&mut self, time: u32, item: T) -> Result<usize> {
         let is_empty = self.queue.borrow().is_empty();
         if is_empty {
@@ -150,6 +154,9 @@ where
         self.insert_new_zone(closest_zone_index + closest_zone.len_items + 1, time, item)
     }
 
+    /// Get a [`Zone`] struct from the index.
+    /// Returns None if no element at this index
+    /// Returns None if element at this index is not a [`Zone`]
     pub fn get_zone(&self, zone_index: usize) -> Option<Zone> {
         match self.queue.borrow().get(zone_index) {
             Some(TimeQueueElement::Zone(zone)) => Some(*zone),
@@ -157,6 +164,9 @@ where
         }
     }
 
+    /// Take an Item at index
+    /// Returns None if no element at this index
+    /// Returns None if element at this index is not an Item.
     pub fn take_item(&self, index: usize) -> Option<T> {
         match self.queue.borrow().get(index) {
             Some(TimeQueueElement::Item(mut item)) => item.take(),
@@ -164,18 +174,25 @@ where
         }
     }
 
+    /// Clears queue. Zone with time 0 is still available.
     pub fn reset(&mut self) {
-        self.queue.borrow_mut().clear()
+        let mut queue = self.queue.borrow_mut();
+        queue.clear();
+        queue.insert(0, Zone::new(0, 0).into());
     }
 
     pub fn inner(&self) -> &RefCell<Vec<TimeQueueElement<T>>> {
         &self.queue
     }
 
-    pub fn iter_slices(&self) -> TimeQueueIterator<T> {
+    /// Iter over all [`Slice`] in this Queue
+    /// Note: [`Slice`] is a handy abstraction to make working with
+    /// this data structure more easy.
+    pub fn iter_slices(&self, max_time: u32) -> TimeQueueIterator<T> {
         TimeQueueIterator {
             queue: self,
             zone_iter_pos: 0,
+            max_time,
         }
     }
 }
@@ -185,7 +202,7 @@ where
     T: Copy + Sized,
 {
     time_start: u32,
-    time_end: Option<u32>,
+    time_end: u32,
     pos_item_start: usize,
     pos_item_end: usize,
     pos_iter: usize,
@@ -196,17 +213,22 @@ impl<'a, T> Slice<'a, T>
 where
     T: Copy + Sized,
 {
+    /// The start time of this [`Slice`]
     pub fn time_start(&self) -> u32 {
         self.time_start
     }
-    pub fn time_end(&self) -> Option<u32> {
+
+    /// The end time of this [`Slice`]
+    pub fn time_end(&self) -> u32 {
         self.time_end
     }
 
-    pub fn time_span(&self) -> (u32, Option<u32>) {
+    /// Returns the time span from start to end
+    pub fn time_span(&self) -> (u32, u32) {
         (self.time_start, self.time_end)
     }
 
+    /// Range of the positions of the items in this [`Slice`]
     pub fn item_range(&self) -> Range<usize> {
         self.pos_item_start..self.pos_item_end
     }
@@ -234,6 +256,7 @@ where
 {
     queue: &'a TimeQueue<T>,
     zone_iter_pos: usize,
+    max_time: u32,
 }
 
 impl<'a, T> std::iter::Iterator for TimeQueueIterator<'a, T>
@@ -251,7 +274,7 @@ where
                 let pos_item_end = zone_pos_start + zone_start.len_items;
                 let next_zone_pos = pos_item_end + 1;
                 let next_zone = self.queue.get_zone(next_zone_pos);
-                let time_end = next_zone.map(|z| z.time);
+                let time_end = next_zone.map(|z| z.time).unwrap_or(self.max_time);
                 self.zone_iter_pos = next_zone_pos;
 
                 Some(Slice {
@@ -406,21 +429,21 @@ mod tests {
         });
 
         assert_no_alloc(|| {
-            let mut iter = queue.iter_slices();
+            let mut iter = queue.iter_slices(128);
 
             let mut slice = iter.next().expect("Should exist");
-            assert_eq!(slice.time_span(), (0, Some(1)));
+            assert_eq!(slice.time_span(), (0, 1));
             assert_eq!(slice.next(), Some(Event::Foo));
             assert_eq!(slice.next(), Some(Event::FooBar));
             assert_eq!(slice.next(), None);
 
             let mut slice = iter.next().expect("Should exist");
-            assert_eq!(slice.time_span(), (1, Some(128)));
+            assert_eq!(slice.time_span(), (1, 128));
             assert_eq!(slice.next(), Some(Event::FooBar));
             assert_eq!(slice.next(), None);
 
             let mut slice = iter.next().expect("Should exist");
-            assert_eq!(slice.time_span(), (128, None));
+            assert_eq!(slice.time_span(), (128, 128));
             assert_eq!(slice.next(), Some(Event::Bar));
             assert_eq!(slice.next(), None);
         });
@@ -436,7 +459,46 @@ mod tests {
                 .iter()
                 .map(|e| e.to_owned())
                 .collect::<Vec<TimeQueueElement<Event>>>(),
-            vec![]
+            vec![Zone::new(0, 0).into()]
         );
+
+        assert_no_alloc(|| {
+            queue.insert(3, Event::Foo).expect("Should not fail");
+            queue.insert(5, Event::Bar).expect("Should not fail");
+        });
+
+        assert_eq!(
+            queue
+                .inner()
+                .borrow()
+                .iter()
+                .map(|e| e.to_owned())
+                .collect::<Vec<TimeQueueElement<Event>>>(),
+            vec![
+                Zone::new(0, 0).into(),
+                Zone::new(3, 1).into(),
+                TimeQueueElement::from_item(Event::Foo),
+                Zone::new(5, 1).into(),
+                TimeQueueElement::from_item(Event::Bar),
+            ]
+        );
+
+        assert_no_alloc(|| {
+            let mut iter = queue.iter_slices(128);
+
+            let mut slice = iter.next().expect("Should exist");
+            assert_eq!(slice.time_span(), (0, 3));
+            assert_eq!(slice.next(), None);
+
+            let mut slice = iter.next().expect("Should exist");
+            assert_eq!(slice.time_span(), (3, 5));
+            assert_eq!(slice.next(), Some(Event::Foo));
+            assert_eq!(slice.next(), None);
+
+            let mut slice = iter.next().expect("Should exist");
+            assert_eq!(slice.time_span(), (5, 128));
+            assert_eq!(slice.next(), Some(Event::Bar));
+            assert_eq!(slice.next(), None);
+        });
     }
 }
