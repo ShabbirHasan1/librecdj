@@ -11,6 +11,8 @@ struct Midi {
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Event {
     Jog { frame: u32, time: u32, value: i32 },
+    JogTouch { frame: u32, time: u32 },
+    JogRelease { frame: u32, time: u32 },
 }
 impl From<RawMidi<'_>> for Midi {
     fn from(value: RawMidi) -> Self {
@@ -46,6 +48,20 @@ impl JackProcessHandler {
                         frame,
                         time: midi.time,
                         value,
+                    });
+                }
+                (status, 0x51, 64) if r#type == 0x9 => {
+                    debug!("jog touch");
+                    self.producer.push(Event::JogTouch {
+                        frame,
+                        time: midi.time,
+                    });
+                }
+                (status, 0x51, 0) if r#type == 0x8 => {
+                    debug!("jog release");
+                    self.producer.push(Event::JogRelease {
+                        frame,
+                        time: midi.time,
                     });
                 }
                 _ => (),

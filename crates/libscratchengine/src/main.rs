@@ -1,4 +1,6 @@
+mod filter;
 mod jack;
+mod scratch_engine;
 
 use std::{f32::consts::TAU, thread::sleep, time::Duration};
 
@@ -7,31 +9,10 @@ use eframe::{
     egui::{self, vec2, Color32, Pos2, Sense, Stroke, Ui, Vec2},
     Frame,
 };
-use egui_plot::{Line, Plot, PlotPoint, PlotPoints};
+use egui_plot::{Bar, BarChart, Line, Plot, PlotPoint, PlotPoints, Points};
+use filter::LowPass;
 use rtrb::Consumer;
 use tracing::{debug, info};
-
-struct LowPass {
-    b: f64,
-    y: f64,
-}
-
-impl LowPass {
-    pub fn new(decay: f64) -> Self {
-        Self {
-            b: 1.0 - decay,
-            y: 0.0,
-        }
-    }
-    pub fn reset(&mut self) {
-        self.y = 0.0;
-    }
-
-    pub fn filter(&mut self, x: f64) -> f64 {
-        self.y += self.b * (x - self.y);
-        self.y
-    }
-}
 
 fn main() {
     tracing_subscriber::fmt::init();
@@ -52,6 +33,7 @@ struct MyEguiApp {
     accum: i32,
     raw_points: Vec<[f64; 2]>,
     lp_points: Vec<[f64; 2]>,
+    on_off_points: Vec<[f64; 2]>,
     lp_filter: LowPass,
 }
 
@@ -69,7 +51,8 @@ impl MyEguiApp {
             accum: 0,
             raw_points: vec![],
             lp_points: vec![],
-            lp_filter: LowPass::new(0.5),
+            on_off_points: vec![],
+            lp_filter: LowPass::new(0.8),
         }
     }
     fn reset(&mut self) {
@@ -77,6 +60,8 @@ impl MyEguiApp {
         self.lp_angle = 0.0;
         self.accum = 0;
         self.raw_points.clear();
+        self.lp_points.clear();
+        self.on_off_points.clear();
     }
 }
 
@@ -91,7 +76,7 @@ impl eframe::App for MyEguiApp {
                     self.accum += value;
                     let value = value as f64;
                     let x = (frame + time) as f64;
-                    let lp_value = self.lp_filter.filter(value);
+                    let lp_value = self.lp_filter.insert(value);
                     let lp_angle = 360.0 * (lp_value as f32) / 2048.0;
                     self.lp_angle -= lp_angle;
                     self.raw_points.push([x, value as f64]);
@@ -99,25 +84,53 @@ impl eframe::App for MyEguiApp {
                     debug!("self.angle={}", self.angle);
                     debug!("self.accum={}", self.accum);
                 }
+                Event::JogTouch { frame, time } => {
+                    let x = (frame + time) as f64;
+                    self.on_off_points.push([x, 64.0]);
+                }
+                Event::JogRelease { frame, time } => {
+                    let x = (frame + time) as f64;
+                    self.on_off_points.push([x, 0.0]);
+                }
             }
             info!("event={event:?}");
         }
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Hello World!");
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    draw_circle(ui, self.angle);
-                    draw_circle(ui, self.lp_angle);
+                    draw_circle(ui, self.angle, Color32::BLUE);
+                    draw_circle(ui, self.lp_angle, Color32::RED);
                     if ui.button("reset").clicked() {
                         self.reset()
                     }
                 });
                 ui.vertical_centered_justified(|ui| {
                     let raw_line = Line::new(self.raw_points.clone()).color(Color32::BLUE);
+                    let raw_points =
+                        Points::new(self.raw_points.clone()).color(Color32::LIGHT_BLUE);
                     let lp_line = Line::new(self.lp_points.clone()).color(Color32::RED);
+                    let lp_points = Points::new(self.lp_points.clone()).color(Color32::LIGHT_RED);
+                    let on_off_bars = self
+                        .on_off_points
+                        .iter()
+                        .zip(self.on_off_points.iter().skip(1))
+                        .filter_map(|(a, b)| {
+                            if a[1] == 64.0 && b[1] == 0.0 {
+                                return Some(
+                                    Bar::new(a[0], 64.0)
+                                        .width(b[0] - a[0])
+                                        .fill(Color32::LIGHT_GREEN),
+                                );
+                            }
+                            None
+                        })
+                        .collect();
                     Plot::new("my_plot").show(ui, |plot_ui| {
+                        plot_ui.bar_chart(BarChart::new(on_off_bars));
                         plot_ui.line(raw_line);
+                        plot_ui.points(raw_points);
                         plot_ui.line(lp_line);
+                        plot_ui.points(lp_points);
                     });
                 });
             });
@@ -128,14 +141,19 @@ impl eframe::App for MyEguiApp {
 
 const CIRCLE_SIZE: f32 = 256.0;
 
-pub fn draw_circle(ui: &mut Ui, angle: f32) {
+pub fn draw_circle(ui: &mut Ui, angle: f32, color: impl Into<Color32>) {
     let size = Vec2::splat(CIRCLE_SIZE);
     let (response, painter) = ui.allocate_painter(size, Sense::hover());
     let rect = response.rect;
     let c = rect.center();
     let r = rect.width() / 2.0 - 1.0;
 
-    let color = Color32::from_gray(128);
+    // Middle line
+    painter.line_segment(
+        [c - vec2(0.0, r), c + vec2(0.0, r)],
+        Stroke::new(1.0, Color32::DARK_GRAY),
+    );
+
     let stroke = Stroke::new(1.0, color);
     painter.circle_stroke(c, r, stroke);
 
