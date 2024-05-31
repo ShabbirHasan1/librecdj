@@ -100,8 +100,12 @@ pub enum CueKind {
 
 #[derive(Debug, Clone)]
 pub enum TempoKind {
+    /// Set absolute tempo
     Absolute(Tempo),
+    /// Add or substract relative to the current tempo
     Relative(Tempo),
+    /// JogWheel change, this is relative to otherwise set tempo
+    JogWheel(Tempo),
 
     Percent(Tempo),
 }

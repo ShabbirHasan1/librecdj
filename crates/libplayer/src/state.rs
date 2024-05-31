@@ -26,6 +26,9 @@ pub struct PlayerState {
     /// Tempo
     pub tempo: f32,
 
+    /// JogWheel tempo
+    pub jogwheel_tempo: f32,
+
     /// Direction
     pub reverse: bool,
 

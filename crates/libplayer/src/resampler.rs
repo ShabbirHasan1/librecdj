@@ -25,7 +25,9 @@ pub struct Resampler {
     send_request: Producer<Request>,
     recv_resampler_pack: Consumer<ResamplerPack>,
 
-    set_tempo: Option<f32>,
+    /// Tempo and if should ramp
+    /// TODO: Struct would be better
+    set_tempo: Option<(f32, bool)>,
 }
 impl Default for Resampler {
     fn default() -> Self {
@@ -84,20 +86,15 @@ impl Resampler {
     /// rate to the one of the input sample rate. This ratio can be set with this
     /// method. tempo=1.0 means normal playback, 0.5 half as fast, 2.0 twice as fast.
     /// TODO: Is the ratio explanation correct?
-    pub fn set_tempo(&mut self, tempo: f32) {
-        self.set_tempo = Some(tempo);
+    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
+        self.set_tempo = Some((tempo, ramp));
     }
 
     /// Return the amount of frames needed on input & output
     /// for the next resampling
     /// This method also checks if the current resampler fits
     /// the buffer requirements and if not requests a new one.
-    pub fn frames_next(
-        &self,
-        _sample_rate_in: usize,
-        _sample_rate_out: usize,
-        _chunk_size: usize,
-    ) -> Result<(usize, usize), ()> {
+    pub fn frames_next(&self) -> Result<(usize, usize), ()> {
         debug!("halloo!");
         match &self.resampler_pack {
             Some(ResamplerPack { resampler, .. }) => Ok((
@@ -120,11 +117,11 @@ impl Resampler {
 
         if let Some(resampler_pack) = &mut self.resampler_pack {
             // Update the tempo if needed
-            if let Some(tempo) = self.set_tempo {
+            if let Some((tempo, ramp)) = self.set_tempo {
                 debug!("resampler tempo changed: {}", tempo);
                 resampler_pack
                     .resampler
-                    .set_resample_ratio_relative(tempo.powi(-1) as f64, false)
+                    .set_resample_ratio_relative(tempo.powi(-1) as f64, ramp)
                     .expect("Setting relative resample ratio failed");
                 self.set_tempo.take();
             }

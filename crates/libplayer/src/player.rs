@@ -172,30 +172,26 @@ impl Player {
             return Ok(());
         }
 
-        // Check if resampler is ready and retrieve the needed sizes for out next frames
-        let (input_frames_next, _output_frames_next) =
-            match self
-                .resampler
-                .frames_next(sample_rate_in, sample_rate_out, chunk_size)
-            {
-                Ok(result) => result,
-                Err(()) => {
-                    // TODO: In theory it would be more clean to just fill the buffer with zeros and
-                    // return. But for this we would need to move the logic of requesting a new resampler
-                    // to resampler.frames_next()
-                    self.resampler
-                        .process_into_buffer(
-                            sample_rate_in,
-                            sample_rate_out,
-                            frame_size,
-                            &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
-                            &mut [buffer_left, buffer_right],
-                        )
-                        .ok();
-                    self.process_cleanup();
-                    return Ok(());
-                }
-            };
+        // Check if resampler is ready and retrieve the needed sizes for our next frames
+        let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
+            Ok(result) => result,
+            Err(()) => {
+                // TODO: In theory it would be more clean to just fill the buffer with zeros and
+                // return. But for this we would need to move the logic of requesting a new resampler
+                // to resampler.frames_next()
+                self.resampler
+                    .process_into_buffer(
+                        sample_rate_in,
+                        sample_rate_out,
+                        frame_size,
+                        &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
+                        &mut [buffer_left, buffer_right],
+                    )
+                    .ok();
+                self.process_cleanup();
+                return Ok(());
+            }
+        };
 
         self.process_play(
             position,
@@ -411,7 +407,7 @@ impl Player {
     }
 
     /// Update the tempo in state and resampler
-    pub fn set_tempo(&mut self, tempo: f32) {
+    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
         if tempo > MAX_TEMPO_RATIO {
             warn!("Setting tempo greater then MAX_TEMPO_RATIO");
             return;
@@ -420,8 +416,7 @@ impl Player {
             warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
             return;
         }
-        self.state.tempo = tempo;
-        self.resampler.set_tempo(self.state.tempo);
+        self.resampler.set_tempo(tempo, ramp);
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
@@ -430,7 +425,7 @@ impl Player {
 
     /// Pushed an action with it's timestamp to the internal [`TimeQueue`]
     pub fn action(&mut self, time: u32, action: PlayerAction) {
-        todo!()
+        self.apply_action(action);
     }
 
     /// Apply action. This changes the internal state to reflect whatever
@@ -500,12 +495,22 @@ impl Player {
                 self.state.reverse = reverse;
             }
             PlayerAction::Tempo(tempo_kind) => {
-                let tempo = match tempo_kind {
-                    TempoKind::Absolute(tempo_absolute) => tempo_absolute,
-                    TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
-                    TempoKind::Percent(tempo_percent) => self.state.tempo * (1.0 + tempo_percent),
-                };
-                self.set_tempo(tempo);
+                let mut ramp = true;
+                match tempo_kind {
+                    TempoKind::Absolute(tempo_absolute) => {
+                        self.state.tempo = tempo_absolute;
+                    }
+                    TempoKind::Relative(tempo_relative) => {
+                        self.state.tempo += tempo_relative;
+                    }
+                    TempoKind::Percent(tempo_percent) => {
+                        self.state.tempo = self.state.tempo * (1.0 + tempo_percent);
+                    }
+                    TempoKind::JogWheel(tempo_jogwheel) => {
+                        self.state.jogwheel_tempo = tempo_jogwheel
+                    }
+                }
+                self.set_tempo(self.state.tempo + self.state.jogwheel_tempo, ramp);
             }
             PlayerAction::Load { path, play } => match self.sample_loader.load(path) {
                 Ok(()) => {
@@ -620,7 +625,7 @@ impl Player {
                         self.state.tempo * relative_tempo
                     };
 
-                    self.set_tempo(tempo);
+                    self.set_tempo(tempo, true);
                 }
                 NudgeKind::Disable => {
                     if let Some(Nudging {
@@ -635,7 +640,7 @@ impl Player {
                         }
                         self.state.reverse = backup_reverse;
 
-                        self.set_tempo(backup_tempo);
+                        self.set_tempo(backup_tempo, true);
                     }
                 }
             },
@@ -752,7 +757,7 @@ impl Player {
         self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo);
+        self.resampler.set_tempo(self.state.tempo, false);
         Ok(())
     }
 }
