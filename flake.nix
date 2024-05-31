@@ -24,6 +24,17 @@
           rust
           jack2
 
+          libxkbcommon
+          libGL
+
+          # WINIT_UNIX_BACKEND=wayland
+          wayland
+
+          # WINIT_UNIX_BACKEND=x11
+          xorg.libXcursor
+          xorg.libXrandr
+          xorg.libXi
+          xorg.libX11
         ];
 
         utils = with pkgs; [
@@ -32,9 +43,9 @@
       in
       with pkgs;
       {
-        devShells.default = mkShell {
-          name = "librecdj"; 
+        devShell = mkShell rec {
           buildInputs = buildDeps ++ utils;
+          LD_LIBRARY_PATH = "${lib.makeLibraryPath buildInputs}";
         };
       }
     );
