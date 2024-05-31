@@ -25,13 +25,13 @@
 - [ ] quantized jump to position
 - [ ] quantized play from position
 - [ ] Faster playing/analyzing as soon as we read chunk 
-- [ ] Flac support
-  - [ ] WAV
+- [x] Flac support
+  - [x] WAV
 - [ ] Music player mode
 
 
 ## GUI Transition
-- [ ] split off backend from tui
+- [x] split off backend from tui
 
 
 
