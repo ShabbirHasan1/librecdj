@@ -4,7 +4,11 @@ use crate::{library::LibraryAction, midimapping::midi::Midi, state::State};
 
 #[derive(Debug)]
 pub enum Action {
-    Player(usize, PlayerAction),
+    Player {
+        deck_index: usize,
+        time: u32,
+        player_action: PlayerAction,
+    },
     Library(LibraryAction),
 }
 
@@ -22,7 +26,13 @@ pub trait MidiMapping {
         send_midi: SendMidi<'a>,
         midi_in: Midi,
     ) -> Result<(), String>;
-    fn on_process<'a>(
+    fn before_process<'a>(
+        &mut self,
+        state: &'a MidiMappingState,
+        send_action: SendAction<'a>,
+        send_midi: SendMidi<'_>,
+    );
+    fn after_process<'a>(
         &mut self,
         state: &'a MidiMappingState,
         send_action: SendAction<'a>,

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::midimapping::{
-    midi_mapping::{self, Action, SendMidi},
+    midi_mapping::{Action, SendMidi},
     registered_midi_mappings, Midi, MidiMapping, MidiMappings,
 };
 
@@ -17,9 +17,19 @@ const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
-    Deck(usize, PlayerAction),
-    AllDecks(PlayerAction),
-    CloneDeck { from: usize, to: usize },
+    Deck {
+        deck_index: usize,
+        time: u32,
+        player_action: PlayerAction,
+    },
+    AllDecks {
+        time: u32,
+        player_action: PlayerAction,
+    },
+    CloneDeck {
+        from: usize,
+        to: usize,
+    },
 }
 
 #[derive(Debug)]
@@ -104,9 +114,6 @@ impl AudioEngine {
     pub fn set_frame_count(&mut self, frame_count: u32) {
         self.frame_count = frame_count
     }
-    pub fn midi_mappings(&self) -> &[Box<dyn MidiMapping + Send>] {
-        self.midi_mappings.as_slice()
-    }
 
     pub fn on_midi(
         &mut self,
@@ -123,20 +130,10 @@ impl AudioEngine {
                 .write(format!("{},{}", self.frame_count + midi.time, midi.value()))
                 .unwrap()
         }
+
+        let mut send_action = AudioEngine::make_send_action(&mut self.decks);
         match self.midi_mappings.get_mut(midi_mapping_index) {
             Some(midi_mapping) => {
-                let mut send_action = |action: Action| {
-                    debug!("send_action action={action:?}");
-                    match action {
-                        Action::Player(deck_index, player_action) => {
-                            match self.decks.get_mut(deck_index) {
-                                Some(deck) => deck.action(player_action),
-                                None => error!("Invalid deck index: {deck_index}"),
-                            }
-                        }
-                        Action::Library(_) => todo!(),
-                    }
-                };
                 match midi_mapping.on_midi_in(&(), &mut send_action, send_midi, midi) {
                     Ok(()) => (),
                     Err(err) => error!("Error in midi mapping. err={err:?}"),
@@ -147,11 +144,36 @@ impl AudioEngine {
         Ok(())
     }
 
+    pub fn make_send_action(decks: &mut [Player; 4]) -> impl FnMut(Action) + '_ {
+        |action: Action| {
+            debug!("send_action action={action:?}");
+            match action {
+                Action::Player {
+                    deck_index,
+                    time,
+                    player_action,
+                } => match decks.get_mut(deck_index) {
+                    Some(deck) => deck.action(time, player_action),
+                    None => error!("Invalid deck index: {deck_index}"),
+                },
+                Action::Library(_) => todo!(),
+            }
+        }
+    }
+
     pub fn process(&mut self, buffers_out_interleaved: [&mut [f32]; 8], sample_rate_out: usize) {
         //assert_no_alloc::assert_no_alloc(|| {
 
         self.process_gui_messages();
+        {
+            let mut send_action = AudioEngine::make_send_action(&mut self.decks);
+            for midi_mapping in self.midi_mappings.iter_mut() {
+                let mut send_midi = |midi: Midi| {};
+                midi_mapping.before_process(&(), &mut send_action, &mut send_midi)
+            }
+        }
 
+        // TODO: use no_denormals crate
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         unsafe {
             _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
@@ -160,18 +182,21 @@ impl AudioEngine {
         let [out_deck_a_l, out_deck_a_r, out_deck_b_l, out_deck_b_r, out_deck_c_l, out_deck_c_r, out_deck_d_l, out_deck_d_r] =
             buffers_out_interleaved;
 
-        self.decks[0]
-            .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
-            .expect("failed");
-        self.decks[1]
-            .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out)
-            .expect("failed");
-        self.decks[2]
-            .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out)
-            .expect("failed");
-        self.decks[3]
-            .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out)
-            .expect("failed");
+        {
+            let mut decks = &mut self.decks;
+            decks[0]
+                .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
+                .expect("failed");
+            decks[1]
+                .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out)
+                .expect("failed");
+            decks[2]
+                .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out)
+                .expect("failed");
+            decks[3]
+                .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out)
+                .expect("failed");
+        }
 
         let mut states = [
             PlayerState::default(),
@@ -181,34 +206,38 @@ impl AudioEngine {
         ];
 
         #[allow(clippy::needless_range_loop)]
-        for i in 0..4 {
-            while let Some(event) = self.decks[i].event() {
-                debug!("Event {:?} on deck {}", event, i);
-                match event {
-                    libplayer::Event::FileLoaded => {
-                        if let Some(samples) = &self.decks[i].sample_loader.samples {
-                            let stereo_samples = samples.samples.clone();
-                            let sample_rate = samples.rate;
-                            self.send_job
-                                .push(Job::CalculateWaveform {
-                                    deck_index: i,
-                                    stereo_samples,
-                                    sample_rate,
-                                })
-                                .expect("Failed sending job");
+        {
+            for (i, deck) in self.decks.iter_mut().enumerate() {
+                while let Some(event) = deck.event() {
+                    debug!("Event {:?} on deck {}", event, i);
+                    match event {
+                        libplayer::PlayerEvent::FileLoaded => {
+                            if let Some(ref samples) = deck.sample_loader.samples {
+                                let stereo_samples = samples.samples.clone();
+                                let sample_rate = samples.rate;
+                                self.send_job
+                                    .push(Job::CalculateWaveform {
+                                        deck_index: i,
+                                        stereo_samples,
+                                        sample_rate,
+                                    })
+                                    .expect("Failed sending job");
+                            }
+                            debug!("Fil");
                         }
-                        debug!("Fil");
+                        libplayer::PlayerEvent::ResamplerReady => todo!(),
                     }
-                    libplayer::Event::ResamplerReady => todo!(),
                 }
+                states[i] = deck.state;
             }
-            states[i] = self.decks[i].state;
         }
 
-        for midi_mapping in self.midi_mappings.iter_mut() {
-            let mut send_midi = |midi: Midi| {};
-            let mut send_action = |action: Action| {};
-            midi_mapping.on_process(&(), &mut send_action, &mut send_midi)
+        {
+            let mut send_action = AudioEngine::make_send_action(&mut self.decks);
+            for midi_mapping in self.midi_mappings.iter_mut() {
+                let mut send_midi = |midi: Midi| {};
+                midi_mapping.after_process(&(), &mut send_action, &mut send_midi)
+            }
         }
 
         while let Ok(job_result) = self.recv_job_result.pop() {
@@ -224,33 +253,48 @@ impl AudioEngine {
         self.to_gui_tx
             .push(AudioEngineToGUIMessage::PlayerStates(states))
             .ok();
+        todo!()
     }
 
     fn process_gui_messages(&mut self) {
         while self.from_gui_rx.slots() > 0 {
             match self.from_gui_rx.pop().unwrap() {
-                GuiToAudioMessage::Deck(deck_index, player_action) => {
-                    let deck = self
-                        .decks
+                GuiToAudioMessage::Deck {
+                    deck_index,
+                    player_action,
+                    time,
+                } => {
+                    self.decks
                         .get_mut(deck_index)
-                        .expect("Tried to move a clip on a deck that does not exist.");
-                    deck.action(player_action);
+                        .expect("Tried to move a clip on a deck that does not exist.")
+                        .action(time, player_action);
                 }
-                GuiToAudioMessage::AllDecks(player_action) => self
+                GuiToAudioMessage::AllDecks {
+                    time,
+                    player_action,
+                } => self
                     .decks
                     .iter_mut()
-                    .for_each(|deck| deck.action(player_action.clone())),
+                    .for_each(|deck| deck.action(time, player_action.clone())),
                 GuiToAudioMessage::CloneDeck { from, to } => {
-                    let (from, to) = get_both(&mut self.decks, from, to);
-                    to.clone_from_player(from).expect("Failed cloning deck");
+                    let (from, to) = get_two_mut_players(&mut self.decks, from, to);
+                    from.clone_from_player(to).expect("Failed cloning deck");
                 }
             }
         }
     }
+
+    pub(crate) fn midi_mappings(&self) -> &[Box<dyn MidiMapping + Send>] {
+        &self.midi_mappings
+    }
 }
 
 // Get two mutable references of an array
-fn get_both<T>(arr: &mut [T], a_pos: usize, b_pos: usize) -> (&mut T, &mut T) {
+fn get_two_mut_players<'a>(
+    arr: &'a mut [Player; 4],
+    a_pos: usize,
+    b_pos: usize,
+) -> (&'a mut Player, &'a mut Player) {
     assert_ne!(a_pos, b_pos, "a_pos is not allowed to equal b_pos");
     if a_pos < b_pos {
         let (a, b) = arr.split_at_mut(b_pos);

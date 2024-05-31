@@ -152,41 +152,50 @@ impl Backend {
 
     pub fn play_pause(&mut self, deck_index: usize) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck(
+            .send(GuiToAudioMessage::Deck {
                 deck_index,
-                PlayerAction::Play(None, None),
-            ))
+                time: 0,
+                player_action: PlayerAction::Play(None, None),
+            })
             .expect("GUI to audio channel full!");
     }
 
     pub fn seek(&mut self, deck_index: usize, diff_seconds: f32) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck(
+            .send(GuiToAudioMessage::Deck {
                 deck_index,
-                PlayerAction::Seek(Position::Relative(Unit::Time(diff_seconds))),
-            ))
+                time: 0,
+                player_action: PlayerAction::Seek(Position::Relative(Unit::Time(diff_seconds))),
+            })
             .expect("GUI to audio channel full!");
     }
     pub fn tempo(&mut self, deck_index: Option<usize>, value: f32) {
         if let Some(deck_index) = deck_index {
             self.to_audio_mpsc_tx
-                .send(GuiToAudioMessage::Deck(
+                .send(GuiToAudioMessage::Deck {
                     deck_index,
-                    PlayerAction::Tempo(TempoKind::Relative(value)),
-                ))
+                    time: 0,
+                    player_action: PlayerAction::Tempo(TempoKind::Relative(value)),
+                })
                 .expect("GUI to audio channel full!");
         } else {
             self.to_audio_mpsc_tx
-                .send(GuiToAudioMessage::AllDecks(PlayerAction::Tempo(
-                    TempoKind::Percent(value),
-                )))
+                .send(GuiToAudioMessage::AllDecks {
+                    time: 0,
+
+                    player_action: PlayerAction::Tempo(TempoKind::Percent(value)),
+                })
                 .expect("GUI to audio channel full!");
         }
     }
 
     pub fn deck_action(&mut self, deck_index: usize, player_action: PlayerAction) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck(deck_index, player_action))
+            .send(GuiToAudioMessage::Deck {
+                deck_index,
+                time: 0,
+                player_action,
+            })
             .expect("GUI to audio channel full!");
     }
 
