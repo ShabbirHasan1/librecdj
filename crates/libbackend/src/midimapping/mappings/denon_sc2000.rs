@@ -4,7 +4,7 @@ use crate::midimapping::{
     midi_mapping::{Action::Player, MidiMappingState, SendAction, SendMidi},
     Midi, MidiMapping,
 };
-use libplayer::{CueKind, Direction, PlayerAction};
+use libplayer::{CueKind, Direction, JogWheelKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, Saturating, ToPrimitive};
 use tracing::debug;
@@ -14,6 +14,7 @@ const DB_LED_REFRESH_RATE: Duration = Duration::from_millis(1000 / 8);
 
 #[derive(Debug, PartialEq, FromPrimitive, ToPrimitive)]
 pub enum MidiNote {
+    DeckChange = 0x03,
     Cue = 0x42,
     Play = 0x43,
     JogWheel = 0x51,
@@ -26,72 +27,34 @@ impl TryFrom<u8> for MidiNote {
     }
 }
 
-// This is a simple alpha-beta filter. It follows the example from Wikipedia
-// closely: http://en.wikipedia.org/wiki/Alpha_beta_filter
-//
-// Given an initial position and velocity, learning parameters alpha and beta,
-// and a series of input observations of the distance travelled, the filter
-// predicts the real position and velocity.
-//
-// This is essentially just a C++ version of xwax's pitch.h,
-// which is Copyright (C) 2010 Mark Hills <mark@pogo.org.uk>
-pub struct AlphaBetaFilter {
-    initialized: bool,
-    dt: f32,
-    x: f32,
-    v: f32,
-    alpha: f32,
-    beta: f32,
+pub struct LowPass {
+    b: f64,
+    y: f64,
 }
-
-impl AlphaBetaFilter {
-    // Prepare the filter for observations every dt seconds. Default filter
-    // values were concluded experimentally for time code vinyl.
-    // Defaults:
-    // double alpha = 1.0/512, double beta = (1.0/512)/1024
-    pub fn new(dt: f32, v: f32, alpha: f32, beta: f32) -> Self {
+impl LowPass {
+    pub fn new(decay: f64) -> Self {
         Self {
-            initialized: true,
-            dt,
-            x: 0.0,
-            v,
-            alpha,
-            beta,
+            b: 1.0 - decay,
+            y: 0.0,
         }
     }
-
-    pub fn observation(&mut self, dx: f32) {
-        if !self.initialized {
-            return;
-        }
-
-        let predicted_x = self.x * self.v * self.dt;
-        let predicted_v = self.v;
-        let residual_x = dx - predicted_x;
-
-        self.x = predicted_x + residual_x * self.alpha;
-        self.v = predicted_v + residual_x * self.beta / self.dt;
-
-        self.x -= dx;
-    }
-
-    pub fn predicted_velocity(&self) -> f32 {
-        self.v
-    }
-
-    pub fn predicted_position(&self) -> f32 {
-        self.x
-    }
-
     pub fn reset(&mut self) {
-        self.x = 0.0;
+        self.y = 0.0;
+    }
+
+    pub fn insert(&mut self, x: f64) -> f64 {
+        self.y += self.b * (x - self.y);
+        self.y
+    }
+
+    pub fn value(&self) -> f64 {
+        self.y
     }
 }
-
 pub struct ScratchEngine {
     intervals_per_rev: i32,
     rpm: f32,
-    filter: AlphaBetaFilter,
+    filter: LowPass,
     ramp: bool,
 
     dx: f32,
@@ -102,7 +65,7 @@ pub struct ScratchEngine {
     is_scratching: bool,
     last_tempo: f32,
 
-    interval_collector: i32,
+    interval_collector: f64,
 }
 
 impl ScratchEngine {
@@ -114,7 +77,7 @@ impl ScratchEngine {
         Self {
             intervals_per_rev,
             rpm,
-            filter: AlphaBetaFilter::new(1.0 / 1000.0, 0.0, alpha, beta),
+            filter: LowPass::new(0.2),
             ramp,
 
             dx,
@@ -124,47 +87,44 @@ impl ScratchEngine {
             direction_forward: true,
             is_scratching: false,
             last_tempo: 0.0,
-            interval_collector: 0,
+            interval_collector: 0.0,
         }
     }
 
     pub fn set_scratching(&mut self, is_scratching: bool) {
         self.is_scratching = is_scratching;
+        self.received_tick = true;
     }
 
     pub fn scratching(&self) -> bool {
         self.is_scratching
     }
 
-    pub fn tick(&mut self, interval: i32) {
-        self.direction_forward = true;
-        self.interval_collector = interval.abs();
+    pub fn tick(&mut self, time: u32, interval: i32) {
+        let interval = interval as f64 / self.intervals_per_rev as f64;
+        self.direction_forward = interval >= 0.0;
+        self.interval_collector += self.filter.insert(interval as f64) as f64;
         self.received_tick = true;
     }
 
     /// Return the relative tempo change
     pub fn process(&mut self) -> Option<(bool, f32)> {
         if self.received_tick == true {
-            self.filter
-                .observation(self.dx * self.interval_collector as f32);
-            self.received_tick = false;
-            let relative_tempo_change = self.filter.predicted_velocity();
+            let relative_tempo_change = self.filter.value() as f32;
             self.last_tempo = relative_tempo_change;
-            self.interval_collector = 0;
 
             debug!("relative_tempo_change={relative_tempo_change}");
+            self.interval_collector = 0.0;
+            self.received_tick = false;
             return Some((self.direction_forward, self.last_tempo));
         } else if self.last_tempo != 0.0 {
-            self.filter.observation(0.0);
-            let relative_tempo_change = self.filter.predicted_velocity();
-            let relative_tempo_change = if relative_tempo_change <= 0.0001 {
-                0.0
-            } else {
-                relative_tempo_change
-            };
+            if self.filter.insert(0.0) < 0.0000001 {
+                self.filter.reset();
+            }
+            let relative_tempo_change = self.filter.value() as f32;
             self.last_tempo = relative_tempo_change;
             self.direction_forward = true;
-            Some((true, self.last_tempo))
+            Some((self.direction_forward, self.last_tempo))
         } else {
             None
         }
@@ -212,9 +172,8 @@ impl MidiMapping for DenonSC2000 {
         // let channel: MidiChannel = midi.channel().try_into()?;
         let value = midi.value();
         let value_normalized = midi.value_normalized();
-        let channel = (midi.channel().saturating_sub(1)) as usize;
+        let channel = (midi.channel()) as usize;
         let is_press = value == 64;
-        self.active_deck = channel;
         match midi.note().try_into()? {
             MidiNote::Cue => send_action(Player {
                 deck_index: channel,
@@ -232,9 +191,19 @@ impl MidiMapping for DenonSC2000 {
                 time,
                 player_action: PlayerAction::Play(None, None),
             }),
-            MidiNote::JogWheel => {
+            MidiNote::JogWheel if status == 0xB => {
                 let interval = (value as i32) - 64;
-                self.scratch_engine.tick(interval);
+                self.scratch_engine.tick(time, interval);
+            }
+            MidiNote::JogWheel if status == 0x8 => {
+                self.scratch_engine.set_scratching(false);
+            }
+            MidiNote::JogWheel if status == 0x9 => {
+                self.scratch_engine.set_scratching(true);
+            }
+            MidiNote::DeckChange => {
+                debug!("Changing active_deck to {channel}");
+                self.active_deck = channel;
             }
             _ => (),
         }
@@ -251,14 +220,11 @@ impl MidiMapping for DenonSC2000 {
             send_action(Player {
                 deck_index: self.active_deck,
                 time: 0,
-                player_action: PlayerAction::Reverse(!direction_forward),
-            });
-            send_action(Player {
-                deck_index: self.active_deck,
-                time: 0,
-                player_action: PlayerAction::Tempo(libplayer::TempoKind::JogWheel(
-                    relative_tempo_change,
-                )),
+                player_action: PlayerAction::JogWheel(JogWheelKind {
+                    is_scratching: self.scratch_engine.is_scratching,
+                    interval: relative_tempo_change as f64,
+                    direction_forward,
+                }),
             })
         }
     }

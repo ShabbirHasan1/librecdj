@@ -253,7 +253,6 @@ impl AudioEngine {
         self.to_gui_tx
             .push(AudioEngineToGUIMessage::PlayerStates(states))
             .ok();
-        todo!()
     }
 
     fn process_gui_messages(&mut self) {
