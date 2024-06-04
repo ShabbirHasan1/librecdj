@@ -186,28 +186,29 @@ impl DeckWidget {
                         .position(|t| summed >= *t)
                         .unwrap_or(WAVEFORM_TRESHOLDS.len() - 1);
 
-                    let style = {
+                    let color = {
                         let brightness = 128 + b as u8;
 
-                        let color = if b == 127 {
-                            Color::Rgb(255, 255, 255)
+                        if b == 127 {
+                            None
                         } else if y == 0 {
-                            Color::Rgb(0, 0, brightness)
+                            Some(Color::Rgb(0, 0, brightness))
                         } else if y == 1 {
-                            Color::Rgb(0, brightness, 0)
+                            Some(Color::Rgb(0, brightness, 0))
                         } else {
-                            Color::Rgb(brightness, 0, 0)
-                        };
-
-                        let background = Color::Black;
-                        Style::fg(Style::default(), color).bg(background)
+                            Some(Color::Rgb(brightness, 0, 0))
+                        }
                     };
-                    buf.set_string(
-                        area.x + margin + (x as u16),
-                        area.y + 1 + (y as u16),
-                        tui::symbols::block::FULL,
-                        style,
-                    );
+                    if let Some(color) = color {
+                        let background = Color::Black;
+                        let style = Style::fg(Style::default(), color).bg(background);
+                        buf.set_string(
+                            area.x + margin + (x as u16),
+                            area.y + 1 + (y as u16),
+                            tui::symbols::block::FULL,
+                            style,
+                        );
+                    }
                 }
             }
         }
@@ -275,17 +276,14 @@ impl Widget for DeckWidget {
             format_beat_position(self.position),
             Style::default(),
         );
+        let tempo = self.deck.player_state.tempo + self.deck.player_state.jogwheel_tempo;
         buf.set_string(
             area.x + 4,
             area.y + 3,
             format!(
                 "{}{:.03}%     {:.02} BPM {}",
-                if self.deck.player_state.tempo < 0.0 {
-                    '-'
-                } else {
-                    '+'
-                },
-                self.deck.player_state.tempo,
+                if tempo < 0.0 { '-' } else { '+' },
+                tempo,
                 self.beat.bpm,
                 self.deck.metadata.key
             ),
