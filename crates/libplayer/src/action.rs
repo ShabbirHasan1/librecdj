@@ -29,6 +29,7 @@ pub enum PlayerAction {
     },
     Nudge(NudgeKind),
     Loop(LoopKind),
+    JogWheel(JogWheelKind),
 }
 
 /// A generic time unit container.
@@ -104,8 +105,6 @@ pub enum TempoKind {
     Absolute(Tempo),
     /// Add or substract relative to the current tempo
     Relative(Tempo),
-    /// JogWheel change, this is relative to otherwise set tempo
-    JogWheel(Tempo),
 
     Percent(Tempo),
 }
@@ -161,4 +160,11 @@ pub enum LoopKind {
     Resize(ResizeKind),
     Enable(Option<bool>),
     Move(Unit),
+}
+
+#[derive(Debug, Clone)]
+pub struct JogWheelKind {
+    pub is_scratching: bool,
+    pub interval: f64,
+    pub direction_forward: bool,
 }

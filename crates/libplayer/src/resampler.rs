@@ -95,7 +95,6 @@ impl Resampler {
     /// This method also checks if the current resampler fits
     /// the buffer requirements and if not requests a new one.
     pub fn frames_next(&self) -> Result<(usize, usize), ()> {
-        debug!("halloo!");
         match &self.resampler_pack {
             Some(ResamplerPack { resampler, .. }) => Ok((
                 resampler.input_frames_next(),
