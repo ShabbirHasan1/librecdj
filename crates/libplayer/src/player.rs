@@ -30,9 +30,9 @@ struct JogwheelState {
 
 impl JogwheelState {
     pub fn apply(self, player: &mut Player) {
-        player.state.play = self.backup_play;
-        player.set_tempo(self.backup_tempo, false);
-        player.state.reverse = self.backup_reverse;
+        player.add_after_effect(AfterEffect::SetPlay(self.backup_play));
+        player.add_after_effect(AfterEffect::SetTempo(self.backup_tempo));
+        player.add_after_effect(AfterEffect::SetReverse(self.backup_reverse));
     }
 }
 
@@ -570,9 +570,13 @@ impl Player {
                     if self.state.cue {
                         return;
                     }
-                    if let Some(jogwheel_state) = self.is_jogwheel_play {
-                        jogwheel_state.apply(self)
-                    }
+
+                    let is_scratching = if let Some(jogwheel_state) = self.is_jogwheel_play {
+                        jogwheel_state.apply(self);
+                        jogwheel_state.is_scratch
+                    } else {
+                        false
+                    };
                     if let Some(position) = position {
                         if let Some(file_info) = self.state.file_info {
                             self.state.cue_pos = position.to_sample(file_info.sample_rate);
@@ -580,7 +584,7 @@ impl Player {
                             error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
                             self.state.cue_pos = self.state.playhead_samples;
                         }
-                    } else if self.state.play {
+                    } else if is_scratching == false && self.state.play {
                         self.state.playhead_samples = self.state.cue_pos;
                     } else {
                         self.state.cue_pos = self.state.playhead_samples;
@@ -791,7 +795,7 @@ impl Player {
                 macro_rules! set_absolute_jog_tempo {
                     ($ramp:expr) => {
                         self.state.reverse = !jogwheel.direction_forward;
-                        self.set_tempo(jogwheel.interval.abs() as f32 * 256.0, $ramp)
+                        self.set_tempo(0.1 + jogwheel.interval.abs() as f32 * 128.0, $ramp)
                     };
                     () => {
                         set_absolute_jog_tempo!(true)
@@ -807,7 +811,6 @@ impl Player {
                     }
                     Some(jogwheel_state) if jogwheel.interval == 0.0 => {
                         // Jogwheel stopped
-                        self.state.tempo = jogwheel_state.backup_tempo;
                         if !jogwheel_state.backup_play {
                             self.add_after_effect(AfterEffect::SetPlay(false));
                             self.ramping = Some(Ramping::Down);
@@ -833,7 +836,7 @@ impl Player {
                             self.ramping = Some(Ramping::Up);
                         }
                         self.state.play = true;
-                        set_absolute_jog_tempo!();
+                        set_absolute_jog_tempo!(true);
                     }
                     Some(JogwheelState {
                         is_scratch: true,
