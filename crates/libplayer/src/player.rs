@@ -1,3 +1,4 @@
+use thiserror::Error;
 use tracing::{span, Level};
 
 use crate::{
@@ -6,9 +7,8 @@ use crate::{
     queue::Queue,
     ramping::Ramping,
     resampler::Resampler,
-    sample_loader::{SampleLoader, Samples},
-    state::FileInfo,
-    state::{LoopState, PlayerState},
+    sample_loader::{SampleLoader, SampleLoaderError, Samples},
+    state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
     CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
 };
@@ -51,6 +51,14 @@ enum AfterEffect {
     SetTempo(f32),
     SetReverse(bool),
     UnsetJogwheelIsPlay(),
+}
+
+#[derive(Error, Debug)]
+pub enum PlayerError {
+    #[error("Error with sample loading: {0:?}")]
+    SampleLoader(#[from] SampleLoaderError),
+    #[error("Task queue of SampleLoader is full")]
+    SampleLoaderTaskQueueFull,
 }
 
 pub struct Player {
@@ -146,7 +154,7 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
         sample_rate_out: usize,
-    ) -> Result<(), &str> {
+    ) -> Result<(), PlayerError> {
         let _span = span!(Level::TRACE, "libplayer");
         // debug!("proceed_and_fill_buffer()");
 
@@ -182,8 +190,6 @@ impl Player {
                 return Ok(());
             }
         };
-
-        let chunk_size = buffer_left.len();
 
         // Update the resampler
         self.resampler.update();
@@ -261,11 +267,10 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
     ) {
-        let samples = self
-            .sample_loader
-            .samples
-            .as_ref()
-            .expect("sample_loader.samples was None which should not happen at this point");
+        #[allow(clippy::expect_used)]
+        let samples = self.sample_loader.samples.as_ref().expect(
+            "Unreachable: sample_loader.samples was None which should not happen at this point",
+        );
 
         let mut force_set_playhead: Option<i64> = None;
 
@@ -407,7 +412,7 @@ impl Player {
     // Add an after effect to the after effects queue
     fn add_after_effect(&mut self, effect: AfterEffect) {
         if let Err(_err) = self.after_effects.push(effect) {
-            panic!(
+            error!(
                 "After effect queue is already full! {:?}",
                 self.after_effects
             );
@@ -453,7 +458,7 @@ impl Player {
     }
 
     /// Pushed an action with it's timestamp to the internal [`TimeQueue`]
-    pub fn action(&mut self, time: u32, action: PlayerAction) {
+    pub fn action(&mut self, _time: u32, action: PlayerAction) {
         self.apply_action(action);
     }
 
@@ -540,7 +545,7 @@ impl Player {
                         self.state.tempo += tempo_relative;
                     }
                     TempoKind::Percent(tempo_percent) => {
-                        self.state.tempo = self.state.tempo * (1.0 + tempo_percent);
+                        self.state.tempo *= 1.0 + tempo_percent;
                     }
                 }
                 self.set_tempo(self.state.tempo + self.state.jogwheel_tempo, true);
@@ -584,7 +589,7 @@ impl Player {
                             error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
                             self.state.cue_pos = self.state.playhead_samples;
                         }
-                    } else if is_scratching == false && self.state.play {
+                    } else if !is_scratching && self.state.play {
                         self.state.playhead_samples = self.state.cue_pos;
                     } else {
                         self.state.cue_pos = self.state.playhead_samples;
@@ -802,9 +807,7 @@ impl Player {
                     };
                 }
                 match self.is_jogwheel_play {
-                    Some(jogwheel_state)
-                        if jogwheel.interval == 0.0 && jogwheel.is_scratching == true =>
-                    {
+                    Some(_jogwheel_state) if jogwheel.interval == 0.0 && jogwheel.is_scratching => {
                         debug!("Stop platter");
                         self.ramping = Some(Ramping::Down);
                         self.add_after_effect(AfterEffect::SetPlay(false));
@@ -825,10 +828,7 @@ impl Player {
                         self.add_after_effect(AfterEffect::SetTempo(jogwheel_state.backup_tempo));
                     }
                     Some(JogwheelState {
-                        ref mut is_scratch,
-                        backup_tempo,
-                        backup_play,
-                        backup_reverse,
+                        ref mut is_scratch, ..
                     }) if jogwheel.is_scratching => {
                         // We are still scratching or just start scratching
                         *is_scratch = jogwheel.is_scratching;
@@ -839,31 +839,24 @@ impl Player {
                         set_absolute_jog_tempo!(true);
                     }
                     Some(JogwheelState {
-                        is_scratch: true,
-                        backup_tempo,
-                        backup_play,
-                        backup_reverse,
-                    }) if jogwheel.is_scratching == false => {
+                        is_scratch: true, ..
+                    }) if !jogwheel.is_scratching => {
                         // We are still scratching but scratching stopped. We just stay in scratch mode
                         set_absolute_jog_tempo!();
                     }
                     Some(JogwheelState {
                         is_scratch: false,
-                        backup_tempo,
                         backup_play: false,
-                        backup_reverse,
+                        ..
                     }) => {
                         set_absolute_jog_tempo!();
                     }
                     Some(JogwheelState {
-                        is_scratch: false,
-                        backup_tempo,
-                        backup_play,
-                        backup_reverse,
-                    }) if jogwheel.is_scratching == false => {
+                        is_scratch: false, ..
+                    }) if !jogwheel.is_scratching => {
                         self.set_tempo(self.state.tempo + jogwheel.interval as f32, true);
                     }
-                    None if self.state.play == true => {
+                    None if self.state.play => {
                         // We are playing and now we get the first jog event
                         if jogwheel.is_scratching {
                             // We are scratching so change the tempo to the absolute value
@@ -886,7 +879,7 @@ impl Player {
                             self.set_tempo(self.state.tempo + jogwheel.interval as f32, true);
                         }
                     }
-                    None if self.state.play == false => {
+                    None if !self.state.play => {
                         // We are not playing and this is the first jog event
                         self.is_jogwheel_play = Some(JogwheelState {
                             is_scratch: jogwheel.is_scratching,
@@ -904,7 +897,7 @@ impl Player {
         }
     }
 
-    pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), ()> {
+    pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
         self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
@@ -913,6 +906,7 @@ impl Player {
     }
 }
 
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
     use crate::{LoopKind, Player, PlayerAction, Position, SetKind, Unit};

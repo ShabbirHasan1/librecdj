@@ -1,6 +1,8 @@
 use libplayer::PlayerAction;
 
-use crate::{library::LibraryAction, midimapping::midi::Midi, state::State};
+use crate::{
+    backend::BackendAction, library::LibraryAction, midimapping::midi::Midi, state::State,
+};
 
 #[derive(Debug)]
 pub enum Action {
@@ -10,6 +12,7 @@ pub enum Action {
         player_action: PlayerAction,
     },
     Library(LibraryAction),
+    Backend(BackendAction),
 }
 
 pub type MidiMappingState = ();

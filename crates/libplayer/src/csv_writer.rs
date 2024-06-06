@@ -4,7 +4,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use rtrb::{Consumer, Producer, RingBuffer};
+use rtrb::{Producer, RingBuffer};
 
 pub const CSV_REQUEST_INTERVAL: Duration = Duration::from_millis(1000 / 30);
 
@@ -20,6 +20,7 @@ impl CSVWriter {
 
         // Spawn thread creating resampler and allocating temporary buffers
         std::thread::spawn(move || {
+            #[allow(clippy::expect_used)]
             let mut f = File::options()
                 .create(true)
                 .append(true)
@@ -31,11 +32,13 @@ impl CSVWriter {
             loop {
                 let interval_start = SystemTime::now();
                 while !consumer.is_empty() {
+                    #[allow(clippy::expect_used)]
                     let log_line = consumer.pop().expect("Unreachable");
                     writeln!(&mut f, "{log_line}").expect("Failed writing log line");
                 }
                 std::thread::sleep(
                     CSV_REQUEST_INTERVAL.saturating_sub(
+                        #[allow(clippy::expect_used)]
                         interval_start
                             .elapsed()
                             .expect("Failed getting elapsed time"),
@@ -48,5 +51,11 @@ impl CSVWriter {
     }
     pub fn write(&mut self, log_line: String) -> Result<(), rtrb::PushError<String>> {
         self.producer.push(log_line)
+    }
+}
+
+impl Default for CSVWriter {
+    fn default() -> Self {
+        Self::new()
     }
 }

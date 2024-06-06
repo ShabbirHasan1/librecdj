@@ -57,6 +57,7 @@ where
     }
 }
 
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
     use crate::queue::Queue;

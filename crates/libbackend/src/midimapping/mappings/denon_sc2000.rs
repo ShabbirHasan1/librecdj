@@ -1,8 +1,14 @@
 use std::time::{Duration, Instant};
 
-use crate::midimapping::{
-    midi_mapping::{Action::Player, MidiMappingState, SendAction, SendMidi},
-    Midi, MidiMapping,
+use crate::{
+    library::{LibraryAction, Position},
+    midimapping::{
+        midi_mapping::{
+            Action::{Backend, Library, Player},
+            MidiMappingState, SendAction, SendMidi,
+        },
+        Midi, MidiMapping,
+    },
 };
 use libplayer::{CueKind, Direction, JogWheelKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
@@ -18,6 +24,10 @@ pub enum MidiNote {
     Cue = 0x42,
     Play = 0x43,
     JogWheel = 0x51,
+    TrackBrowse = 0x54,
+    TrackSelect = 0x28,
+    Previous = 0x30,
+    Browser = 0x64,
 }
 impl TryFrom<u8> for MidiNote {
     type Error = String;
@@ -204,6 +214,23 @@ impl MidiMapping for DenonSC2000 {
             MidiNote::DeckChange => {
                 debug!("Changing active_deck to {channel}");
                 self.active_deck = channel;
+                send_action(Backend(crate::backend::BackendAction::SelectDeck(
+                    self.active_deck,
+                )))
+            }
+            MidiNote::TrackBrowse if status == 0xB => {
+                let relative = if value == 0x00 { 1 } else { -1 };
+                send_action(Library(LibraryAction::Move {
+                    position: Position::Relative(relative),
+                    load: None,
+                }))
+            }
+            MidiNote::TrackSelect if status == 0x8 => send_action(Library(LibraryAction::Select {
+                load: Some((self.active_deck, false)),
+            })),
+            MidiNote::Previous if status == 0x8 => send_action(Library(LibraryAction::Back)),
+            MidiNote::Browser if status == 0x8 => {
+                send_action(Backend(crate::backend::BackendAction::WaveformMode(None)))
             }
             _ => (),
         }

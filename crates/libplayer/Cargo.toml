@@ -9,6 +9,11 @@ edition = "2021"
 default = ["log"]
 log = []
 
+[lints.clippy]
+expect_used = "deny"
+panic = "deny"
+unwrap = "deny"
+
 [dependencies]
 crossbeam.workspace = true
 rtrb.workspace = true
@@ -16,6 +21,7 @@ symphonia.workspace = true
 tracing.workspace = true
 rubato.workspace =true
 chrono.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 tracing-test = "0.2.4"

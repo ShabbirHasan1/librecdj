@@ -14,6 +14,15 @@ pub enum WaveformMode {
     Overview,
 }
 
+impl WaveformMode {
+    pub fn toggle(self) -> Self {
+        match self {
+            WaveformMode::Zoom => WaveformMode::Overview,
+            WaveformMode::Overview => WaveformMode::Zoom,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct State {
     pub sample_rate: usize,

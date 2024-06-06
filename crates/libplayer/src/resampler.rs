@@ -45,12 +45,15 @@ impl Resampler {
             let interval_start = SystemTime::now();
             if let Ok(request) = recv_request.pop() {
                 let resampler_pack = ResamplerPack::from(request);
-                send_resampler_pack
-                    .push(resampler_pack)
-                    .expect("Failed sending resampler_pack");
+                log_error!(
+                    send_resampler_pack.push(resampler_pack),
+                    "Failed sending resampler pack {:?}"
+                )
+                .ok();
             }
             std::thread::sleep(
                 RESAMPLER_REQUEST_INTERVAL.saturating_sub(
+                    #[allow(clippy::expect_used)]
                     interval_start
                         .elapsed()
                         .expect("Failed getting elapsed time"),
@@ -121,7 +124,13 @@ impl Resampler {
                 resampler_pack
                     .resampler
                     .set_resample_ratio_relative(tempo.powi(-1) as f64, ramp)
-                    .expect("Setting relative resample ratio failed");
+                    .inspect_err(|err| {
+                        error!(
+                            "Failed setting relative resample ratio because of {:?}",
+                            err
+                        )
+                    })
+                    .ok();
                 self.set_tempo.take();
             }
         }
@@ -146,13 +155,15 @@ impl Resampler {
                 // Request new resampler in case current one doesn't fit
                 // Also returns with Err
                 if chunk_size != resampler_pack.resampler.output_frames_next() {
-                    self.send_request
-                        .push(Request {
+                    log_error!(
+                        self.send_request.push(Request {
                             sample_rate_in,
                             sample_rate_out,
                             chunk_size,
-                        })
-                        .expect("Failed sending request");
+                        }),
+                        "Failed sending request because of {:?}"
+                    )
+                    .map_err(|_| ())?;
                     self.resampler_pack.take();
 
                     // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?
@@ -161,25 +172,30 @@ impl Resampler {
                     return Err(());
                 }
 
-                let result = rubato::Resampler::process_into_buffer(
-                    &mut resampler_pack.resampler,
-                    wave_in,
-                    wave_out,
-                    None,
+                let result = log_error!(
+                    rubato::Resampler::process_into_buffer(
+                        &mut resampler_pack.resampler,
+                        wave_in,
+                        wave_out,
+                        None,
+                    ),
+                    "Resampling failed because of {:?}"
                 )
-                .expect("Resampling failed");
+                .map_err(|_| ())?;
                 self.ready = true;
                 Ok(result)
             }
             None => {
                 if self.resampler_pack.is_none() {
-                    self.send_request
-                        .push(Request {
+                    log_error!(
+                        self.send_request.push(Request {
                             sample_rate_in,
                             sample_rate_out,
                             chunk_size,
-                        })
-                        .expect("Failed sending request");
+                        }),
+                        "Failed sending request because of {:?}"
+                    )
+                    .map_err(|_| ())?;
                 }
                 debug!("No resampler_pack yet :/");
                 // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?

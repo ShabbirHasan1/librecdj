@@ -1,5 +1,6 @@
 use libmetadata::Metadata;
 use libplayer::{csv_writer::CSVWriter, Player, PlayerAction, PlayerState};
+use thiserror::Error;
 use tracing::{debug, error};
 use waveform::{calculate_waveform, Waveform};
 
@@ -8,9 +9,13 @@ use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::midimapping::{
-    midi_mapping::{Action, SendMidi},
-    registered_midi_mappings, Midi, MidiMapping, MidiMappings,
+use crate::{
+    backend::BackendAction,
+    library::LibraryAction,
+    midimapping::{
+        midi_mapping::{Action, SendMidi},
+        registered_midi_mappings, Midi, MidiMapping, MidiMappings,
+    },
 };
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
@@ -37,7 +42,12 @@ pub enum AudioEngineToGUIMessage {
     MetadataChanged(usize, Metadata),
     PlayerStates([PlayerState; 4]),
     Waveform(usize, Waveform),
+    LibraryAction(LibraryAction),
+    BackendAction(BackendAction),
 }
+
+#[derive(Error, Debug)]
+pub enum AudioEngineError {}
 
 /// AudioEngine is the central entry point into the audio processing code.
 /// When the audio backend API (currently only JACK) requests new buffers
@@ -120,7 +130,7 @@ impl AudioEngine {
         midi_mapping_index: usize,
         midi: Midi,
         send_midi: SendMidi,
-    ) -> Result<(), ()> {
+    ) -> Result<(), AudioEngineError> {
         debug!(
             "index={midi_mapping_index} midi={midi:?} frame_count={} time={}",
             self.frame_count, midi.time
@@ -131,7 +141,7 @@ impl AudioEngine {
                 .unwrap()
         }
 
-        let mut send_action = AudioEngine::make_send_action(&mut self.decks);
+        let mut send_action = AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
         match self.midi_mappings.get_mut(midi_mapping_index) {
             Some(midi_mapping) => {
                 match midi_mapping.on_midi_in(&(), &mut send_action, send_midi, midi) {
@@ -144,7 +154,10 @@ impl AudioEngine {
         Ok(())
     }
 
-    pub fn make_send_action(decks: &mut [Player; 4]) -> impl FnMut(Action) + '_ {
+    pub fn make_send_action<'a>(
+        decks: &'a mut [Player; 4],
+        to_gui_tx: &'a mut rtrb::Producer<AudioEngineToGUIMessage>,
+    ) -> impl FnMut(Action) + 'a {
         |action: Action| {
             debug!("send_action action={action:?}");
             match action {
@@ -156,8 +169,13 @@ impl AudioEngine {
                     Some(deck) => deck.action(time, player_action),
                     None => error!("Invalid deck index: {deck_index}"),
                 },
-                Action::Library(_) => todo!(),
-            }
+                Action::Library(library_action) => to_gui_tx
+                    .push(AudioEngineToGUIMessage::LibraryAction(library_action))
+                    .expect("channel full"),
+                Action::Backend(backend_action) => to_gui_tx
+                    .push(AudioEngineToGUIMessage::BackendAction(backend_action))
+                    .expect("channel full"),
+            };
         }
     }
 
@@ -166,7 +184,8 @@ impl AudioEngine {
 
         self.process_gui_messages();
         {
-            let mut send_action = AudioEngine::make_send_action(&mut self.decks);
+            let mut send_action =
+                AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
             for midi_mapping in self.midi_mappings.iter_mut() {
                 let mut send_midi = |midi: Midi| {};
                 midi_mapping.before_process(&(), &mut send_action, &mut send_midi)
@@ -233,7 +252,8 @@ impl AudioEngine {
         }
 
         {
-            let mut send_action = AudioEngine::make_send_action(&mut self.decks);
+            let mut send_action =
+                AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
             for midi_mapping in self.midi_mappings.iter_mut() {
                 let mut send_midi = |midi: Midi| {};
                 midi_mapping.after_process(&(), &mut send_action, &mut send_midi)

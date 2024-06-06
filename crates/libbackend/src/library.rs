@@ -81,7 +81,9 @@ pub enum Position {
 
 #[derive(Debug)]
 pub enum LibraryAction {
-    Select,
+    Select {
+        load: Option<(usize, bool)>,
+    },
     Back,
     Refresh,
     Move {
@@ -143,10 +145,11 @@ impl Library {
             let mut selected = 0;
             let mut is_playlist = false;
             let mut sections: M3USections = vec![];
+            fn load_audio_file() {}
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
-                        LibraryAction::Select => {
+                        LibraryAction::Select { load } => {
                             let item = match items.get(selected) {
                                 Some(item) => item,
                                 None => continue,
@@ -170,6 +173,12 @@ impl Library {
                                             selected = 0;
                                             is_playlist = true;
                                         }
+                                    } else if load.is_some() {
+                                        Library::load_audio_file(
+                                            &items[selected],
+                                            load,
+                                            &send_event,
+                                        );
                                     }
                                 }
                                 _ => {}
@@ -217,31 +226,7 @@ impl Library {
                                 }
                             };
 
-                            if let Some((deck_index, play)) = load {
-                                let selected_item = &items[selected];
-                                if let LibraryItem::File {
-                                    name,
-                                    path,
-                                    metadata,
-                                } = selected_item
-                                {
-                                    if name.ends_with(".mp3")
-                                        || name.ends_with(".aiff")
-                                        || name.ends_with(".flac")
-                                        || name.ends_with(".wav")
-                                    {
-                                        send_event
-                                            .send(LibraryEvent::Load {
-                                                deck_index,
-                                                path: path.clone(),
-                                                name: name.clone(),
-                                                metadata: metadata.clone(),
-                                                play,
-                                            })
-                                            .expect("Failed sending event");
-                                    }
-                                }
-                            }
+                            Library::load_audio_file(&items[selected], load, &send_event);
                         }
                         LibraryAction::MoveItem(position) => {
                             if !is_playlist {
@@ -311,6 +296,36 @@ impl Library {
         });
     }
 
+    fn load_audio_file(
+        selected_item: &LibraryItem,
+        load: Option<(usize, bool)>,
+        send_event: &Sender<LibraryEvent>,
+    ) {
+        if let Some((deck_index, play)) = load {
+            if let LibraryItem::File {
+                name,
+                path,
+                metadata,
+            } = selected_item
+            {
+                if name.ends_with(".mp3")
+                    || name.ends_with(".aiff")
+                    || name.ends_with(".flac")
+                    || name.ends_with(".wav")
+                {
+                    send_event
+                        .send(LibraryEvent::Load {
+                            deck_index,
+                            path: path.clone(),
+                            name: name.clone(),
+                            metadata: metadata.clone(),
+                            play,
+                        })
+                        .expect("Failed sending event");
+                }
+            }
+        }
+    }
     pub fn dispatch(
         &mut self,
         action: LibraryAction,

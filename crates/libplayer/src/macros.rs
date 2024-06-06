@@ -38,3 +38,24 @@ macro_rules! assert_delta {
         }
     };
 }
+
+#[allow(unused)]
+macro_rules! log_error {
+    ($expr:expr, $($x:tt)*) => {
+        match $expr {
+            Ok(t) => Ok(t),
+            Err(err) => {
+                error!($($x)*, err);
+                Err(err)
+
+            }
+        }
+    };
+}
+
+#[allow(unused)]
+macro_rules! log_error_ok {
+    ($($x:tt)*) => {
+        log_error!($($x)*).ok()
+    };
+}

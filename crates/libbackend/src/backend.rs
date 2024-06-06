@@ -9,15 +9,21 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::debug;
+use tracing::{debug, error};
 
 use crate::{
     audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage},
     library::{Library, LibraryAction, LibraryEvent},
-    state::State,
+    state::{State, WaveformMode},
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
+
+#[derive(Debug)]
+pub enum BackendAction {
+    SelectDeck(usize),
+    WaveformMode(Option<WaveformMode>),
+}
 
 /// Start and control the backend.
 /// This starts multiple threads including the audio thread.
@@ -99,6 +105,12 @@ impl Backend {
                     debug!("Received waveform for deck {}", deck_index);
                     self.state.decks[deck_index].waveform = Some(waveform);
                 }
+                AudioEngineToGUIMessage::LibraryAction(library_action) => {
+                    self.library_action(library_action)
+                }
+                AudioEngineToGUIMessage::BackendAction(backend_action) => self
+                    .backend_action(backend_action)
+                    .expect("Error in backend action"),
             }
         }
 
@@ -190,19 +202,32 @@ impl Backend {
     }
 
     pub fn deck_action(&mut self, deck_index: usize, player_action: PlayerAction) {
-        self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck {
-                deck_index,
-                time: 0,
-                player_action,
-            })
-            .expect("GUI to audio channel full!");
+        if let Err(err) = self.to_audio_mpsc_tx.send(GuiToAudioMessage::Deck {
+            deck_index,
+            time: 0,
+            player_action,
+        }) {
+            error!("GUI to audio channel full!");
+        }
     }
 
     pub fn library_action(&mut self, action: LibraryAction) {
-        self.library
-            .dispatch(action)
-            .expect("GUI to library channel full")
+        if let Err(err) = self.library.dispatch(action) {
+            error!("GUI to library channel full")
+        }
+    }
+
+    pub fn backend_action(&mut self, action: BackendAction) -> Result<(), ()> {
+        match action {
+            BackendAction::SelectDeck(deck) => self.set_selected_deck(deck)?,
+            BackendAction::WaveformMode(waveform_mode) => {
+                self.state.waveform_mode = match waveform_mode {
+                    Some(waveform_mode) => waveform_mode,
+                    None => self.state.waveform_mode.toggle(),
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn jump(&mut self, deck_index: usize, beat: f32) {

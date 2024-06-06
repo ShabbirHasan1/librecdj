@@ -1,6 +1,6 @@
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
 use std::{cell::RefCell, ops::Range};
-
-use symphonia::core::conv::IntoSample;
 
 #[derive(Debug, PartialEq)]
 pub enum TimeQueueError {
