@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::{
     library::{LibraryAction, Position},
@@ -10,13 +10,10 @@ use crate::{
         Midi, MidiMapping,
     },
 };
-use libplayer::{CueKind, Direction, JogWheelKind, PlayerAction};
+use libplayer::{CueKind, JogWheelKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
-use num_traits::{FromPrimitive, Saturating, ToPrimitive};
+use num_traits::FromPrimitive;
 use tracing::debug;
-pub const MIDI_STATUS_CC: u8 = 0xB;
-
-const DB_LED_REFRESH_RATE: Duration = Duration::from_millis(1000 / 8);
 
 #[derive(Debug, PartialEq, FromPrimitive, ToPrimitive)]
 pub enum MidiNote {
@@ -28,6 +25,11 @@ pub enum MidiNote {
     TrackSelect = 0x28,
     Previous = 0x30,
     Browser = 0x64,
+    SwitchDeck1 = 0x15,
+    SwitchDeck2 = 0x12,
+    SwitchDeck3 = 0x13,
+    SwitchDeck4 = 0x14,
+    AutoLoop = 0x1D,
 }
 impl TryFrom<u8> for MidiNote {
     type Error = String;
@@ -177,6 +179,7 @@ impl MidiMapping for DenonSC2000 {
         send_midi: SendMidi<'a>,
         midi: Midi,
     ) -> Result<(), String> {
+        debug!("midi: {midi:?}");
         let time = midi.time;
         let status = midi.status();
         // let channel: MidiChannel = midi.channel().try_into()?;
@@ -186,7 +189,7 @@ impl MidiMapping for DenonSC2000 {
         let is_press = value == 64;
         match midi.note().try_into()? {
             MidiNote::Cue => send_action(Player {
-                deck_index: channel,
+                deck_index: self.active_deck,
                 time,
                 player_action: PlayerAction::Cue(
                     match is_press {
@@ -197,7 +200,7 @@ impl MidiMapping for DenonSC2000 {
                 ),
             }),
             MidiNote::Play if is_press => send_action(Player {
-                deck_index: channel,
+                deck_index: self.active_deck,
                 time,
                 player_action: PlayerAction::Play(None, None),
             }),
@@ -217,6 +220,40 @@ impl MidiMapping for DenonSC2000 {
                 send_action(Backend(crate::backend::BackendAction::SelectDeck(
                     self.active_deck,
                 )))
+            }
+            MidiNote::SwitchDeck1
+            | MidiNote::SwitchDeck2
+            | MidiNote::SwitchDeck3
+            | MidiNote::SwitchDeck4 => {
+                self.active_deck = match midi.note().try_into()? {
+                    MidiNote::SwitchDeck1 => 0,
+                    MidiNote::SwitchDeck2 => 1,
+                    MidiNote::SwitchDeck3 => 2,
+                    MidiNote::SwitchDeck4 => 3,
+                    _ => unreachable!(),
+                };
+                send_action(Backend(crate::backend::BackendAction::SelectDeck(
+                    self.active_deck,
+                )));
+                const LED_FX1_CH1: u8 = 0x5C;
+                const LED_FX1_CH2: u8 = 0x5D;
+                const LED_FX1_CH3: u8 = 0x5E;
+                const LED_FX1_CH4: u8 = 0x5F;
+                const leds_fx1: [u8; 4] = [LED_FX1_CH1, LED_FX1_CH2, LED_FX1_CH3, LED_FX1_CH4];
+                const LED_FX2_CH1: u8 = 0x60;
+                const LED_FX2_CH2: u8 = 0x61;
+                const LED_FX2_CH3: u8 = 0x62;
+                const LED_FX2_CH4: u8 = 0x63;
+                const leds_fx2: [u8; 4] = [LED_FX2_CH1, LED_FX2_CH2, LED_FX2_CH3, LED_FX2_CH4];
+                for i in 0..leds_fx1.len() {
+                    if i == self.active_deck {
+                        send_midi(Midi::new(0xB0, 0x4A, leds_fx1[i]));
+                        send_midi(Midi::new(0xB0, 0x4A, leds_fx2[i]));
+                    } else {
+                        send_midi(Midi::new(0xB0, 0x4B, leds_fx1[i]));
+                        send_midi(Midi::new(0xB0, 0x4B, leds_fx2[i]));
+                    }
+                }
             }
             MidiNote::TrackBrowse if status == 0xB => {
                 let relative = if value == 0x00 { 1 } else { -1 };

@@ -2,11 +2,12 @@ use std::{collections::HashMap, io, path::Path, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libbackend::{
+    backend::BackendAction,
     libplayer::{CueKind, Direction, LoopKind, NudgeKind, PlayerAction},
     library::{add_to_m3u, LibraryAction, LibraryItem, Position},
     state::{
         AddToPlaylistState, DeletePlaylistItemState, JumpToSectionState, MainMenuState,
-        MoveToSectionState, PopupState, Screen, WaveformMode,
+        MoveToSectionState, PopupState, Screen,
     },
 };
 use tracing::{debug, trace};
@@ -291,7 +292,7 @@ impl App {
                 } else {
                     let action = match key.code {
                         KeyCode::Left => LibraryAction::Back,
-                        KeyCode::Right => LibraryAction::Select,
+                        KeyCode::Right => LibraryAction::Select { load: None },
                         KeyCode::Up => {
                             if key.modifiers == KeyModifiers::ALT {
                                 LibraryAction::MoveItem(Position::Relative(-1))
@@ -411,7 +412,7 @@ impl App {
                             }));
                     }
                 }
-                KeyCode::F(1 | 2 | 3 | 4) => {
+                KeyCode::F(1..=4) => {
                     let deck = if let KeyCode::F(num) = key.code {
                         num - 1
                     } else {
@@ -511,10 +512,9 @@ impl App {
                     }
                 }
                 KeyCode::Char(' ') => {
-                    self.backend.state.waveform_mode = match self.backend.state.waveform_mode {
-                        WaveformMode::Zoom => WaveformMode::Overview,
-                        WaveformMode::Overview => WaveformMode::Zoom,
-                    };
+                    self.backend
+                        .backend_action(BackendAction::WaveformMode(None))
+                        .expect("Error while changing waveform mode");
                 }
                 KeyCode::Char('g') => {
                     let library_item =

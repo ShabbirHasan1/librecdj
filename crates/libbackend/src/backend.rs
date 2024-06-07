@@ -1,4 +1,4 @@
-use libplayer::{LoopKind, PlayerAction, Position, SetKind, TempoKind, Unit};
+use libplayer::{BeatPosition, LoopKind, PlayerAction, Position, SetKind, TempoKind, Unit};
 use rtrb::{Consumer, Producer};
 use std::{
     any::Any,
@@ -9,7 +9,7 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::{debug, error};
+use tracing::{debug, error, trace};
 
 use crate::{
     audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage},
@@ -87,9 +87,12 @@ impl Backend {
     }
 
     pub fn calculate_state(&mut self) {
+        trace!("Calculating state");
         let mut state_changed = false;
+        debug!("Processing messages from audio thread");
         while let Ok(message) = self.from_audio_mpsc_rx.try_recv() {
             state_changed = true;
+            debug!("message={message:?}");
             match message {
                 AudioEngineToGUIMessage::MetadataChanged(deck_index, metadata) => {
                     self.state.decks[deck_index].metadata = metadata;
@@ -108,12 +111,16 @@ impl Backend {
                 AudioEngineToGUIMessage::LibraryAction(library_action) => {
                     self.library_action(library_action)
                 }
-                AudioEngineToGUIMessage::BackendAction(backend_action) => self
-                    .backend_action(backend_action)
-                    .expect("Error in backend action"),
+                AudioEngineToGUIMessage::BackendAction(backend_action) => {
+                    if let Err(err) = self.backend_action(backend_action) {
+                        error!("Failed execting backend action: {err:?}");
+                        break;
+                    }
+                }
             }
         }
 
+        debug!("Updating library state");
         self.library.update(&mut self.state.library);
 
         while let Some(event) = self.library.event() {
@@ -157,8 +164,71 @@ impl Backend {
             }
         }
 
+        for i in 0..4 {
+            let original_bpm = self.state.decks[i].metadata.bpm;
+            let tempo = self.state.decks[i].player_state.tempo;
+            let bpm = (original_bpm * tempo) as f64;
+            let sample_rate = self.sample_rate_of_deck(i);
+            let position_secs = if let Some(sample_rate) = sample_rate {
+                self.state.decks[i].player_state.playhead_samples as f64 / sample_rate as f64
+            } else {
+                0.0
+            };
+            self.state.beat[i].bpm = bpm as f32;
+            let cue_pos_secs = if let Some(sample_rate) = sample_rate {
+                self.state.decks[i].player_state.cue_pos as f64 / sample_rate as f64
+            } else {
+                0.0
+            };
+            self.state.positions[i] = BeatPosition {
+                position_secs,
+                first_beat_secs: cue_pos_secs,
+                bpm,
+            }
+        }
+
+        self.state.beat[4].bpm = self.calculate_main_bpm();
         if state_changed {
             //debug!("calculate_state: state_changed: {:?}", self.state);
+        }
+        trace!("Done calculating state");
+    }
+
+    fn calculate_main_bpm(&self) -> f32 {
+        let mut count_bpm = [(0.0, 0); 4];
+
+        for i in 0..4 {
+            let is_playing = self.state.decks[i].player_state.play;
+            if !is_playing {
+                continue;
+            }
+
+            let original_bpm = self.state.decks[i].metadata.bpm;
+            let tempo = self.state.decks[i].player_state.tempo;
+            let bpm = original_bpm * tempo;
+            if bpm == 0.0 {
+                continue;
+            }
+            // We only want and need a precision of 2 decimal places
+            let bpm = (bpm * 100.0).round();
+            #[allow(clippy::needless_range_loop)]
+            for c in 0..4 {
+                if count_bpm[c].0 == bpm {
+                    count_bpm[c].1 += 1;
+                    break;
+                } else if count_bpm[c].0 == 0.0 {
+                    count_bpm[c].0 = bpm;
+                    count_bpm[c].1 = 1;
+                    break;
+                }
+            }
+        }
+        count_bpm.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+
+        if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
+            0.0
+        } else {
+            count_bpm.last().unwrap().0 / 100.0
         }
     }
 

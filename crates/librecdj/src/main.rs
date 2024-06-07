@@ -13,6 +13,7 @@ pub use crossterm::{
     terminal::{enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 
+use tracing::error;
 use tracing_subscriber::prelude::*;
 
 use std::{
@@ -99,8 +100,8 @@ pub fn open_editor(command: &str, args: &[&str]) {
 fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
         restore_terminal();
+        error!("panic hook: {:?}", panic_info);
         println!("{}", panic_info);
-        //better_panic::Settings::auto().create_panic_handler()(panic_info);
     }));
 }
 
@@ -109,19 +110,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with(tui_logger::tracing_subscriber_layer())
         .init(); // create app and run it
 
+    register_panic_hook();
     let stdout = io::stdout();
     init_terminal()?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    register_panic_hook();
-
     tui_logger::set_default_level(log::LevelFilter::Trace);
     tui_logger::set_log_file("./log").unwrap();
 
     if let Err(err) = App::default().run(&mut terminal) {
-        println!("{:?}", err)
+        error!("Error in App: {err:?}");
     }
 
     // restore terminal

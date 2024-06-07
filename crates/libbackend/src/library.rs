@@ -329,8 +329,8 @@ impl Library {
     pub fn dispatch(
         &mut self,
         action: LibraryAction,
-    ) -> Result<(), crossbeam::channel::SendError<LibraryAction>> {
-        self.action_tx.send(action)
+    ) -> Result<(), crossbeam::channel::TrySendError<LibraryAction>> {
+        self.action_tx.try_send(action)
     }
 
     pub fn update(&self, state_to_update: &mut LibraryState) {
