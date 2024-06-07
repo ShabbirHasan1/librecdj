@@ -86,7 +86,11 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
         };
     }
 
-    let bpm: f32 = get_tag_string!(ItemKey::Bpm).parse::<f32>().unwrap_or(0.0);
+    let bpm = match tag.get_string(&ItemKey::Bpm) {
+        Some(bpm) => bpm,
+        None => tag.get_string(&ItemKey::IntegerBpm).unwrap_or("0.0"),
+    };
+    let bpm: f32 = bpm.parse::<f32>().unwrap_or(0.0);
 
     let key = {
         let initial_key = get_tag_string!(ItemKey::InitialKey);
