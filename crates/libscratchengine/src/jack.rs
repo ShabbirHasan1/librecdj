@@ -2,6 +2,8 @@ use jack::{jack_sys::jackctl_parameter_get_long_description, AudioOut, MidiIn, P
 use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 
+use crate::scratch_engine::ScratchEngine;
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 struct Midi {
     time: u32,
@@ -31,6 +33,7 @@ struct JackProcessHandler {
     out_a_r: Port<AudioOut>,
     midi_in: Port<MidiIn>,
     producer: Producer<Event>,
+    scratch_engine: ScratchEngine,
 }
 
 impl JackProcessHandler {
@@ -132,6 +135,7 @@ impl JackBackend {
             out_a_r,
             midi_in,
             producer,
+            scratch_engine: ScratchEngine::new(0.8, jack_client.sample_rate()),
         };
 
         let async_client = jack_client.activate_async((), process_handler).unwrap();

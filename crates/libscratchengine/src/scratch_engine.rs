@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use crate::filter::LowPass;
 
 enum JogWheelInput {
@@ -16,23 +18,25 @@ enum JogWheelOutput {
 pub struct ScratchEngine {
     value_lp_filter: LowPass,
     time_diff_lp_filter: LowPass,
-    sample_rate: u32,
+    sample_rate: usize,
     last_insert_times: u32,
     last_value: f64,
+    events: VecDeque<JogWheelOutput>,
 }
 impl ScratchEngine {
-    pub fn new(lp_filter_decay: f64, sample_rate: u32) -> Self {
+    pub fn new(lp_filter_decay: f64, sample_rate: usize) -> Self {
         Self {
             value_lp_filter: LowPass::new(lp_filter_decay),
             time_diff_lp_filter: LowPass::new(0.9),
             sample_rate,
             last_insert_times: 0,
             last_value: 0.0,
+            events: VecDeque::with_capacity(20),
         }
     }
 
     pub fn set_sample_rate(&mut self, sample_rate: u32) {
-        self.sample_rate = sample_rate;
+        self.sample_rate = sample_rate as usize;
         // TODO: Maybe we need to reset [`self.last_insert_times`] and [`self.time_diff_lp_filter`]?
     }
 
