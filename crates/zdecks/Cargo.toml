@@ -1,0 +1,12 @@
+[package]
+name = "zdecks"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+libbackend.workspace = true
+eframe.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+egui_extras.workspace = true
+rtrb.workspace = true

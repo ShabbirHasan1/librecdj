@@ -1949,7 +1949,6 @@ dependencies = [
  "libmetadata",
  "libplayer",
  "lofty 0.16.1",
- "log",
  "num-derive",
  "num-traits",
  "once_cell",
@@ -4653,6 +4652,7 @@ dependencies = [
  "eframe",
  "egui_extras",
  "libbackend",
+ "rtrb",
  "tracing",
  "tracing-subscriber",
 ]
