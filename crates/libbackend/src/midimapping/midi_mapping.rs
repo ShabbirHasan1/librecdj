@@ -11,6 +11,10 @@ pub enum Action {
         time: u32,
         player_action: PlayerAction,
     },
+    AllPlayer {
+        time: u32,
+        player_action: PlayerAction,
+    },
     Library(LibraryAction),
     Backend(BackendAction),
 }

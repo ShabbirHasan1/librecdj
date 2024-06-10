@@ -1,4 +1,6 @@
-use libplayer::{BeatPosition, LoopKind, PlayerAction, Position, SetKind, TempoKind, Unit};
+use libplayer::{
+    BeatPosition, Direction, LoopKind, PlayerAction, Position, SetKind, TempoKind, Unit,
+};
 use rtrb::{Consumer, Producer};
 use std::{
     any::Any,
@@ -9,7 +11,7 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::{debug, error, trace};
+use tracing::{debug, error};
 
 use crate::{
     audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage},
@@ -20,9 +22,19 @@ use crate::{
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
 
 #[derive(Debug)]
+pub enum BeatSize {
+    Absolute(f32),
+    Double,
+    Halve,
+}
+
+#[derive(Debug)]
 pub enum BackendAction {
     SelectDeck(usize),
     WaveformMode(Option<WaveformMode>),
+    BeatSize(usize, BeatSize),
+    BeatSizeJump(usize, Direction),
+    BeatSizeSetLoop(usize),
 }
 
 /// Start and control the backend.
@@ -87,9 +99,9 @@ impl Backend {
     }
 
     pub fn calculate_state(&mut self) {
-        trace!("Calculating state");
+        // trace!("Calculating state");
         let mut state_changed = false;
-        debug!("Processing messages from audio thread");
+        // trace!("Processing messages from audio thread");
         while let Ok(message) = self.from_audio_mpsc_rx.try_recv() {
             state_changed = true;
             debug!("message={message:?}");
@@ -120,7 +132,7 @@ impl Backend {
             }
         }
 
-        debug!("Updating library state");
+        // trace!("Updating library state");
         self.library.update(&mut self.state.library);
 
         while let Some(event) = self.library.event() {
@@ -191,7 +203,7 @@ impl Backend {
         if state_changed {
             //debug!("calculate_state: state_changed: {:?}", self.state);
         }
-        trace!("Done calculating state");
+        // trace!("Done calculating state");
     }
 
     fn calculate_main_bpm(&self) -> f32 {
@@ -295,6 +307,59 @@ impl Backend {
                     Some(waveform_mode) => waveform_mode,
                     None => self.state.waveform_mode.toggle(),
                 }
+            }
+            BackendAction::BeatSize(deck_index, beat_size) => {
+                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
+                let bpm = deck.metadata.bpm;
+                let beat = match beat_size {
+                    BeatSize::Absolute(beat_size) => beat_size,
+                    BeatSize::Double => deck.beat_size * 2.0,
+                    BeatSize::Halve => deck.beat_size * 0.5,
+                };
+                deck.beat_size = beat;
+                if deck.player_state.looping.is_some() {
+                    self.deck_action(
+                        deck_index,
+                        PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                            length: Unit::Beat { bpm, beat },
+                            enabled: true,
+                        })),
+                    );
+                }
+            }
+            BackendAction::BeatSizeJump(deck_index, direction) => {
+                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
+                let bpm = deck.metadata.bpm;
+                let beat_size = deck.beat_size * direction.to_sign_f32();
+                if deck.player_state.looping.is_some() {
+                    self.deck_action(
+                        deck_index,
+                        PlayerAction::Loop(LoopKind::Move(Unit::Beat {
+                            bpm,
+                            beat: beat_size,
+                        })),
+                    );
+                } else {
+                    self.deck_action(
+                        deck_index,
+                        PlayerAction::Seek(Position::Relative(Unit::Beat {
+                            bpm,
+                            beat: beat_size,
+                        })),
+                    );
+                }
+            }
+            BackendAction::BeatSizeSetLoop(deck_index) => {
+                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
+                let bpm = deck.metadata.bpm;
+                let beat = deck.beat_size;
+                self.deck_action(
+                    deck_index,
+                    PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                        length: Unit::Beat { bpm, beat },
+                        enabled: true,
+                    })),
+                );
             }
         }
         Ok(())

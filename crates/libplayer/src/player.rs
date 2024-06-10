@@ -738,6 +738,9 @@ impl Player {
                                 enabled,
                             })
                         }
+                        SetKind::Remove => {
+                            self.state.looping.take();
+                        }
                     }
                 }
                 LoopKind::Enable(enable) => {
@@ -778,21 +781,20 @@ impl Player {
                     }
                 }
                 LoopKind::Move(move_by) => {
+                    let sample_rate = match self.state.file_info {
+                        Some(file_info) => file_info.sample_rate,
+                        None => {
+                            error!("No file loaded yet so can't move!");
+                            return;
+                        }
+                    };
+                    let move_by_samples = move_by.to_sample(sample_rate);
                     if let Some(loop_state) = self.state.looping.as_mut() {
-                        let sample_rate = match self.state.file_info {
-                            Some(file_info) => file_info.sample_rate,
-                            None => {
-                                error!("No file loaded yet so can't move!");
-                                return;
-                            }
-                        };
-                        let move_by_samples = move_by.to_sample(sample_rate);
                         loop_state.start += move_by_samples;
                         loop_state.end += move_by_samples;
                         // TODO: Reposition playhead
-                    } else {
-                        error!("No loop set so can't move!");
                     }
+                    self.state.playhead_samples += move_by_samples;
                 }
             },
             PlayerAction::Slip(_, _) => todo!(),

@@ -3,7 +3,7 @@ use crate::{
     midimapping::{Midi, MAX_MIDI},
 };
 
-use jack::{AudioIn, Client, MidiWriter, Port, RawMidi};
+use jack::{AudioIn, Client, MidiIn, MidiWriter, Port, RawMidi};
 use tracing::{debug, info};
 
 /// JackProcessHandler responds to JACK's requests to generate new buffers
@@ -55,20 +55,80 @@ impl JackProcessHandler {
         }
     }
 
-    fn handle_midi(&mut self, _client: &jack::Client, ps: &jack::ProcessScope) {
-        // Get all midi out writers in advance as they
-        // clean the midi buffer whenever a new one is get.
-        let mut midi_out_writers: Vec<MidiWriter<'_>> = self
-            .ports_midi_out
-            .iter_mut()
-            .map(|midi_out_port| midi_out_port.writer(ps))
-            .collect();
+    fn midi_mappings_midi_in(
+        midi_writers: &mut [MidiWriter<'_>],
+        ports_midi_in: &[Port<MidiIn>],
+        audio_engine: &mut AudioEngine,
+        ps: &jack::ProcessScope,
+    ) {
+        let frame_count = ps.last_frame_time();
 
+        for i in 0..audio_engine.midi_mappings().len() {
+            let midi_in_port = ports_midi_in.get(i).unwrap();
+            let midi_out_writer = midi_writers.get_mut(i).unwrap();
+            let mut send_midi = |midi: Midi| {
+                debug!("Send midi: {midi:?}");
+                midi_out_writer
+                    .write(&RawMidi {
+                        time: 0,
+                        bytes: &midi.data[..],
+                    })
+                    .expect("Failed sending midi");
+            };
+            for midi in midi_in_port.iter(ps) {
+                let midi: Midi = jack_midi_to_midi(frame_count, midi);
+                audio_engine.on_midi(i, midi, &mut send_midi).unwrap()
+            }
+        }
+    }
+    fn midi_mappings_before_process(
+        midi_writers: &mut [MidiWriter<'_>],
+        audio_engine: &mut AudioEngine,
+    ) {
+        for i in 0..audio_engine.midi_mappings().len() {
+            let midi_out_writer = midi_writers.get_mut(i).unwrap();
+            let mut send_midi = |midi: Midi| {
+                debug!("Send midi: {midi:?}");
+                midi_out_writer
+                    .write(&RawMidi {
+                        time: 0,
+                        bytes: &midi.data[..],
+                    })
+                    .expect("Failed sending midi");
+            };
+            audio_engine.before_process_midi_mapping(i, &mut send_midi);
+        }
+    }
+    fn midi_mappings_after_process(
+        midi_writers: &mut [MidiWriter<'_>],
+        audio_engine: &mut AudioEngine,
+    ) {
+        for i in 0..audio_engine.midi_mappings().len() {
+            let midi_out_writer = midi_writers.get_mut(i).unwrap();
+            let mut send_midi = |midi: Midi| {
+                debug!("Send midi: {midi:?}");
+                midi_out_writer
+                    .write(&RawMidi {
+                        time: 0,
+                        bytes: &midi.data[..],
+                    })
+                    .expect("Failed sending midi");
+            };
+            audio_engine.after_process_midi_mapping(i, &mut send_midi);
+        }
+    }
+
+    fn before_process_midi(
+        &mut self,
+        midi_writers: &mut [MidiWriter<'_>],
+        _client: &jack::Client,
+        ps: &jack::ProcessScope,
+    ) {
         let frame_count = ps.last_frame_time();
 
         for i in 0..self.audio_engine.midi_mappings().len() {
             let midi_in_port = self.ports_midi_in.get(i).unwrap();
-            let midi_out_writer = midi_out_writers.get_mut(i).unwrap();
+            let midi_out_writer = midi_writers.get_mut(i).unwrap();
             let mut send_midi = |midi: Midi| {
                 debug!("Send midi: {midi:?}");
                 midi_out_writer
@@ -93,10 +153,25 @@ impl jack::ProcessHandler for JackProcessHandler {
         let sample_rate_out = client.sample_rate();
         let frame_count = ps.last_frame_time();
         self.audio_engine.set_frame_count(frame_count);
+        // Get all midi out writers in advance as they
+        // clean the midi buffer whenever a new one is get.
+        let mut midi_writers: Vec<MidiWriter<'_>> = self
+            .ports_midi_out
+            .iter_mut()
+            .map(|midi_out_port| midi_out_port.writer(ps))
+            .collect();
 
-        self.handle_midi(client, ps);
+        JackProcessHandler::midi_mappings_midi_in(
+            &mut midi_writers,
+            &self.ports_midi_in,
+            &mut self.audio_engine,
+            ps,
+        );
 
-        self.audio_engine.process(
+        self.audio_engine.before_process();
+        JackProcessHandler::midi_mappings_before_process(&mut midi_writers, &mut self.audio_engine);
+
+        let states = self.audio_engine.process(
             [
                 self.out_deck_a_l.as_mut_slice(ps),
                 self.out_deck_a_r.as_mut_slice(ps),
@@ -109,6 +184,9 @@ impl jack::ProcessHandler for JackProcessHandler {
             ],
             sample_rate_out,
         );
+
+        self.audio_engine.after_process(states);
+        JackProcessHandler::midi_mappings_after_process(&mut midi_writers, &mut self.audio_engine);
         jack::Control::Continue
     }
 

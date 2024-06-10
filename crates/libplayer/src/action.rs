@@ -134,6 +134,23 @@ impl Direction {
     }
 }
 
+macro_rules! implement_to_sign {
+    ($fn_name:tt, $type:tt) => {
+        impl Direction {
+            pub fn $fn_name(&self) -> $type {
+                match self {
+                    Direction::Forward => 1 as $type,
+                    Direction::Backward => -1 as $type,
+                }
+            }
+        }
+    };
+}
+implement_to_sign!(to_sign_f32, f32);
+implement_to_sign!(to_sign_f64, f64);
+implement_to_sign!(to_sign_i32, i32);
+implement_to_sign!(to_sign_i64, i64);
+
 #[derive(Debug, Clone)]
 pub enum ResizeKind {
     Multiply(f64),
@@ -152,6 +169,7 @@ pub enum SetKind {
         length: Unit,
         enabled: bool,
     },
+    Remove,
 }
 
 #[derive(Debug, Clone)]

@@ -273,7 +273,7 @@ impl Widget for DeckWidget {
         buf.set_string(
             area.x + 4,
             area.y + 2,
-            format_beat_position(self.position),
+            format_beat_position_and_beat_size(self.position, self.deck.beat_size),
             Style::default(),
         );
         let tempo = self.deck.player_state.tempo + self.deck.player_state.jogwheel_tempo;
@@ -369,12 +369,17 @@ pub fn format_time_length(time_sec: f32) -> String {
     format!("{:02}:{:02}", minutes, seconds)
 }
 
-pub fn format_beat_position(beat_position: BeatPosition) -> String {
+pub fn format_beat_position_and_beat_size(beat_position: BeatPosition, beat_size: f32) -> String {
     let mut beat = format!("{:.01}", beat_position.beat());
     if beat == "5.0" {
         beat = "1.0".to_string();
     }
-    format!(" {}      / {:.00}", beat, beat_position.bar(4.0),)
+    format!(
+        " {}      / {:.00}           Size: {:.00}",
+        beat,
+        beat_position.bar(4.0),
+        beat_size
+    )
 }
 #[cfg(test)]
 mod tests {
