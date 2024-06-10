@@ -175,22 +175,34 @@ impl AudioEngine {
                 Action::Backend(backend_action) => to_gui_tx
                     .push(AudioEngineToGUIMessage::BackendAction(backend_action))
                     .expect("channel full"),
+                Action::AllPlayer {
+                    time,
+                    player_action,
+                } => decks
+                    .iter_mut()
+                    .for_each(|d| d.action(time, player_action.clone())),
             };
         }
     }
 
-    pub fn process(&mut self, buffers_out_interleaved: [&mut [f32]; 8], sample_rate_out: usize) {
-        //assert_no_alloc::assert_no_alloc(|| {
-
+    pub fn before_process(&mut self) {
         self.process_gui_messages();
-        {
-            let mut send_action =
-                AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
-            for midi_mapping in self.midi_mappings.iter_mut() {
-                let mut send_midi = |midi: Midi| {};
-                midi_mapping.before_process(&(), &mut send_action, &mut send_midi)
-            }
+    }
+
+    pub fn before_process_midi_mapping(&mut self, midi_mapping_index: usize, send_midi: SendMidi) {
+        let mut send_action = AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
+        let midi_mapping = self.midi_mappings.get_mut(midi_mapping_index);
+        if let Some(midi_mapping) = midi_mapping {
+            midi_mapping.before_process(&(), &mut send_action, send_midi);
         }
+    }
+
+    pub fn process(
+        &mut self,
+        buffers_out_interleaved: [&mut [f32]; 8],
+        sample_rate_out: usize,
+    ) -> [PlayerState; 4] {
+        //assert_no_alloc::assert_no_alloc(|| {
 
         // TODO: use no_denormals crate
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -251,15 +263,18 @@ impl AudioEngine {
             }
         }
 
-        {
-            let mut send_action =
-                AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
-            for midi_mapping in self.midi_mappings.iter_mut() {
-                let mut send_midi = |midi: Midi| {};
-                midi_mapping.after_process(&(), &mut send_action, &mut send_midi)
-            }
-        }
+        states
+    }
 
+    pub fn after_process_midi_mapping(&mut self, midi_mapping_index: usize, send_midi: SendMidi) {
+        let mut send_action = AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
+        let midi_mapping = self.midi_mappings.get_mut(midi_mapping_index);
+        if let Some(midi_mapping) = midi_mapping {
+            midi_mapping.after_process(&(), &mut send_action, send_midi);
+        }
+    }
+
+    pub fn after_process(&mut self, states: [PlayerState; 4]) {
         while let Ok(job_result) = self.recv_job_result.pop() {
             match job_result {
                 JobResult::Waveform(deck_index, waveform) => {
