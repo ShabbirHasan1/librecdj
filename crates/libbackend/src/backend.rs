@@ -11,7 +11,6 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::{debug, error};
 
 use crate::{
     audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage},
@@ -35,6 +34,7 @@ pub enum BackendAction {
     BeatSize(usize, BeatSize),
     BeatSizeJump(usize, Direction),
     BeatSizeSetLoop(usize),
+    BeatJump(usize, f32),
 }
 
 /// Start and control the backend.
@@ -367,6 +367,17 @@ impl Backend {
                     PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
                         length: Unit::Beat { bpm, beat },
                         enabled: true,
+                    })),
+                );
+            }
+            BackendAction::BeatJump(deck_index, beat_size) => {
+                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
+                let bpm = deck.metadata.bpm;
+                self.deck_action(
+                    deck_index,
+                    PlayerAction::Seek(Position::Relative(Unit::Beat {
+                        bpm,
+                        beat: beat_size,
                     })),
                 );
             }

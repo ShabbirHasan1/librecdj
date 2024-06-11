@@ -49,7 +49,6 @@ impl App {
         is_press.insert(KeyCode::Enter, false);
         is_press.insert(KeyCode::Esc, false);
         loop {
-            info!("run!");
             self.backend.calculate_state();
 
             terminal.draw(|f| ui(f, self))?;

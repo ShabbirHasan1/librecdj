@@ -19,15 +19,15 @@ macro_rules! info { ($($x:tt)*) => (
 ) }
 #[allow(unused)]
 macro_rules! warn { ($($x:tt)*) => (
-    #[cfg(feature = "log")] {
+    // #[cfg(feature = "log")] {
         tracing::warn!($($x)*)
-    }
+    // }
 ) }
 #[allow(unused)]
 macro_rules! error { ($($x:tt)*) => (
-    #[cfg(feature = "log")] {
+    // #[cfg(feature = "log")] {
         tracing::error!($($x)*)
-    }
+    // }
 ) }
 
 #[allow(unused)]

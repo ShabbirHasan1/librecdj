@@ -3,6 +3,10 @@ name = "libbackend"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = []
+log = ["libplayer/log"]
+
 [dependencies]
 assert_no_alloc.workspace = true
 better-panic = "0.3.0"
@@ -28,5 +32,3 @@ lofty = "0.16.1"
 thiserror.workspace = true
 path-clean.workspace = true
 
-[features]
-log = ["libplayer/log"]

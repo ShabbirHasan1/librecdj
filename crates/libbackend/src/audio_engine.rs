@@ -1,7 +1,6 @@
 use libmetadata::Metadata;
 use libplayer::{csv_writer::CSVWriter, Player, PlayerAction, PlayerState};
 use thiserror::Error;
-use tracing::{debug, error};
 use waveform::{calculate_waveform, Waveform};
 
 #[cfg(target_arch = "x86_64")]

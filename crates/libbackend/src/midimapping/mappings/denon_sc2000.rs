@@ -13,8 +13,7 @@ use crate::{
 };
 use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
-use num_traits::{FromPrimitive, ToPrimitive};
-use tracing::debug;
+use num_traits::{FromPrimitive, Signed};
 
 #[derive(Debug, PartialEq, FromPrimitive, ToPrimitive)]
 pub enum MidiNote {
@@ -40,6 +39,9 @@ pub enum MidiNote {
     BeatJump = 0x5D,
     Shift = 0x60,
     KeyLock = 0x06,
+    NextTrack = 0x10,
+    PreviousTrack = 0x11,
+    
 }
 impl TryFrom<u8> for MidiNote {
     type Error = String;
@@ -274,10 +276,18 @@ impl MidiMapping for DenonSC2000 {
                 });
                 self.force_led_update = true;
             }
-            MidiNote::JogWheel if status == 0xB => {
+            // Jogwheel tick
+            MidiNote::JogWheel if !self.shift_pressed && status == 0xB => {
                 let interval = (value as i32) - 64;
                 self.scratch_engine.tick(time, interval);
             }
+            // Search through track
+            MidiNote::JogWheel if self.shift_pressed && status == 0xB => {
+                let interval = ((value as i32) - 64) as f32;
+                let interval = (interval / 32.0).abs().max(1.0) * interval.signum();
+                send_action(Backend(BackendAction::BeatJump(self.active_deck, interval)));
+            }
+            // Joghweel touch
             MidiNote::JogWheel if status == 0x8 => {
                 self.scratch_engine.set_scratching(false);
             }
@@ -355,6 +365,30 @@ impl MidiMapping for DenonSC2000 {
             MidiNote::SetLoop if value == 0x40 => {
                 send_action(Backend(BackendAction::BeatSizeSetLoop(self.active_deck)));
                 self.force_led_update = true;
+            }
+            MidiNote::NextTrack if status == 0x8 => {
+                send_action(
+                    Action::Library(
+                        LibraryAction::Move {
+                             position: Position::Relative(1), 
+                            load: Some((self.active_deck, true)) 
+                        }
+                    )
+                );
+                self.force_led_update = true;
+                
+            }
+            MidiNote::PreviousTrack if status == 0x8 => {
+                send_action(
+                    Action::Library(
+                        LibraryAction::Move {
+                             position: Position::Relative(-1), 
+                            load: Some((self.active_deck, true)) 
+                        }
+                    )
+                );
+                self.force_led_update = true;
+                
             }
 
             _ => (),

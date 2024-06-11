@@ -5,7 +5,6 @@ use std::{
     io::{BufRead, BufReader, LineWriter, Write},
     path::{Path, PathBuf},
 };
-use tracing::{debug, error};
 
 use path_clean::PathClean;
 

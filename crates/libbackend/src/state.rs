@@ -2,7 +2,6 @@ use std::{env, path::Path, time::SystemTime};
 
 use libmetadata::Metadata;
 use libplayer::{BeatPosition, PlayerState};
-use tracing::info;
 use waveform::Waveform;
 
 use crate::library::{LibraryItem, LibraryState, M3USections};

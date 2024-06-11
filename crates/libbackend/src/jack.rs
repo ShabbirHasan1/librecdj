@@ -4,7 +4,6 @@ use crate::{
 };
 
 use jack::{AudioIn, Client, MidiIn, MidiWriter, Port, RawMidi};
-use tracing::{debug, info};
 
 /// JackProcessHandler responds to JACK's requests to generate new buffers
 /// of audio to pass to the audio interface (or another JACK client).
