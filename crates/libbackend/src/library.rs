@@ -1,5 +1,6 @@
 use libmetadata::{read_metadata, Metadata};
 use std::{
+    env,
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, LineWriter, Write},
     path::{Path, PathBuf},
@@ -117,7 +118,7 @@ impl Library {
         let (state_tx, state_rx) = channel::bounded(2);
         let (send_event, recv_event) = channel::bounded(64);
         Self::start_backend(
-            "/home/k/Musik/Techno/".to_string(),
+            env::var("LIBRARY").unwrap_or("/home/k/Musik/Techno/".to_string()),
             state_tx,
             action_rx,
             send_event,

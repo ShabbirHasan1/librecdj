@@ -1,4 +1,4 @@
-use std::{path::Path, time::SystemTime};
+use std::{env, path::Path, time::SystemTime};
 
 use libmetadata::Metadata;
 use libplayer::{BeatPosition, PlayerState};
@@ -89,6 +89,26 @@ impl Deck {
             ..Default::default()
         }
     }
+
+    pub fn playing(&self) -> bool {
+        self.player_state.play
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.player_state.file_info.is_some()
+    }
+
+    pub fn bpm(&self) -> f32 {
+        self.initial_bpm() * self.tempo()
+    }
+
+    pub fn initial_bpm(&self) -> f32 {
+        self.metadata.bpm
+    }
+
+    pub fn tempo(&self) -> f32 {
+        self.player_state.tempo
+    }
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -128,7 +148,9 @@ pub enum PopupState {
 
 impl PopupState {
     pub fn load_playlists() -> Vec<Playlist> {
-        let path = Path::new("/home/k/Musik/Techno/Playlists");
+        let playlist_path =
+            env::var("PLAYLISTS").unwrap_or("/home/k/Musik/Techno/Playlists".to_string());
+        let path = Path::new(&playlist_path);
         if let Ok(dir_items) = path.read_dir() {
             let mut playlist_items = dir_items
                 .filter_map(|f| {

@@ -35,6 +35,8 @@ pub enum MidiNote {
     BeatSizeHalve = 0x69,
     SetLoop = 0x68,
     BeatJump = 0x5D,
+    Shift = 0x60,
+    KeyLock = 0x06,
 }
 impl TryFrom<u8> for MidiNote {
     type Error = String;
@@ -154,7 +156,10 @@ pub struct DenonSC2000 {
     scratch_engine: ScratchEngine,
     active_deck: usize,
 
+    shift_pressed: bool,
+    key_lock_pressed: bool,
     frames_since_last_led_update: usize,
+    last_tempo: Option<f32>,
     force_led_update: bool,
 }
 
@@ -171,8 +176,12 @@ impl DenonSC2000 {
                 true,
             ),
             active_deck: 0,
+            shift_pressed: false,
+            key_lock_pressed: false,
+
             frames_since_last_led_update: 0,
             force_led_update: true,
+            last_tempo: None,
         }
     }
 }
@@ -200,24 +209,46 @@ impl MidiMapping for DenonSC2000 {
 
         // Tempo Fader is not encoded in midi note but status
         if status == 0x0E {
-            let value = ((value as u16) << 4) + midi.note().to_u16().expect("Unreachable");
+            let value = ((value as u16) << 8) | midi.note() as u16;
             debug!("tempo fader value = {value}");
             let value: f32 = if value == 1024 {
                 0.0 // Perfectly center
             } else {
-                ((value as f32 / 2159.0) - 0.5) * 2.0
+                ((value as f32 / 32639.0) - 0.5) * 2.0
             };
+            let value = 1.0 + value * 0.05;
             debug!("tempo fader value = {value}");
-            send_action(Action::AllPlayer {
-                time,
-                player_action: PlayerAction::Tempo(libplayer::TempoKind::Absolute(
-                    1.0 + value * 0.05,
-                )),
-            });
+            if !self.shift_pressed {
+                if let Some(last_tempo) = self.last_tempo {
+                    let tempo_delta = last_tempo - value;
+                    debug!("tempo delta = {tempo_delta}");
+                    let player_action =
+                        PlayerAction::Tempo(libplayer::TempoKind::Percent(tempo_delta));
+                    if self.key_lock_pressed {
+                        send_action(Action::Player {
+                            deck_index: self.active_deck,
+                            time,
+                            player_action,
+                        })
+                    } else {
+                        send_action(Action::AllPlayer {
+                            time,
+                            player_action,
+                        });
+                    }
+                }
+            }
+            self.last_tempo = Some(value);
             return Ok(());
         }
 
         match midi.note().try_into()? {
+            MidiNote::Shift => {
+                self.shift_pressed = value == 0x40;
+            }
+            MidiNote::KeyLock => {
+                self.key_lock_pressed = value == 0x40;
+            }
             MidiNote::Cue => {
                 send_action(Player {
                     deck_index: self.active_deck,

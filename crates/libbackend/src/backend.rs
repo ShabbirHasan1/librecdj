@@ -104,7 +104,7 @@ impl Backend {
         // trace!("Processing messages from audio thread");
         while let Ok(message) = self.from_audio_mpsc_rx.try_recv() {
             state_changed = true;
-            debug!("message={message:?}");
+            // debug!("message={message:?}");
             match message {
                 AudioEngineToGUIMessage::MetadataChanged(deck_index, metadata) => {
                     self.state.decks[deck_index].metadata = metadata;
@@ -144,12 +144,13 @@ impl Backend {
                     metadata,
                     play,
                 } => {
-                    let main_bpm = self.state.beat[4].bpm;
+                    let main_bpm = self.calculate_main_bpm();
                     let sync_bpm = if main_bpm == 0.0 {
                         None
                     } else {
                         Some(main_bpm)
                     };
+                    debug!("main_bpm={main_bpm:?} sync_bpm={sync_bpm:?}");
                     self.state.decks[deck_index].waveform.take();
                     self.deck_action(
                         deck_index,
@@ -210,14 +211,12 @@ impl Backend {
         let mut count_bpm = [(0.0, 0); 4];
 
         for i in 0..4 {
-            let is_playing = self.state.decks[i].player_state.play;
+            let is_playing = self.state.decks[i].playing();
             if !is_playing {
                 continue;
             }
 
-            let original_bpm = self.state.decks[i].metadata.bpm;
-            let tempo = self.state.decks[i].player_state.tempo;
-            let bpm = original_bpm * tempo;
+            let bpm = self.state.decks[i].bpm();
             if bpm == 0.0 {
                 continue;
             }
@@ -237,10 +236,20 @@ impl Backend {
         }
         count_bpm.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
 
-        if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
+        let main_bpm = if count_bpm[3].1 == 1 && count_bpm[2].1 == 1 {
             0.0
         } else {
             count_bpm.last().unwrap().0 / 100.0
+        };
+
+        if main_bpm == 0.0 {
+            if let Some(first_loaded_deck) = self.state.decks.iter().find(|deck| deck.loaded()) {
+                first_loaded_deck.bpm()
+            } else {
+                0.0
+            }
+        } else {
+            main_bpm
         }
     }
 
