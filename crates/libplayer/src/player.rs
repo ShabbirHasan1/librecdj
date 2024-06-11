@@ -1,5 +1,5 @@
 use thiserror::Error;
-use tracing::{span, Level};
+use tracing::{span, Instrument, Level};
 
 use crate::{
     action::{Direction, Position, TempoKind},
@@ -905,6 +905,30 @@ impl Player {
             .load_samples(&clone_player.sample_loader.samples)?;
         self.resampler.set_tempo(self.state.tempo, false);
         Ok(())
+    }
+
+    pub fn playing(&self) -> bool {
+        self.state.play && self.state.file_info.is_some()
+    }
+
+    pub fn cueing(&self) -> bool {
+        self.state.cue
+    }
+
+    pub fn in_loop(&self) -> bool {
+        if let Some(looping) = &self.state.looping {
+            return looping.enabled
+                && looping.start <= self.state.playhead_samples
+                && looping.end >= self.state.playhead_samples;
+        }
+        false
+    }
+
+    pub fn before_loop(&self) -> bool {
+        if let Some(looping) = &self.state.looping {
+            return looping.enabled && looping.start > self.state.playhead_samples;
+        }
+        false
     }
 }
 

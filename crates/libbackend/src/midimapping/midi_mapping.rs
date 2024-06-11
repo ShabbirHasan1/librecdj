@@ -1,4 +1,4 @@
-use libplayer::PlayerAction;
+use libplayer::{Player, PlayerAction, PlayerState};
 
 use crate::{
     backend::BackendAction, library::LibraryAction, midimapping::midi::Midi, state::State,
@@ -20,6 +20,7 @@ pub enum Action {
 }
 
 pub type MidiMappingState = ();
+pub type MidiMappingState2 = [Player; 4];
 pub type MidiMappings = Vec<Box<dyn MidiMapping + Send>>;
 pub type SendMidi<'a> = &'a mut dyn FnMut(Midi);
 pub type SendAction<'a> = &'a mut dyn FnMut(Action);
@@ -39,10 +40,5 @@ pub trait MidiMapping {
         send_action: SendAction<'a>,
         send_midi: SendMidi<'_>,
     );
-    fn after_process<'a>(
-        &mut self,
-        state: &'a MidiMappingState,
-        send_action: SendAction<'a>,
-        send_midi: SendMidi<'_>,
-    );
+    fn after_process<'a>(&mut self, state: &'a MidiMappingState2, send_midi: SendMidi<'_>);
 }

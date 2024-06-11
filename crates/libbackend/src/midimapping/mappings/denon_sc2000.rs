@@ -6,7 +6,7 @@ use crate::{
     midimapping::{
         midi_mapping::{
             Action::{self, Backend, Library, Player},
-            MidiMappingState, SendAction, SendMidi,
+            MidiMappingState, MidiMappingState2, SendAction, SendMidi,
         },
         Midi, MidiMapping,
     },
@@ -30,6 +30,9 @@ pub enum MidiNote {
     SwitchDeck2 = 0x12,
     SwitchDeck3 = 0x13,
     SwitchDeck4 = 0x14,
+    DryWetFx2 = 0x55,
+    Param1Fx2 = 0x52,
+    Param2Fx2 = 0x53,
     ToggleLoop = 0x1D,
     BeatSizeDouble = 0x6A,
     BeatSizeHalve = 0x69,
@@ -283,19 +286,32 @@ impl MidiMapping for DenonSC2000 {
             }
             MidiNote::DeckChange => {
                 debug!("Changing active_deck to {channel}");
-                self.active_deck = channel;
+                self.active_deck = match (channel, self.active_deck) {
+                    (0 | 2, 0 | 1) => 0,
+                    (0 | 2, 2 | 3) => 2,
+                    (1 | 3, 0 | 1) => 1,
+                    (1 | 3, 2 | 3) => 3,
+                    _ => channel
+                    
+                };
                 send_action(Backend(BackendAction::SelectDeck(self.active_deck)));
                 self.force_led_update = true;
             }
             MidiNote::SwitchDeck1
             | MidiNote::SwitchDeck2
             | MidiNote::SwitchDeck3
-            | MidiNote::SwitchDeck4 => {
+            | MidiNote::SwitchDeck4
+            | MidiNote::DryWetFx2
+            | MidiNote::Param1Fx2
+            | MidiNote::Param2Fx2
+            | MidiNote::TrackBrowse // This is also Param2Fx3..
+                if status == 0x8 =>
+            {
                 self.active_deck = match midi.note().try_into()? {
-                    MidiNote::SwitchDeck1 => 0,
-                    MidiNote::SwitchDeck2 => 1,
-                    MidiNote::SwitchDeck3 => 2,
-                    MidiNote::SwitchDeck4 => 3,
+                    MidiNote::SwitchDeck1 | MidiNote::DryWetFx2=> 0,
+                    MidiNote::SwitchDeck2 | MidiNote::Param1Fx2 => 1,
+                    MidiNote::SwitchDeck3 | MidiNote::Param2Fx2 => 2,
+                    MidiNote::SwitchDeck4 | MidiNote::TrackBrowse => 3,
                     _ => unreachable!(),
                 };
                 send_action(Backend(BackendAction::SelectDeck(self.active_deck)));
@@ -315,11 +331,14 @@ impl MidiMapping for DenonSC2000 {
             MidiNote::Browser if status == 0x8 => {
                 send_action(Backend(BackendAction::WaveformMode(None)))
             }
-            MidiNote::ToggleLoop if status == 0x8 => send_action(Action::Player {
-                deck_index: self.active_deck,
-                time,
-                player_action: PlayerAction::Loop(LoopKind::Enable(None)),
-            }),
+            MidiNote::ToggleLoop if status == 0x8 => {
+                send_action(Action::Player {
+                    deck_index: self.active_deck,
+                    time,
+                    player_action: PlayerAction::Loop(LoopKind::Enable(None)),
+                });
+                self.force_led_update = true;
+            },
             MidiNote::BeatSizeDouble if status == 0x8 => send_action(Backend(
                 BackendAction::BeatSize(self.active_deck, BeatSize::Double),
             )),
@@ -334,7 +353,8 @@ impl MidiMapping for DenonSC2000 {
             )),
 
             MidiNote::SetLoop if value == 0x40 => {
-                send_action(Backend(BackendAction::BeatSizeSetLoop(self.active_deck)))
+                send_action(Backend(BackendAction::BeatSizeSetLoop(self.active_deck)));
+                self.force_led_update = true;
             }
 
             _ => (),
@@ -361,12 +381,7 @@ impl MidiMapping for DenonSC2000 {
         }
     }
 
-    fn after_process<'a>(
-        &mut self,
-        state: &'a MidiMappingState,
-        send_action: SendAction<'a>,
-        send_midi: SendMidi<'_>,
-    ) {
+    fn after_process(&mut self, state: &MidiMappingState2, send_midi: SendMidi<'_>) {
         if !self.force_led_update && self.frames_since_last_led_update < 20 {
             self.frames_since_last_led_update += 1;
             return;
@@ -383,14 +398,84 @@ impl MidiMapping for DenonSC2000 {
         const LED_FX2_CH3: u8 = 0x62;
         const LED_FX2_CH4: u8 = 0x63;
         const LEDS_FX2: [u8; 4] = [LED_FX2_CH1, LED_FX2_CH2, LED_FX2_CH3, LED_FX2_CH4];
+
+        macro_rules! send_midi_all_ch {
+            ($status:expr, $note:expr, $value:expr) => {
+                send_midi(Midi::new($status, $note, $value));
+                send_midi(Midi::new($status + 0x01, $note, $value));
+            };
+        }
         for i in 0..LEDS_FX1.len() {
             if i == self.active_deck {
                 send_midi(Midi::new(0xB0, 0x4A, LEDS_FX1[i]));
                 send_midi(Midi::new(0xB0, 0x4A, LEDS_FX2[i]));
+                send_midi(Midi::new(0xB1, 0x4A, LEDS_FX1[i]));
+                send_midi(Midi::new(0xB1, 0x4A, LEDS_FX2[i]));
             } else {
                 send_midi(Midi::new(0xB0, 0x4B, LEDS_FX1[i]));
                 send_midi(Midi::new(0xB0, 0x4B, LEDS_FX2[i]));
+                send_midi(Midi::new(0xB1, 0x4B, LEDS_FX1[i]));
+                send_midi(Midi::new(0xB1, 0x4B, LEDS_FX2[i]));
             }
         }
+
+        let active_deck = &state[self.active_deck];
+
+       const LED_ON:u8 = 0x4A;
+       const LED_OFF:u8 = 0x4B;
+       const LED_BLINK :u8= 0x4C;
+        fn led_midi_note(expr: bool) -> u8 {
+            if expr {
+                LED_ON
+            } else {
+                LED_OFF
+            }
+        }
+        fn led_blink_midi_note(expr: bool) -> u8 {
+            if expr {
+                LED_BLINK
+            } else {
+                LED_OFF
+            }
+        }
+        macro_rules! send_midi_all_ch {
+            ($status:expr, $note:expr, $value:expr) => {
+                send_midi(Midi::new($status << 4, $note, $value));
+                send_midi(Midi::new($status << 4 + 0x01, $note, $value));
+            };
+        }
+
+        const LED_PLAY: u8 = 0x27;
+        send_midi_all_ch!(
+            0xB,
+            led_midi_note(!active_deck.cueing() && active_deck.playing()),
+            LED_PLAY
+        );
+
+        const LED_CUE: u8 = 0x26;
+        send_midi_all_ch!(0xB, led_midi_note(active_deck.cueing()), LED_CUE);
+
+        const LED_KEY_LOCK: u8 = 0x08;
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_KEY_LOCK);
+
+        const LED_CUE1: u8 = 0x11;
+        const LED_CUE2: u8 = 0x13;
+        const LED_CUE3: u8 = 0x15;
+        const LED_CUE4: u8 = 0x17;
+        const LED_CUE5: u8 = 0x19;
+        const LED_CUE6: u8 = 0x1B;
+        const LED_CUE7: u8 = 0x1D;
+        const LED_CUE8: u8 = 0x20;
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE1);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE2);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE3);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE4);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE5);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE6);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE7);
+        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE8);
+        
+        const LED_AUTO_LOOP: u8 = 0x2B;
+        send_midi_all_ch!(0xB, led_midi_note(active_deck.in_loop() || active_deck.before_loop()), LED_AUTO_LOOP);
     }
 }

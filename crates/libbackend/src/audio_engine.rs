@@ -267,10 +267,9 @@ impl AudioEngine {
     }
 
     pub fn after_process_midi_mapping(&mut self, midi_mapping_index: usize, send_midi: SendMidi) {
-        let mut send_action = AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
         let midi_mapping = self.midi_mappings.get_mut(midi_mapping_index);
         if let Some(midi_mapping) = midi_mapping {
-            midi_mapping.after_process(&(), &mut send_action, send_midi);
+            midi_mapping.after_process(&self.decks, send_midi);
         }
     }
 
