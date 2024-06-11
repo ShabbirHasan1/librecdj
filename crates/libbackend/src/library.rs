@@ -7,6 +7,8 @@ use std::{
 };
 use tracing::{debug, error};
 
+use path_clean::PathClean;
+
 use crossbeam::channel::{self, Receiver, Sender};
 
 #[derive(Debug, Clone)]
@@ -209,9 +211,12 @@ impl Library {
                             };
                         }
                         LibraryAction::Move { position, load } => {
+                            if items.is_empty() {
+                                continue;
+                            }
                             selected = match position {
                                 Position::Relative(relative) => (selected as i32 + relative)
-                                    .clamp(0, items.len() as i32 - 1)
+                                    .clamp(0, (items.len() as i32 - 1).max(0))
                                     as usize,
                                 Position::Start => 0,
                                 Position::End => items.len() - 1,
@@ -429,6 +434,17 @@ fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
             continue;
         }
         let file_path = Path::new(&file_path_str);
+        debug!("path={path:?}");
+        debug!("file_path={file_path:?}");
+        let file_path = match file_path.is_absolute() {
+            true => file_path.to_path_buf(),
+            false => {
+                let canoncial_path = path.join("..").join(file_path);
+                canoncial_path.to_path_buf().clean()
+            }
+        };
+        debug!("file_path={file_path:?}");
+        let file_path_str = file_path.display().to_string();
         if !file_path.is_file() {
             continue;
         }

@@ -26,7 +26,7 @@ tempfile = "3.5.0"
 id3 = "1.7.0"
 lofty = "0.16.1"
 thiserror.workspace = true
-
+path-clean.workspace = true
 
 [features]
 log = ["libplayer/log"]

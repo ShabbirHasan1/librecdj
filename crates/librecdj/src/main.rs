@@ -99,9 +99,11 @@ pub fn open_editor(command: &str, args: &[&str]) {
 
 fn register_panic_hook() {
     std::panic::set_hook(Box::new(move |panic_info| {
+        let bt = std::backtrace::Backtrace::capture();
         restore_terminal();
         error!("panic hook: {:?}", panic_info);
-        println!("{}", panic_info);
+        println!("{:?}", panic_info);
+        println!("{}", bt);
     }));
 }
 
