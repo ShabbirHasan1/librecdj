@@ -13,7 +13,7 @@ use crate::{
 };
 use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
-use num_traits::{FromPrimitive, Signed};
+use num_traits::{Float, FromPrimitive, Signed};
 
 #[derive(Debug, PartialEq, FromPrimitive, ToPrimitive)]
 pub enum MidiNote {
@@ -89,6 +89,8 @@ pub struct ScratchEngine {
     is_scratching: bool,
     last_tempo: f32,
 
+    
+
     interval_collector: f64,
 }
 
@@ -112,6 +114,7 @@ impl ScratchEngine {
             is_scratching: false,
             last_tempo: 0.0,
             interval_collector: 0.0,
+
         }
     }
 
@@ -166,6 +169,8 @@ pub struct DenonSC2000 {
     frames_since_last_led_update: usize,
     last_tempo: Option<f32>,
     force_led_update: bool,
+
+    jog_search_accum: i64,
 }
 
 impl DenonSC2000 {
@@ -187,6 +192,8 @@ impl DenonSC2000 {
             frames_since_last_led_update: 0,
             force_led_update: true,
             last_tempo: None,
+
+            jog_search_accum: 0
         }
     }
 }
@@ -283,15 +290,19 @@ impl MidiMapping for DenonSC2000 {
             }
             // Search through track
             MidiNote::JogWheel if self.shift_pressed && status == 0xB => {
-                let interval = ((value as i32) - 64) as f32;
-                let interval = (interval / 32.0).abs().max(1.0) * interval.signum();
-                send_action(Backend(BackendAction::BeatJump(self.active_deck, interval)));
+                let interval = (value as i32) - 64;
+                self.jog_search_accum += interval as i64;
+                if self.jog_search_accum.abs() < 8{
+                    return Ok(());
+                }
+                send_action(Backend(BackendAction::BeatJump(self.active_deck, (self.jog_search_accum / 8) as f32)));
+                self.jog_search_accum = 0;
             }
             // Joghweel touch
             MidiNote::JogWheel if status == 0x8 => {
                 self.scratch_engine.set_scratching(false);
             }
-            MidiNote::JogWheel if status == 0x9 => {
+            MidiNote::JogWheel if !self.shift_pressed && status == 0x9 => {
                 self.scratch_engine.set_scratching(true);
             }
             MidiNote::DeckChange => {
