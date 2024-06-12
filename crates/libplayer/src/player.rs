@@ -325,17 +325,23 @@ impl Player {
 
                 if !buffer_already_filled {
                     // Fill the temp buffer with the next frame
-                    fill_buffer(
-                        position,
-                        input_frames_next,
-                        &samples.samples[0],
-                        &mut self.temp_buffer_a_left,
+                    log_error_ok!(
+                        fill_buffer(
+                            position,
+                            input_frames_next,
+                            &samples.samples[0],
+                            &mut self.temp_buffer_a_left,
+                        ),
+                        "Failed filing left buffer when buffer is not already filled. Error: {:?}"
                     );
-                    fill_buffer(
-                        position,
-                        input_frames_next,
-                        &samples.samples[1],
-                        &mut self.temp_buffer_a_right,
+                    log_error_ok!(
+                        fill_buffer(
+                            position,
+                            input_frames_next,
+                            &samples.samples[1],
+                            &mut self.temp_buffer_a_right,
+                        ),
+                        "Failed filing right buffer when buffer is not already filled. Error: {:?}"
                     );
                 }
 
@@ -366,17 +372,23 @@ impl Player {
             }
             // Play track in reverse direction
             true => {
-                fill_buffer(
-                    position - input_frames_next as i64,
-                    input_frames_next,
-                    &samples.samples[0],
-                    &mut self.temp_buffer_a_left,
+                log_error_ok!(
+                    fill_buffer(
+                        position - input_frames_next as i64,
+                        input_frames_next,
+                        &samples.samples[0],
+                        &mut self.temp_buffer_a_left,
+                    ),
+                    "Failed filling left buffer when playing in reverse direction. Err: {:?}"
                 );
-                fill_buffer(
-                    position - input_frames_next as i64,
-                    input_frames_next,
-                    &samples.samples[1],
-                    &mut self.temp_buffer_a_right,
+                log_error_ok!(
+                    fill_buffer(
+                        position - input_frames_next as i64,
+                        input_frames_next,
+                        &samples.samples[1],
+                        &mut self.temp_buffer_a_right,
+                    ),
+                    "Failed filling right buffer when playing in reverse direction. Err: {:?}"
                 );
 
                 // We want to play backwards so reverse the temp buffers

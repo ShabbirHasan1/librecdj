@@ -5,7 +5,12 @@ use std::time::Duration;
 /// length of the slice that should get written into
 /// destination. If this range is out of bound of the source
 /// array, all out of bound elements will be filled with zeroes
-pub fn fill_buffer(start: i64, chunk_size: usize, source: &[f32], destination: &mut [f32]) {
+pub fn fill_buffer(
+    start: i64,
+    chunk_size: usize,
+    source: &[f32],
+    destination: &mut [f32],
+) -> Result<(), String> {
     // TODO: handle start + chunk_size > destination[0].len()
     //debug!("filling buffer from source: {:?}", source);
     if start < 0 {
@@ -24,7 +29,7 @@ pub fn fill_buffer(start: i64, chunk_size: usize, source: &[f32], destination: &
         if (start as usize) >= source.len() {
             // No samples we can fill, just fill with zeros
             destination.fill(0.0);
-            return;
+            return Ok(());
         }
 
         // We still have source samples that we can fill into output
@@ -36,9 +41,15 @@ pub fn fill_buffer(start: i64, chunk_size: usize, source: &[f32], destination: &
         destination[pos_dest_last_non_zero..].fill(0.0);
     } else {
         let start = start as usize;
-        destination[..chunk_size].clone_from_slice(&source[start..start + chunk_size]);
+        let destination_len = destination.len();
+        let destination_slice = destination.get_mut(..chunk_size).ok_or_else(|| format!("Failed subslicing destination. Tried to get range from 0..{chunk_size}. destination.len()={destination_len}"))?;
+        let source_start = start;
+        let source_end = start + chunk_size;
+        let source_slice = source.get(start..start + chunk_size).ok_or_else(|| format!("Failed subslicing source. Tried to get range from {source_start}..{source_end}. source.len()={}", source.len()))?;
+        destination_slice.clone_from_slice(source_slice);
     }
     //debug!("filled buffer: {:?}", destination);
+    Ok(())
 }
 
 pub fn get_sample_or_zero(buffer: &[f32], position: i64) -> f32 {
@@ -140,36 +151,36 @@ mod test {
 
         // Needs to fill whole output with input
         let mut output = [0.0; 8];
-        fill_buffer(0, 8, &input, &mut output);
+        fill_buffer(0, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [1.0; 8]);
 
         // Needs to fill whole output with zeros
         let mut output = [0.0; 8];
-        fill_buffer(-8, 8, &input, &mut output);
+        fill_buffer(-8, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [0.0; 8]);
 
         // Needs to fill half output with zeros, rest with input
         let input = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
         let mut output = [0.0; 8];
-        fill_buffer(-4, 8, &input, &mut output);
+        fill_buffer(-4, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0]);
 
         // Needs to fill the whole buffer with zeros
         let input = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
         let mut output = [0.0; 8];
-        fill_buffer(-16, 8, &input, &mut output);
+        fill_buffer(-16, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [0.0; 8]);
 
         // Needs to fill first element with input, rest with zeros
         let input = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
         let mut output = [-1.0; 8];
-        fill_buffer(7, 8, &input, &mut output);
+        fill_buffer(7, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [7.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
 
         // Needs to fill output with zeros
         let input = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
         let mut output = [-1.0; 8];
-        fill_buffer(16, 8, &input, &mut output);
+        fill_buffer(16, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
     }
 
