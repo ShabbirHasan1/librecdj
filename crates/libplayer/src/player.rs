@@ -826,12 +826,14 @@ impl Player {
                         self.ramping = Some(Ramping::Down);
                         self.add_after_effect(AfterEffect::SetPlay(false));
                     }
-                    Some(jogwheel_state) if jogwheel.interval == 0.0 => {
+                    Some(jogwheel_state) if jogwheel.interval == 0.0 && !jogwheel.is_scratching => {
                         // Jogwheel stopped
+                        debug!("Stop platter2");
                         if !jogwheel_state.backup_play {
                             self.add_after_effect(AfterEffect::SetPlay(false));
                             self.ramping = Some(Ramping::Down);
-                        } else {
+                        } else if !self.state.play {
+                            self.ramping = Some(Ramping::Up);
                             self.state.play = true;
                         }
                         self.state.reverse = jogwheel_state.backup_reverse;
@@ -844,7 +846,7 @@ impl Player {
                     Some(JogwheelState {
                         ref mut is_scratch, ..
                     }) if jogwheel.is_scratching => {
-                        // We are still scratching or just start scratching
+                        debug!("Still scratching or just start scratching");
                         *is_scratch = jogwheel.is_scratching;
                         if !self.state.play {
                             self.ramping = Some(Ramping::Up);
@@ -855,7 +857,7 @@ impl Player {
                     Some(JogwheelState {
                         is_scratch: true, ..
                     }) if !jogwheel.is_scratching => {
-                        // We are still scratching but scratching stopped. We just stay in scratch mode
+                        debug!("We are still scratching but scratching stopped. We just stay in scratch mode");
                         set_absolute_jog_tempo!();
                     }
                     Some(JogwheelState {
@@ -863,15 +865,17 @@ impl Player {
                         backup_play: false,
                         ..
                     }) => {
+                        debug!("Just apply tempo");
                         set_absolute_jog_tempo!();
                     }
                     Some(JogwheelState {
                         is_scratch: false, ..
                     }) if !jogwheel.is_scratching => {
+                        debug!("Just apply tempo2");
                         self.set_tempo(self.state.tempo + jogwheel.interval as f32, true);
                     }
                     None if self.state.play => {
-                        // We are playing and now we get the first jog event
+                        debug!("We are playing and now we get the first jog event");
                         if jogwheel.is_scratching {
                             // We are scratching so change the tempo to the absolute value
                             self.is_jogwheel_play = Some(JogwheelState {
@@ -881,7 +885,12 @@ impl Player {
                                 backup_reverse: self.state.reverse,
                             });
                             // Also change the direction in case we have to
-                            set_absolute_jog_tempo!();
+                            if jogwheel.interval != 0.0 {
+                                set_absolute_jog_tempo!();
+                            } else {
+                                self.ramping = Some(Ramping::Down);
+                                self.add_after_effect(AfterEffect::SetPlay(false));
+                            }
                         } else {
                             // No scratching so just modulate the tempo
                             self.is_jogwheel_play = Some(JogwheelState {
@@ -894,16 +903,18 @@ impl Player {
                         }
                     }
                     None if !self.state.play => {
-                        // We are not playing and this is the first jog event
+                        debug!("We are not playing and this is the first jog event");
                         self.is_jogwheel_play = Some(JogwheelState {
                             is_scratch: jogwheel.is_scratching,
                             backup_tempo: self.state.tempo,
                             backup_play: self.state.play,
                             backup_reverse: self.state.reverse,
                         });
-                        self.state.play = true;
-                        self.ramping = Some(Ramping::Up);
-                        set_absolute_jog_tempo!(false);
+                        if jogwheel.interval != 0.0 {
+                            self.state.play = true;
+                            self.ramping = Some(Ramping::Up);
+                            set_absolute_jog_tempo!(false);
+                        }
                     }
                     _ => unreachable!(),
                 }

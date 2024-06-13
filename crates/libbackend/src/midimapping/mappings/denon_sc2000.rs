@@ -145,7 +145,7 @@ impl ScratchEngine {
             self.received_tick = false;
             return Some((self.direction_forward, self.last_tempo));
         } else if self.last_tempo != 0.0 {
-            if self.filter.insert(0.0) < 0.0000001 {
+                if self.filter.insert(self.last_tempo as f64 / 8.0 as f64) < 0.0000001 {
                 self.filter.reset();
             }
             let relative_tempo_change = self.filter.value() as f32;
@@ -283,20 +283,21 @@ impl MidiMapping for DenonSC2000 {
                 });
                 self.force_led_update = true;
             }
-            // Jogwheel tick
-            MidiNote::JogWheel if !self.shift_pressed && status == 0xB => {
-                let interval = (value as i32) - 64;
-                self.scratch_engine.tick(time, interval);
-            }
             // Search through track
             MidiNote::JogWheel if self.shift_pressed && status == 0xB => {
                 let interval = (value as i32) - 64;
                 self.jog_search_accum += interval as i64;
-                if self.jog_search_accum.abs() < 8{
+                const INTENSITY: i64 = 12;
+                if self.jog_search_accum.abs() < INTENSITY{
                     return Ok(());
                 }
-                send_action(Backend(BackendAction::BeatJump(self.active_deck, (self.jog_search_accum / 8) as f32)));
+                send_action(Backend(BackendAction::BeatJump(self.active_deck, (self.jog_search_accum / INTENSITY) as f32)));
                 self.jog_search_accum = 0;
+            }
+            // Jogwheel tick
+            MidiNote::JogWheel if !self.shift_pressed && status == 0xB => {
+                let interval = (value as i32) - 64;
+                self.scratch_engine.tick(time, interval);
             }
             // Joghweel touch
             MidiNote::JogWheel if status == 0x8 => {
