@@ -13,7 +13,7 @@ use crate::{
 };
 use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
-use num_traits::{Float, FromPrimitive, Signed};
+use num_traits::FromPrimitive;
 
 #[derive(Debug, PartialEq, FromPrimitive, ToPrimitive)]
 pub enum MidiNote {
@@ -127,25 +127,25 @@ impl ScratchEngine {
         self.is_scratching
     }
 
-    pub fn tick(&mut self, time: u32, interval: i32) {
+    pub fn tick(&mut self, _time: u32, interval: i32) {
         let interval = interval as f64 / self.intervals_per_rev as f64;
         self.direction_forward = interval >= 0.0;
-        self.interval_collector += self.filter.insert(interval as f64) as f64;
+        self.interval_collector += self.filter.insert(interval);
         self.received_tick = true;
     }
 
     /// Return the relative tempo change
     pub fn process(&mut self) -> Option<(bool, f32)> {
-        if self.received_tick == true {
+        if self.received_tick {
             let relative_tempo_change = self.filter.value() as f32;
             self.last_tempo = relative_tempo_change;
 
             debug!("relative_tempo_change={relative_tempo_change}");
             self.interval_collector = 0.0;
             self.received_tick = false;
-            return Some((self.direction_forward, self.last_tempo));
+            Some((self.direction_forward, self.last_tempo))
         } else if self.last_tempo != 0.0 {
-                if self.filter.insert(self.last_tempo as f64 / 8.0 as f64) < 0.0000001 {
+            if self.filter.insert(self.last_tempo as f64 / 2.0_f64) < 0.0000001 {
                 self.filter.reset();
             }
             let relative_tempo_change = self.filter.value() as f32;
@@ -287,7 +287,7 @@ impl MidiMapping for DenonSC2000 {
             MidiNote::JogWheel if self.shift_pressed && status == 0xB => {
                 let interval = (value as i32) - 64;
                 self.jog_search_accum += interval as i64;
-                const INTENSITY: i64 = 12;
+                const INTENSITY: i64 = 9;
                 if self.jog_search_accum.abs() < INTENSITY{
                     return Ok(());
                 }
