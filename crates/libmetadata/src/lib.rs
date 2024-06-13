@@ -136,6 +136,7 @@ pub fn write_metadata(
     tag.insert_text(ItemKey::TrackArtist, metadata.artist.clone());
     tag.insert_text(ItemKey::TrackTitle, metadata.title.clone());
     tag.insert_text(ItemKey::Bpm, metadata.bpm.to_string());
+    tag.insert_text(ItemKey::IntegerBpm, (metadata.bpm as i64).to_string());
     tag.insert_text(ItemKey::InitialKey, metadata.key.clone());
     tag.insert_text(ItemKey::Comment, metadata.comment.clone());
     tag.insert_text(ItemKey::Mood, metadata.mood.clone());
