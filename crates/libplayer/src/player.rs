@@ -93,12 +93,14 @@ impl Default for Player {
     }
 }
 
+const TEMP_BUFFER_SIZE: usize = 8192;
+
 impl Player {
     pub fn new() -> Self {
         // Some temporary buffers that we need
         // The length of 4048 is just a generous assumption
-        let temp_buffer_a_left = vec![0.0; 4048];
-        let temp_buffer_a_right = vec![0.0; 4048];
+        let temp_buffer_a_left = vec![0.0; TEMP_BUFFER_SIZE];
+        let temp_buffer_a_right = vec![0.0; TEMP_BUFFER_SIZE];
 
         Self {
             state: PlayerState {
@@ -256,6 +258,11 @@ impl Player {
         // trace!("{:?}", self.after_effects);
     }
 
+    fn resize_temp_buffers(&mut self, new_size: usize) {
+        self.temp_buffer_a_left.resize(new_size, 0.0);
+        self.temp_buffer_a_right.resize(new_size, 0.0);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn process_play(
         &mut self,
@@ -267,6 +274,12 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
     ) {
+        // Make sure the requested frame size is smaller then our temp buffers
+        if input_frames_next > self.temp_buffer_a_left.len() {
+            error!("Requested bigger frame then our temp buffer can hold!!");
+            self.resize_temp_buffers(input_frames_next);
+        }
+
         #[allow(clippy::expect_used)]
         let samples = self.sample_loader.samples.as_ref().expect(
             "Unreachable: sample_loader.samples was None which should not happen at this point",
