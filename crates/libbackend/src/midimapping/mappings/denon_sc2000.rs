@@ -216,7 +216,7 @@ impl MidiMapping for DenonSC2000 {
         // let channel: MidiChannel = midi.channel().try_into()?;
         let value = midi.value();
         let value_normalized = midi.value_normalized();
-        let channel = (midi.channel()) as usize;
+        let channel = ((midi.channel()) as usize).min(3);
         let is_press = value == 64;
 
         // Tempo Fader is not encoded in midi note but status
@@ -447,8 +447,8 @@ impl MidiMapping for DenonSC2000 {
 
         macro_rules! send_midi_all_ch {
             ($status:expr, $note:expr, $value:expr) => {
-                send_midi(Midi::new($status, $note, $value));
-                send_midi(Midi::new($status + 0x01, $note, $value));
+                send_midi(Midi::new($status << 4 | 0x00, $note, $value));
+                send_midi(Midi::new($status << 4 | 0x01, $note, $value));
             };
         }
         for i in 0..LEDS_FX1.len() {
@@ -465,7 +465,7 @@ impl MidiMapping for DenonSC2000 {
             }
         }
 
-        let active_deck = &state[self.active_deck];
+       let active_deck = &state[self.active_deck];
 
        const LED_ON:u8 = 0x4A;
        const LED_OFF:u8 = 0x4B;
@@ -483,12 +483,6 @@ impl MidiMapping for DenonSC2000 {
             } else {
                 LED_OFF
             }
-        }
-        macro_rules! send_midi_all_ch {
-            ($status:expr, $note:expr, $value:expr) => {
-                send_midi(Midi::new($status << 4, $note, $value));
-                send_midi(Midi::new($status << 4 + 0x01, $note, $value));
-            };
         }
 
         const LED_PLAY: u8 = 0x27;
