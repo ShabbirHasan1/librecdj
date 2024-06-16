@@ -833,6 +833,18 @@ impl Player {
                         set_absolute_jog_tempo!(true)
                     };
                 }
+                macro_rules! set_relative_jog_tempo {
+                    ($ramp:expr) => {
+                        let original_tempo = match self.is_jogwheel_play {
+                            Some(jogwheel) => jogwheel.backup_tempo,
+                            None => self.state.tempo,
+                        };
+                        self.set_tempo(original_tempo + jogwheel.interval as f32 * 16.0, $ramp)
+                    };
+                    () => {
+                        set_relative_jog_tempo!(true)
+                    };
+                }
                 match self.is_jogwheel_play {
                     Some(_jogwheel_state) if jogwheel.interval == 0.0 && jogwheel.is_scratching => {
                         debug!("Stop platter");
@@ -878,14 +890,15 @@ impl Player {
                         backup_play: false,
                         ..
                     }) => {
+                        // TODO: What exactly is the case we handling here?
                         debug!("Just apply tempo");
-                        set_absolute_jog_tempo!();
+                        set_absolute_jog_tempo!(true);
                     }
                     Some(JogwheelState {
                         is_scratch: false, ..
                     }) if !jogwheel.is_scratching => {
                         debug!("Just apply tempo2");
-                        self.set_tempo(self.state.tempo + jogwheel.interval as f32, true);
+                        set_relative_jog_tempo!(true);
                     }
                     None if self.state.play => {
                         debug!("We are playing and now we get the first jog event");
@@ -912,7 +925,7 @@ impl Player {
                                 backup_play: self.state.play,
                                 backup_reverse: self.state.reverse,
                             });
-                            self.set_tempo(self.state.tempo + jogwheel.interval as f32, true);
+                            set_relative_jog_tempo!(true);
                         }
                     }
                     None if !self.state.play => {

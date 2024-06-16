@@ -136,12 +136,12 @@ impl ScratchEngine {
 
     /// Return the relative tempo change
     pub fn process(&mut self) -> Option<(bool, f32)> {
+        self.interval_collector = 0.0;
         if self.received_tick {
             let relative_tempo_change = self.filter.value() as f32;
             self.last_tempo = relative_tempo_change;
 
             debug!("relative_tempo_change={relative_tempo_change}");
-            self.interval_collector = 0.0;
             self.received_tick = false;
             Some((self.direction_forward, self.last_tempo))
         } else if self.last_tempo != 0.0 {
