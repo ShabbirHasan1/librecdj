@@ -475,6 +475,7 @@ impl Player {
         }
         let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
         self.state.tempo = tempo;
+
         self.resampler.set_tempo(tempo, ramp);
     }
 
@@ -750,11 +751,11 @@ impl Player {
                             let loop_length_sample = length.to_sample(sample_rate);
                             let (start, end) = if loop_length_sample > 0 {
                                 let start = self.state.playhead_samples;
-                                let end = start + loop_length_sample;
+                                let end = start.saturating_add(loop_length_sample);
                                 (start, end)
                             } else {
                                 let end = self.state.playhead_samples;
-                                let start = end - loop_length_sample.abs();
+                                let start = end.saturating_sub(loop_length_sample.abs());
                                 (start, end)
                             };
                             self.state.looping = Some(LoopState {
