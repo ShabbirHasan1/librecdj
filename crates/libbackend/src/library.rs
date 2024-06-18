@@ -315,6 +315,7 @@ impl Library {
             {
                 if name.ends_with(".mp3")
                     || name.ends_with(".aiff")
+                    || name.ends_with(".aif")
                     || name.ends_with(".flac")
                     || name.ends_with(".wav")
                 {
