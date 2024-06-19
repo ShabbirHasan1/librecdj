@@ -685,7 +685,7 @@ impl Player {
 
                         self.state.tempo * relative_tempo
                     } else {
-                        self.state.reverse = direction.to_reverse();
+                        self.state.reverse = direction.is_reverse();
 
                         self.state.play = true;
 

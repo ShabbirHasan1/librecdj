@@ -1,5 +1,5 @@
 use libplayer::{
-    BeatPosition, Direction, LoopKind, PlayerAction, Position, SetKind, TempoKind, Unit,
+    BeatPosition, Direction, LoopKind, PlayerAction, Position, ResizeKind, SetKind, TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
 use std::{
@@ -20,6 +20,8 @@ use crate::{
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
 
+pub type DeckIndex = usize;
+
 #[derive(Debug)]
 pub enum BeatSize {
     Absolute(f32),
@@ -29,12 +31,12 @@ pub enum BeatSize {
 
 #[derive(Debug)]
 pub enum BackendAction {
-    SelectDeck(usize),
+    SelectDeck(DeckIndex),
     WaveformMode(Option<WaveformMode>),
-    BeatSize(usize, BeatSize),
-    BeatSizeJump(usize, Direction),
-    BeatSizeSetLoop(usize),
-    BeatJump(usize, f32),
+    BeatSize(DeckIndex, BeatSize),
+    BeatSizeJump(DeckIndex, Direction),
+    BeatSizeSetLoop(DeckIndex, Direction),
+    BeatJump(DeckIndex, f32),
 }
 
 /// Start and control the backend.
@@ -293,7 +295,7 @@ impl Backend {
     }
 
     pub fn deck_action(&mut self, deck_index: usize, player_action: PlayerAction) {
-        if let Err(err) = self.to_audio_mpsc_tx.send(GuiToAudioMessage::Deck {
+        if let Err(_err) = self.to_audio_mpsc_tx.send(GuiToAudioMessage::Deck {
             deck_index,
             time: 0,
             player_action,
@@ -303,7 +305,7 @@ impl Backend {
     }
 
     pub fn library_action(&mut self, action: LibraryAction) {
-        if let Err(err) = self.library.dispatch(action) {
+        if let Err(_err) = self.library.dispatch(action) {
             error!("GUI to library channel full")
         }
     }
@@ -327,12 +329,14 @@ impl Backend {
                 };
                 deck.beat_size = beat;
                 if deck.player_state.looping.is_some() {
+                    let resize_kind = match beat_size {
+                        BeatSize::Absolute(beat) => ResizeKind::Length(Unit::Beat { bpm, beat }),
+                        BeatSize::Double => ResizeKind::double(),
+                        BeatSize::Halve => ResizeKind::halve(),
+                    };
                     self.deck_action(
                         deck_index,
-                        PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
-                            length: Unit::Beat { bpm, beat },
-                            enabled: true,
-                        })),
+                        PlayerAction::Loop(LoopKind::Resize(resize_kind)),
                     );
                 }
             }
@@ -358,10 +362,13 @@ impl Backend {
                     );
                 }
             }
-            BackendAction::BeatSizeSetLoop(deck_index) => {
+            BackendAction::BeatSizeSetLoop(deck_index, direction) => {
                 let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
                 let bpm = deck.metadata.bpm;
-                let beat = deck.beat_size;
+                let beat = match direction {
+                    Direction::Forward => deck.beat_size,
+                    Direction::Backward => deck.beat_size * -1.0,
+                };
                 self.deck_action(
                     deck_index,
                     PlayerAction::Loop(LoopKind::Set(SetKind::Relative {

@@ -11,7 +11,7 @@ use crate::{
         Midi, MidiMapping,
     },
 };
-use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, PlayerAction};
+use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -41,13 +41,22 @@ pub enum MidiNote {
     KeyLock = 0x06,
     NextTrack = 0x10,
     PreviousTrack = 0x11,
-    
+    HotCue1 = 0x17,
+    HotCue2 = 0x18,
+    HotCue3 = 0x19,
+    HotCue4 = 0x20,
+    HotCue5 = 0x21,
+    HotCue6 = 0x22,
+    HotCue7 = 0x23,
+    HotCue8 = 0x24,
+    PitchBendPlus = 0xc,
+    PitchBendMinus = 0xd,
 }
 impl TryFrom<u8> for MidiNote {
     type Error = String;
 
     fn try_from(value: u8) -> Result<Self, Self::Error> {
-        Self::from_u8(value).ok_or("Not a MidiNote".to_string())
+        Self::from_u8(value).ok_or(format!("{:#x} is an unknown midi note", value))
     }
 }
 
@@ -254,7 +263,8 @@ impl MidiMapping for DenonSC2000 {
             return Ok(());
         }
 
-        match midi.note().try_into()? {
+        let note =midi.note().try_into()?;
+        match note {
             MidiNote::Shift => {
                 self.shift_pressed = value == 0x40;
             }
@@ -361,21 +371,25 @@ impl MidiMapping for DenonSC2000 {
                 });
                 self.force_led_update = true;
             },
-            MidiNote::BeatSizeDouble if status == 0x8 => send_action(Backend(
+            MidiNote::BeatSizeDouble if status == 0x8  => send_action(Backend(
                 BackendAction::BeatSize(self.active_deck, BeatSize::Double),
             )),
-            MidiNote::BeatSizeHalve if status == 0x8 => send_action(Backend(
+            MidiNote::BeatSizeHalve if status == 0x8  => send_action(Backend(
                 BackendAction::BeatSize(self.active_deck, BeatSize::Halve),
             )),
-            MidiNote::BeatJump if value == 0x00 => send_action(Backend(
-                BackendAction::BeatSizeJump(self.active_deck, Direction::Forward),
-            )),
-            MidiNote::BeatJump if value == 0x7F => send_action(Backend(
-                BackendAction::BeatSizeJump(self.active_deck, Direction::Backward),
-            )),
+            MidiNote::BeatJump => {
+                let direction = Direction::from_bool(value == 0x00);
+                if self.shift_pressed {
+                     send_action(Backend(
+                        BackendAction::BeatJump(self.active_deck, direction.to_single_beat_f32()),
+                    ))
+                } else {
+                    send_action(Backend(BackendAction::BeatSizeJump(self.active_deck, direction)))
+                }
+            },
 
             MidiNote::SetLoop if value == 0x40 => {
-                send_action(Backend(BackendAction::BeatSizeSetLoop(self.active_deck)));
+                send_action(Backend(BackendAction::BeatSizeSetLoop(self.active_deck, Direction::from_bool(!self.shift_pressed))));
                 self.force_led_update = true;
             }
             MidiNote::NextTrack if status == 0x8 => {
@@ -402,7 +416,56 @@ impl MidiMapping for DenonSC2000 {
                 self.force_led_update = true;
                 
             }
+            MidiNote::HotCue1
+            | MidiNote::HotCue2
+            | MidiNote::HotCue3
+            | MidiNote::HotCue4
+            | MidiNote::HotCue5
+            | MidiNote::HotCue6
+            | MidiNote::HotCue7
+            | MidiNote::HotCue8  if status == 0x8 => {
+                let loop_size = BeatSize::Absolute(match note {
+                    MidiNote::HotCue1 | MidiNote::HotCue5 => 1.0,
+                    MidiNote::HotCue2 | MidiNote::HotCue6 => 2.0,
+                    MidiNote::HotCue3 | MidiNote::HotCue7 => 4.0,
+                    MidiNote::HotCue4 | MidiNote::HotCue8 => 16.0,
+                    _ => unreachable!()
+                });
+                send_action(Backend(BackendAction::BeatSize(self.active_deck, loop_size)));
+                send_action(Backend(BackendAction::BeatSizeSetLoop(self.active_deck, Direction::from_bool(!self.shift_pressed))));
+                self.force_led_update = true;
+            }
 
+            MidiNote::PitchBendPlus | MidiNote::PitchBendMinus => {
+                self.force_led_update = true;
+                if status == 0x8 {
+                    send_action(Action::Player { deck_index: self.active_deck, time, player_action: 
+                        PlayerAction::Nudge(NudgeKind::Disable),
+                    });
+                    return Ok(());                    
+                }
+                let direction = Direction::from_bool(note == MidiNote::PitchBendPlus);
+                let tempo_playing =
+                    if self.shift_pressed {
+                        0.1
+                    } else {
+                        0.2
+                    };
+                let tempo_paused =
+                    if self.shift_pressed {
+                        0.4
+                    } else {
+                        0.2
+                    };
+                send_action(Action::Player { deck_index: self.active_deck, time, player_action: 
+                    PlayerAction::Nudge(NudgeKind::Enable {
+                        direction,
+                        tempo_playing,
+                        tempo_paused,
+                    }),
+                });
+                
+            }
             _ => (),
         }
 

@@ -129,8 +129,22 @@ pub enum Direction {
 }
 
 impl Direction {
-    pub fn to_reverse(&self) -> bool {
+    pub fn is_reverse(&self) -> bool {
         matches!(self, Self::Backward)
+    }
+
+    pub fn from_bool(is_forward: bool) -> Self {
+        match is_forward {
+            true => Direction::Forward,
+            false => Direction::Backward,
+        }
+    }
+
+    pub fn to_single_beat_f32(&self) -> f32 {
+        match self {
+            Direction::Forward => 1.0,
+            Direction::Backward => -1.0,
+        }
     }
 }
 
@@ -155,6 +169,14 @@ implement_to_sign!(to_sign_i64, i64);
 pub enum ResizeKind {
     Multiply(f64),
     Length(Unit),
+}
+impl ResizeKind {
+    pub fn double() -> Self {
+        Self::Multiply(2.0)
+    }
+    pub fn halve() -> Self {
+        Self::Multiply(0.5)
+    }
 }
 
 // TODO: Rename to LoopSetKind
