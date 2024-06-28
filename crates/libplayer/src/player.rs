@@ -75,6 +75,7 @@ pub struct Player {
     // If set this allows to linearly ramp up or down the
     // volume of the next buffer
     ramping: Option<Ramping>,
+
     is_nudging: Option<Nudging>,
     is_jogwheel_play: Option<JogwheelState>,
 
@@ -957,14 +958,17 @@ impl Player {
         Ok(())
     }
 
+    // Check if we are playing
     pub fn playing(&self) -> bool {
         self.state.play && self.state.file_info.is_some()
     }
 
+    // Check if we are cueing
     pub fn cueing(&self) -> bool {
         self.state.cue
     }
 
+    // Check if the playhead is in a loop (loop needs to be enabled)
     pub fn in_loop(&self) -> bool {
         if let Some(looping) = &self.state.looping {
             return looping.enabled
@@ -974,6 +978,7 @@ impl Player {
         false
     }
 
+    // Check if the playhead is before loop (loop needs to be enabled)
     pub fn before_loop(&self) -> bool {
         if let Some(looping) = &self.state.looping {
             return looping.enabled && looping.start > self.state.playhead_samples;
@@ -987,11 +992,11 @@ impl Player {
 mod test {
     use crate::{LoopKind, Player, PlayerAction, Position, SetKind, Unit};
 
+    use test_log::test;
     use wavegen::{wf, PeriodicFunction};
 
     #[test]
     #[allow(non_snake_case)]
-    #[tracing_test::traced_test]
     fn should_properly_ramp_first_buffer() {
         let RATE: usize = 44100;
         let BUFFER_SIZE: usize = 1024;
@@ -1044,7 +1049,6 @@ mod test {
 
     #[test]
     #[allow(non_snake_case)]
-    #[tracing_test::traced_test]
     fn should_properly_loop() {
         let RATE: usize = 44100;
         let BUFFER_SIZE: usize = 64;
@@ -1122,7 +1126,6 @@ mod test {
 
     #[test]
     #[allow(non_snake_case)]
-    #[tracing_test::traced_test]
     fn should_reset_player_after_loading_another_file() {
         let RATE: usize = 44100;
         let BUFFER_SIZE: usize = 64;
