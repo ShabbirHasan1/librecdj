@@ -18,6 +18,15 @@ pub struct LoopState {
 }
 
 #[derive(Clone, Debug, Default, Copy)]
+pub enum PitchBendRange {
+    ThreePercent,
+    #[default]
+    FivePercent,
+    SevenPercent,
+    TenPercent,
+}
+
+#[derive(Clone, Debug, Default, Copy)]
 pub struct PlayerState {
     pub file_info: Option<FileInfo>,
     /// Current playhead position (in samples)
@@ -25,6 +34,9 @@ pub struct PlayerState {
 
     /// Tempo
     pub tempo: f32,
+
+    /// JogWheel tempo
+    pub jogwheel_tempo: f32,
 
     /// Direction
     pub reverse: bool,
@@ -36,6 +48,9 @@ pub struct PlayerState {
 
     /// loop
     pub looping: Option<LoopState>,
+
+    /// PitchBend Range
+    pub pitch_bend_range: PitchBendRange,
 }
 
 impl PlayerState {

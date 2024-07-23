@@ -13,6 +13,8 @@ use symphonia::core::{
     probe::Hint,
 };
 
+use thiserror::Error;
+
 const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
 
 #[derive(Clone)]
@@ -34,6 +36,19 @@ impl Samples {
         }
     }
 }
+
+#[derive(Debug, Error)]
+pub enum SampleLoaderError {
+    #[error("IO error: {0:?}")]
+    IO(#[from] std::io::Error),
+    #[error("Symphonia error: {0:?}")]
+    Symphonia(#[from] symphonia::core::errors::Error),
+    #[error("No supported audio codec found in file")]
+    UnsupportedAudioCodec,
+    #[error("Task queue is full")]
+    FullTaskQueue,
+}
+
 pub struct SampleLoader {
     pub samples: Option<Samples>,
     recv_samples: Consumer<Samples>,
@@ -55,17 +70,16 @@ impl SampleLoader {
             if let Ok(task) = recv_task.pop() {
                 match task {
                     Task::LoadSamples { path } => {
-                        let samples = load_samples_from_audio_file(&path);
-                        match samples {
-                            Ok(samples) => {
-                                if let Err(_err) = send_samples.push(samples) {
-                                    error!("Error sending samples back to loader: {}", _err);
-                                }
-                            }
-                            Err(_err) => {
-                                error!("Failed loading samples: {}", _err);
-                            }
-                        };
+                        let samples = log_error_ok!(
+                            load_samples_from_audio_file(&path),
+                            "Failed loading samples: {:?}"
+                        );
+                        if let Some(samples) = samples {
+                            log_error_ok!(
+                                send_samples.push(samples),
+                                "Error sending samples back to loader: {:?}"
+                            );
+                        }
                     }
                     Task::DropSamples { samples } => {
                         // As samples is an Arc<> it might get freed here.
@@ -76,10 +90,11 @@ impl SampleLoader {
                 }
             }
             std::thread::sleep(
+                #[allow(clippy::expect_used)]
                 LOADER_REQUEST_INTERVAL.saturating_sub(
                     interval_start
                         .elapsed()
-                        .expect("Failed getting elapsed time"),
+                        .expect("Unreachable: Failed getting elapsed time"),
                 ),
             );
         });
@@ -109,10 +124,10 @@ impl SampleLoader {
         false
     }
 
-    pub fn load(&mut self, path: String) -> Result<(), ()> {
+    pub fn load(&mut self, path: String) -> Result<(), SampleLoaderError> {
         if let Err(_err) = self.send_task.push(Task::LoadSamples { path }) {
             debug!("Failed sending Task::LoadSamples: {}", _err);
-            return Err(());
+            return Err(SampleLoaderError::FullTaskQueue);
         }
         self.drop_self_samples();
         Ok(())
@@ -126,7 +141,7 @@ impl SampleLoader {
         }
     }
 
-    pub fn load_samples(&mut self, samples: &Option<Samples>) -> Result<(), ()> {
+    pub fn load_samples(&mut self, samples: &Option<Samples>) -> Result<(), SampleLoaderError> {
         self.drop_self_samples();
         self.samples = samples.clone();
 
@@ -140,10 +155,10 @@ enum Task {
 }
 
 /// Load a whole audio file into memory
-pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::core::errors::Error> {
+pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, SampleLoaderError> {
     // Open the media source.
     let path = Path::new(&path);
-    let src = File::open(path).expect("failed to open media");
+    let src = File::open(path)?;
 
     // Create the media source stream.
     let mss = MediaSourceStream::new(Box::new(src), Default::default());
@@ -155,9 +170,12 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
     };
 
     // Probe the media source.
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &Default::default(), &Default::default())
-        .expect("unsupported format");
+    let probed = symphonia::default::get_probe().format(
+        &hint,
+        mss,
+        &Default::default(),
+        &Default::default(),
+    )?;
 
     // Get the instantiated format reader.
     let mut format = probed.format;
@@ -167,7 +185,7 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
         .tracks()
         .iter()
         .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .expect("no supported audio tracks");
+        .ok_or(SampleLoaderError::UnsupportedAudioCodec)?;
 
     // Use the default options for the decoder.
     let dec_opts: DecoderOptions = Default::default();
@@ -181,9 +199,7 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
     };
 
     // Create a decoder for the track.
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &dec_opts)
-        .expect("unsupported codec");
+    let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &dec_opts)?;
 
     // Create sample buffer and retrieve sample rate
     let (mut read_buffer, rate) = {
@@ -204,7 +220,9 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
     };
 
     // Create vector that will hold all samples
-    let mut samples: Vec<Vec<f32>> = vec![Vec::with_capacity(samples_capacity); 2];
+    let mut samples: Vec<Vec<f32>> = (0..2)
+        .map(|_| Vec::with_capacity(samples_capacity))
+        .collect::<Vec<_>>();
 
     loop {
         // extract left & right channel
@@ -242,6 +260,7 @@ pub fn load_samples_from_audio_file(path: &str) -> Result<Samples, symphonia::co
     })
 }
 
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
     use super::*;

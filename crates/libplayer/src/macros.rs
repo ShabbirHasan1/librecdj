@@ -19,15 +19,15 @@ macro_rules! info { ($($x:tt)*) => (
 ) }
 #[allow(unused)]
 macro_rules! warn { ($($x:tt)*) => (
-    #[cfg(feature = "log")] {
+    // #[cfg(feature = "log")] {
         tracing::warn!($($x)*)
-    }
+    // }
 ) }
 #[allow(unused)]
 macro_rules! error { ($($x:tt)*) => (
-    #[cfg(feature = "log")] {
+    // #[cfg(feature = "log")] {
         tracing::error!($($x)*)
-    }
+    // }
 ) }
 
 #[allow(unused)]
@@ -36,5 +36,26 @@ macro_rules! assert_delta {
         if !($x - $y < $d || $y - $x < $d) {
             panic!();
         }
+    };
+}
+
+#[allow(unused)]
+macro_rules! log_error {
+    ($expr:expr, $($x:tt)*) => {
+        match $expr {
+            Ok(t) => Ok(t),
+            Err(err) => {
+                error!($($x)*, err);
+                Err(err)
+
+            }
+        }
+    };
+}
+
+#[allow(unused)]
+macro_rules! log_error_ok {
+    ($($x:tt)*) => {
+        log_error!($($x)*).ok()
     };
 }

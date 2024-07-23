@@ -6,15 +6,25 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
+default = []
 log = []
 
+[lints.clippy]
+expect_used = "deny"
+panic = "deny"
+unwrap = "deny"
+
 [dependencies]
-crossbeam = {workspace = true}
-rtrb = {workspace = true}
-symphonia = { workspace = true }
-tracing = {workspace = true}
-rubato = { workspace=true }
+crossbeam.workspace = true
+rtrb.workspace = true
+symphonia.workspace = true
+tracing.workspace = true
+rubato.workspace =true
+chrono.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
-tracing-test = "0.2.4"
-wavegen = "0.4.1"
+test-log.workspace = true
+wavegen.workspace = true
+assert_no_alloc.workspace = true
+tracing-subscriber.workspace = true

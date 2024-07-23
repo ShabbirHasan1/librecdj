@@ -1,8 +1,7 @@
-use std::{path::Path, time::SystemTime};
+use std::{env, path::Path, time::SystemTime};
 
 use libmetadata::Metadata;
 use libplayer::{BeatPosition, PlayerState};
-use tracing::info;
 use waveform::Waveform;
 
 use crate::library::{LibraryItem, LibraryState, M3USections};
@@ -12,6 +11,15 @@ pub enum WaveformMode {
     #[default]
     Zoom,
     Overview,
+}
+
+impl WaveformMode {
+    pub fn toggle(self) -> Self {
+        match self {
+            WaveformMode::Zoom => WaveformMode::Overview,
+            WaveformMode::Overview => WaveformMode::Zoom,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -68,14 +76,37 @@ pub struct Deck {
     pub player_state: PlayerState,
     pub waveform: Option<Waveform>,
     pub position: bool,
+
+    pub beat_size: f32,
 }
 
 impl Deck {
     pub fn with_deck_short(deck_short: char) -> Self {
         Deck {
             deck_short,
+            beat_size: 4.0,
             ..Default::default()
         }
+    }
+
+    pub fn playing(&self) -> bool {
+        self.player_state.play
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.player_state.file_info.is_some()
+    }
+
+    pub fn bpm(&self) -> f32 {
+        self.initial_bpm() * self.tempo()
+    }
+
+    pub fn initial_bpm(&self) -> f32 {
+        self.metadata.bpm
+    }
+
+    pub fn tempo(&self) -> f32 {
+        self.player_state.tempo
     }
 }
 
@@ -116,7 +147,9 @@ pub enum PopupState {
 
 impl PopupState {
     pub fn load_playlists() -> Vec<Playlist> {
-        let path = Path::new("/home/k/Musik/Techno/Playlists");
+        let playlist_path =
+            env::var("PLAYLISTS").unwrap_or("/home/k/Musik/Techno/Playlists".to_string());
+        let path = Path::new(&playlist_path);
         if let Ok(dir_items) = path.read_dir() {
             let mut playlist_items = dir_items
                 .filter_map(|f| {

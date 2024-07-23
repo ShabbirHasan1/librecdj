@@ -86,7 +86,11 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
         };
     }
 
-    let bpm: f32 = get_tag_string!(ItemKey::Bpm).parse::<f32>().unwrap_or(0.0);
+    let bpm = match tag.get_string(&ItemKey::Bpm) {
+        Some(bpm) => bpm,
+        None => tag.get_string(&ItemKey::IntegerBpm).unwrap_or("0.0"),
+    };
+    let bpm: f32 = bpm.parse::<f32>().unwrap_or(0.0);
 
     let key = {
         let initial_key = get_tag_string!(ItemKey::InitialKey);
@@ -132,6 +136,7 @@ pub fn write_metadata(
     tag.insert_text(ItemKey::TrackArtist, metadata.artist.clone());
     tag.insert_text(ItemKey::TrackTitle, metadata.title.clone());
     tag.insert_text(ItemKey::Bpm, metadata.bpm.to_string());
+    tag.insert_text(ItemKey::IntegerBpm, (metadata.bpm as i64).to_string());
     tag.insert_text(ItemKey::InitialKey, metadata.key.clone());
     tag.insert_text(ItemKey::Comment, metadata.comment.clone());
     tag.insert_text(ItemKey::Mood, metadata.mood.clone());

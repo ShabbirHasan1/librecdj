@@ -7,7 +7,9 @@ members = [
 	"crates/tui-playground",
 	"crates/waveform",
 	"crates/libmetadata",
-	"crates/libbackend"
+	"crates/libbackend",
+	"crates/libscratchengine",
+	"crates/zdecks"
 ]
 
 [profile.dev]
@@ -16,24 +18,65 @@ opt-level = 2
 [profile.release]
 lto = "thin"
 
-
-
 [workspace.dependencies]
 libplayer.path="crates/libplayer"
 waveform.path="crates/waveform"
-libkeynotation = "0.1"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
 
+num-derive = "0.4.2"
+num-traits = "0.2.19"
+
+libkeynotation = "0.1"
+
+# Audio file decoding
 symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
-tracing-subscriber = { version="0.3.16", features=["registry"]}
+# Audio resampling
+rubato = "0.14.1"
+# Audio server
+jack = "0.11.4"
+# read/write audio metadata
+lofty = "0.20.0"
+# Utility to ensure no allocations are happening in audio thread
+assert_no_alloc = { version = "1.1", default-features = false, features = [ "warn_release" ] }
+
+# logging
+tracing-subscriber = { version="0.3.16", features=["registry", "env-filter"]}
 tracing-core = "0.1.30"
 tracing = "0.1.37"
+
+# TODO: Remove log dependency
 log = "0.4.17"
-assert_no_alloc = { version = "1.1", default-features = false, features = [ "warn_release" ] }
+
+# Macros for error types
+thiserror = "1.0.61"
+
+
+
+# Non Realtime safe channel
 crossbeam = "0.8.1"
-rand = "0.8.5"
+
+# Realtime safe channel
 rtrb = "0.2.2"
-rubato = "0.14.1"
+
+# Random generator
+rand = "0.8.5"
+
+
+# Util for relative path
+path-clean = "1.0"
+
+
+
+# time
+chrono = "0.4.38"
+
+eframe = { version="0.27.2", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false }
+egui_plot = "0.27.2"
+egui_extras = "0.27.2"
+
+backtrace = "0.3"
+
+# Only used in tests
+wavegen = "0.4.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
-lofty = "0.19.2"

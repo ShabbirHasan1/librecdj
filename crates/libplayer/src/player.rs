@@ -1,4 +1,5 @@
-use tracing::{span, Level};
+use thiserror::Error;
+use tracing::{span, Instrument, Level};
 
 use crate::{
     action::{Direction, Position, TempoKind},
@@ -6,11 +7,10 @@ use crate::{
     queue::Queue,
     ramping::Ramping,
     resampler::Resampler,
-    sample_loader::{SampleLoader, Samples},
-    state::FileInfo,
-    state::{LoopState, PlayerState},
+    sample_loader::{SampleLoader, SampleLoaderError, Samples},
+    state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    CueKind, Event, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind,
+    CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +18,22 @@ struct Nudging {
     backup_tempo: f32,
     backup_play: bool,
     backup_reverse: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct JogwheelState {
+    pub is_scratch: bool,
+    pub backup_tempo: f32,
+    pub backup_play: bool,
+    pub backup_reverse: bool,
+}
+
+impl JogwheelState {
+    pub fn apply(self, player: &mut Player) {
+        player.add_after_effect(AfterEffect::SetPlay(self.backup_play));
+        player.add_after_effect(AfterEffect::SetTempo(self.backup_tempo));
+        player.add_after_effect(AfterEffect::SetReverse(self.backup_reverse));
+    }
 }
 
 // AfterEffects are getting executed in the end of [`Player::process()`]
@@ -32,6 +48,17 @@ enum AfterEffect {
     SetCue(bool),
     SetLoopState(Option<LoopState>),
     SetIsNudging(Option<Nudging>),
+    SetTempo(f32),
+    SetReverse(bool),
+    UnsetJogwheelIsPlay(),
+}
+
+#[derive(Error, Debug)]
+pub enum PlayerError {
+    #[error("Error with sample loading: {0:?}")]
+    SampleLoader(#[from] SampleLoaderError),
+    #[error("Task queue of SampleLoader is full")]
+    SampleLoaderTaskQueueFull,
 }
 
 pub struct Player {
@@ -43,10 +70,14 @@ pub struct Player {
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
 
+    frame_size: usize,
+
     // If set this allows to linearly ramp up or down the
     // volume of the next buffer
     ramping: Option<Ramping>,
+
     is_nudging: Option<Nudging>,
+    is_jogwheel_play: Option<JogwheelState>,
 
     // Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
     //
@@ -54,7 +85,7 @@ pub struct Player {
     // overrun the player will panic. We might want to increase this
     // at some point and probably switch to an rtrb.
     after_effects: Queue<AfterEffect, 16>,
-    events: Queue<Event, 16>,
+    events: Queue<PlayerEvent, 16>,
 }
 
 impl Default for Player {
@@ -63,12 +94,14 @@ impl Default for Player {
     }
 }
 
+const TEMP_BUFFER_SIZE: usize = 8192;
+
 impl Player {
     pub fn new() -> Self {
         // Some temporary buffers that we need
         // The length of 4048 is just a generous assumption
-        let temp_buffer_a_left = vec![0.0; 4048];
-        let temp_buffer_a_right = vec![0.0; 4048];
+        let temp_buffer_a_left = vec![0.0; TEMP_BUFFER_SIZE];
+        let temp_buffer_a_right = vec![0.0; TEMP_BUFFER_SIZE];
 
         Self {
             state: PlayerState {
@@ -79,17 +112,22 @@ impl Player {
             sample_loader: SampleLoader::new(),
             resampler: Resampler::new(),
 
+            frame_size: 0,
             temp_buffer_a_left,
             temp_buffer_a_right,
 
             ramping: None,
             is_nudging: None,
 
+            is_jogwheel_play: None,
+
             after_effects: Queue::new(),
             events: Queue::new(),
         }
     }
 
+    /// Helper method to initialize [`Player`] with mono samples.
+    /// Used for testing/debugging mainly.
     pub fn from_mono_wave(
         sample_rate_in: usize,
         sample_rate_out: usize,
@@ -119,10 +157,11 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
         sample_rate_out: usize,
-    ) -> Result<(), &str> {
+    ) -> Result<(), PlayerError> {
         let _span = span!(Level::TRACE, "libplayer");
-        debug!("proceed_and_fill_buffer()");
-        let frame_size = buffer_left.len();
+        // debug!("proceed_and_fill_buffer()");
+
+        self.frame_size = buffer_left.len();
         //trace!("frame_size: {}", frame_size);
 
         let position = self.state.playhead_samples;
@@ -139,7 +178,7 @@ impl Player {
             self.ramping = Some(Ramping::Up);
 
             // Also add event
-            self.events.push(Event::FileLoaded).unwrap();
+            self.events.push(PlayerEvent::FileLoaded).unwrap();
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
@@ -150,12 +189,10 @@ impl Player {
                 buffer_right.fill(0.0);
 
                 self.process_cleanup();
-                warn!("File not loaded yet, filled buffer with zeros. Returning.");
+                // warn!("File not loaded yet, filled buffer with zeros. Returning.");
                 return Ok(());
             }
         };
-
-        let chunk_size = buffer_left.len();
 
         // Update the resampler
         self.resampler.update();
@@ -166,41 +203,37 @@ impl Player {
             buffer_right.fill(0.0);
 
             self.process_cleanup();
-            warn!("state.play is false, filled buffer with zeros. Returning.");
+            // warn!("state.play is false, filled buffer with zeros. Returning.");
             return Ok(());
         }
 
-        // Check if resampler is ready and retrieve the needed sizes for out next frames
-        let (input_frames_next, _output_frames_next) =
-            match self
-                .resampler
-                .frames_next(sample_rate_in, sample_rate_out, chunk_size)
-            {
-                Ok(result) => result,
-                Err(()) => {
-                    // TODO: In theory it would be more clean to just fill the buffer with zeros and
-                    // return. But for this we would need to move the logic of requesting a new resampler
-                    // to resampler.frames_next()
-                    self.resampler
-                        .process_into_buffer(
-                            sample_rate_in,
-                            sample_rate_out,
-                            frame_size,
-                            &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
-                            &mut [buffer_left, buffer_right],
-                        )
-                        .ok();
-                    self.process_cleanup();
-                    return Ok(());
-                }
-            };
+        // Check if resampler is ready and retrieve the needed sizes for our next frames
+        let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
+            Ok(result) => result,
+            Err(()) => {
+                // TODO: In theory it would be more clean to just fill the buffer with zeros and
+                // return. But for this we would need to move the logic of requesting a new resampler
+                // to resampler.frames_next()
+                self.resampler
+                    .process_into_buffer(
+                        sample_rate_in,
+                        sample_rate_out,
+                        self.frame_size,
+                        &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
+                        &mut [buffer_left, buffer_right],
+                    )
+                    .ok();
+                self.process_cleanup();
+                return Ok(());
+            }
+        };
 
         self.process_play(
             position,
             input_frames_next,
             sample_rate_in,
             sample_rate_out,
-            frame_size,
+            self.frame_size,
             buffer_left,
             buffer_right,
         );
@@ -219,11 +252,16 @@ impl Player {
     // This method should always be called before process_and_fill_buffer() returns
     fn process_cleanup(&mut self) {
         // Execute all after effects
-        debug!("Executing after effects: {:?}", self.after_effects);
+        // debug!("Executing after effects: {:?}", self.after_effects);
         while let Some(after_effect) = self.after_effects.pop() {
             self.execute_after_effect(&after_effect);
         }
-        trace!("{:?}", self.after_effects);
+        // trace!("{:?}", self.after_effects);
+    }
+
+    fn resize_temp_buffers(&mut self, new_size: usize) {
+        self.temp_buffer_a_left.resize(new_size, 0.0);
+        self.temp_buffer_a_right.resize(new_size, 0.0);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -237,11 +275,16 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
     ) {
-        let samples = self
-            .sample_loader
-            .samples
-            .as_ref()
-            .expect("sample_loader.samples was None which should not happen at this point");
+        // Make sure the requested frame size is smaller then our temp buffers
+        if input_frames_next > self.temp_buffer_a_left.len() {
+            error!("Requested bigger frame then our temp buffer can hold!!");
+            self.resize_temp_buffers(input_frames_next);
+        }
+
+        #[allow(clippy::expect_used)]
+        let samples = self.sample_loader.samples.as_ref().expect(
+            "Unreachable: sample_loader.samples was None which should not happen at this point",
+        );
 
         let mut force_set_playhead: Option<i64> = None;
 
@@ -296,17 +339,23 @@ impl Player {
 
                 if !buffer_already_filled {
                     // Fill the temp buffer with the next frame
-                    fill_buffer(
-                        position,
-                        input_frames_next,
-                        &samples.samples[0],
-                        &mut self.temp_buffer_a_left,
+                    log_error_ok!(
+                        fill_buffer(
+                            position,
+                            input_frames_next,
+                            &samples.samples[0],
+                            &mut self.temp_buffer_a_left,
+                        ),
+                        "Failed filing left buffer when buffer is not already filled. Error: {:?}"
                     );
-                    fill_buffer(
-                        position,
-                        input_frames_next,
-                        &samples.samples[1],
-                        &mut self.temp_buffer_a_right,
+                    log_error_ok!(
+                        fill_buffer(
+                            position,
+                            input_frames_next,
+                            &samples.samples[1],
+                            &mut self.temp_buffer_a_right,
+                        ),
+                        "Failed filing right buffer when buffer is not already filled. Error: {:?}"
                     );
                 }
 
@@ -329,25 +378,31 @@ impl Player {
                         } else {
                             self.state.playhead_samples + count_input_samples as i64
                         };
-                    debug!(
-                        "Incremented playhead_samples to: {}",
-                        self.state.playhead_samples
-                    );
+                    // debug!(
+                    //     "Incremented playhead_samples to: {}",
+                    //     self.state.playhead_samples
+                    // );
                 }
             }
             // Play track in reverse direction
             true => {
-                fill_buffer(
-                    position - input_frames_next as i64,
-                    input_frames_next,
-                    &samples.samples[0],
-                    &mut self.temp_buffer_a_left,
+                log_error_ok!(
+                    fill_buffer(
+                        position - input_frames_next as i64,
+                        input_frames_next,
+                        &samples.samples[0],
+                        &mut self.temp_buffer_a_left,
+                    ),
+                    "Failed filling left buffer when playing in reverse direction. Err: {:?}"
                 );
-                fill_buffer(
-                    position - input_frames_next as i64,
-                    input_frames_next,
-                    &samples.samples[1],
-                    &mut self.temp_buffer_a_right,
+                log_error_ok!(
+                    fill_buffer(
+                        position - input_frames_next as i64,
+                        input_frames_next,
+                        &samples.samples[1],
+                        &mut self.temp_buffer_a_right,
+                    ),
+                    "Failed filling right buffer when playing in reverse direction. Err: {:?}"
                 );
 
                 // We want to play backwards so reverse the temp buffers
@@ -383,7 +438,7 @@ impl Player {
     // Add an after effect to the after effects queue
     fn add_after_effect(&mut self, effect: AfterEffect) {
         if let Err(_err) = self.after_effects.push(effect) {
-            panic!(
+            error!(
                 "After effect queue is already full! {:?}",
                 self.after_effects
             );
@@ -405,28 +460,38 @@ impl Player {
             AfterEffect::SetCue(cue) => self.state.cue = *cue,
             AfterEffect::SetLoopState(loop_state) => self.state.looping = *loop_state,
             AfterEffect::SetIsNudging(is_nudging) => self.is_nudging = *is_nudging,
+            AfterEffect::SetTempo(tempo) => self.set_tempo(*tempo, false),
+            AfterEffect::SetReverse(reverse) => self.state.reverse = *reverse,
+            AfterEffect::UnsetJogwheelIsPlay() => self.is_jogwheel_play = None,
         }
     }
 
     /// Update the tempo in state and resampler
-    pub fn set_tempo(&mut self, tempo: f32) {
+    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
         if tempo > MAX_TEMPO_RATIO {
             warn!("Setting tempo greater then MAX_TEMPO_RATIO");
-            return;
         }
         if tempo < MIN_TEMPO_RATIO {
             warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
-            return;
         }
+        let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
         self.state.tempo = tempo;
-        self.resampler.set_tempo(self.state.tempo);
+
+        self.resampler.set_tempo(tempo, ramp);
     }
 
-    pub fn event(&mut self) -> Option<Event> {
+    pub fn event(&mut self) -> Option<PlayerEvent> {
         self.events.pop()
     }
 
-    pub fn action(&mut self, action: PlayerAction) {
+    /// Pushed an action with it's timestamp to the internal [`TimeQueue`]
+    pub fn action(&mut self, _time: u32, action: PlayerAction) {
+        self.apply_action(action);
+    }
+
+    /// Apply action. This changes the internal state to reflect whatever
+    /// this action needs.
+    fn apply_action(&mut self, action: PlayerAction) {
         debug!("Processing {:?}", action);
         match action {
             PlayerAction::Seek(position) => {
@@ -461,6 +526,14 @@ impl Player {
                     }
                 }
 
+                // Always reset is_jogwheel_play
+                if let Some(jogwheel_state) = self.is_jogwheel_play {
+                    debug!("We are scratching so reset player state to before scratching");
+                    self.add_after_effect(AfterEffect::SetTempo(jogwheel_state.backup_tempo));
+                    self.add_after_effect(AfterEffect::SetReverse(jogwheel_state.backup_reverse));
+                    self.add_after_effect(AfterEffect::UnsetJogwheelIsPlay())
+                }
+
                 let play = match play {
                     Some(play) => play,
                     None => self.state.cue || !self.state.play,
@@ -491,12 +564,18 @@ impl Player {
                 self.state.reverse = reverse;
             }
             PlayerAction::Tempo(tempo_kind) => {
-                let tempo = match tempo_kind {
-                    TempoKind::Absolute(tempo_absolute) => tempo_absolute,
-                    TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
-                    TempoKind::Percent(tempo_percent) => self.state.tempo * (1.0 + tempo_percent),
-                };
-                self.set_tempo(tempo);
+                match tempo_kind {
+                    TempoKind::Absolute(tempo_absolute) => {
+                        self.state.tempo = tempo_absolute;
+                    }
+                    TempoKind::Relative(tempo_relative) => {
+                        self.state.tempo += tempo_relative;
+                    }
+                    TempoKind::Percent(tempo_percent) => {
+                        self.state.tempo *= 1.0 + tempo_percent;
+                    }
+                }
+                self.set_tempo(self.state.tempo + self.state.jogwheel_tempo, true);
             }
             PlayerAction::Load { path, play } => match self.sample_loader.load(path) {
                 Ok(()) => {
@@ -523,6 +602,13 @@ impl Player {
                     if self.state.cue {
                         return;
                     }
+
+                    let is_scratching = if let Some(jogwheel_state) = self.is_jogwheel_play {
+                        jogwheel_state.apply(self);
+                        jogwheel_state.is_scratch
+                    } else {
+                        false
+                    };
                     if let Some(position) = position {
                         if let Some(file_info) = self.state.file_info {
                             self.state.cue_pos = position.to_sample(file_info.sample_rate);
@@ -530,7 +616,7 @@ impl Player {
                             error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
                             self.state.cue_pos = self.state.playhead_samples;
                         }
-                    } else if self.state.play {
+                    } else if !is_scratching && self.state.play {
                         self.state.playhead_samples = self.state.cue_pos;
                     } else {
                         self.state.cue_pos = self.state.playhead_samples;
@@ -568,6 +654,7 @@ impl Player {
                     }
                 },
             },
+
             PlayerAction::Nudge(nudge_kind) => match nudge_kind {
                 NudgeKind::Enable {
                     direction,
@@ -599,7 +686,7 @@ impl Player {
 
                         self.state.tempo * relative_tempo
                     } else {
-                        self.state.reverse = direction.to_reverse();
+                        self.state.reverse = direction.is_reverse();
 
                         self.state.play = true;
 
@@ -611,7 +698,7 @@ impl Player {
                         self.state.tempo * relative_tempo
                     };
 
-                    self.set_tempo(tempo);
+                    self.set_tempo(tempo, true);
                 }
                 NudgeKind::Disable => {
                     if let Some(Nudging {
@@ -626,7 +713,7 @@ impl Player {
                         }
                         self.state.reverse = backup_reverse;
 
-                        self.set_tempo(backup_tempo);
+                        self.set_tempo(backup_tempo, true);
                     }
                 }
             },
@@ -665,11 +752,11 @@ impl Player {
                             let loop_length_sample = length.to_sample(sample_rate);
                             let (start, end) = if loop_length_sample > 0 {
                                 let start = self.state.playhead_samples;
-                                let end = start + loop_length_sample;
+                                let end = start.saturating_add(loop_length_sample);
                                 (start, end)
                             } else {
                                 let end = self.state.playhead_samples;
-                                let start = end - loop_length_sample.abs();
+                                let start = end.saturating_sub(loop_length_sample.abs());
                                 (start, end)
                             };
                             self.state.looping = Some(LoopState {
@@ -677,6 +764,9 @@ impl Player {
                                 end,
                                 enabled,
                             })
+                        }
+                        SetKind::Remove => {
+                            self.state.looping.take();
                         }
                     }
                 }
@@ -718,45 +808,195 @@ impl Player {
                     }
                 }
                 LoopKind::Move(move_by) => {
+                    let sample_rate = match self.state.file_info {
+                        Some(file_info) => file_info.sample_rate,
+                        None => {
+                            error!("No file loaded yet so can't move!");
+                            return;
+                        }
+                    };
+                    let move_by_samples = move_by.to_sample(sample_rate);
                     if let Some(loop_state) = self.state.looping.as_mut() {
-                        let sample_rate = match self.state.file_info {
-                            Some(file_info) => file_info.sample_rate,
-                            None => {
-                                error!("No file loaded yet so can't move!");
-                                return;
-                            }
-                        };
-                        let move_by_samples = move_by.to_sample(sample_rate);
                         loop_state.start += move_by_samples;
                         loop_state.end += move_by_samples;
                         // TODO: Reposition playhead
-                    } else {
-                        error!("No loop set so can't move!");
                     }
+                    self.state.playhead_samples += move_by_samples;
                 }
             },
-            _ => todo!(),
+            PlayerAction::Slip(_, _) => todo!(),
+            PlayerAction::JogWheel(jogwheel) => {
+                macro_rules! set_absolute_jog_tempo {
+                    ($ramp:expr) => {
+                        self.state.reverse = !jogwheel.direction_forward;
+                        self.set_tempo(0.1 + jogwheel.interval.abs() as f32 * 128.0, $ramp)
+                    };
+                    () => {
+                        set_absolute_jog_tempo!(true)
+                    };
+                }
+                macro_rules! set_relative_jog_tempo {
+                    ($ramp:expr) => {
+                        let original_tempo = match self.is_jogwheel_play {
+                            Some(jogwheel) => jogwheel.backup_tempo,
+                            None => self.state.tempo,
+                        };
+                        self.set_tempo(original_tempo + jogwheel.interval as f32 * 16.0, $ramp)
+                    };
+                    () => {
+                        set_relative_jog_tempo!(true)
+                    };
+                }
+                match self.is_jogwheel_play {
+                    Some(_jogwheel_state) if jogwheel.interval == 0.0 && jogwheel.is_scratching => {
+                        debug!("Stop platter");
+                        self.ramping = Some(Ramping::Down);
+                        self.add_after_effect(AfterEffect::SetPlay(false));
+                    }
+                    Some(jogwheel_state) if jogwheel.interval == 0.0 && !jogwheel.is_scratching => {
+                        // Jogwheel stopped
+                        debug!("Stop platter2");
+                        if !jogwheel_state.backup_play {
+                            self.add_after_effect(AfterEffect::SetPlay(false));
+                            self.ramping = Some(Ramping::Down);
+                        } else if !self.state.play {
+                            self.ramping = Some(Ramping::Up);
+                            self.state.play = true;
+                        }
+                        self.state.reverse = jogwheel_state.backup_reverse;
+
+                        self.is_jogwheel_play = None;
+                        debug!("Joghweel stoopppiiit");
+
+                        self.add_after_effect(AfterEffect::SetTempo(jogwheel_state.backup_tempo));
+                    }
+                    Some(JogwheelState {
+                        ref mut is_scratch, ..
+                    }) if jogwheel.is_scratching => {
+                        debug!("Still scratching or just start scratching");
+                        *is_scratch = jogwheel.is_scratching;
+                        if !self.state.play {
+                            self.ramping = Some(Ramping::Up);
+                        }
+                        self.state.play = true;
+                        set_absolute_jog_tempo!(true);
+                    }
+                    Some(JogwheelState {
+                        is_scratch: true, ..
+                    }) if !jogwheel.is_scratching => {
+                        debug!("We are still scratching but scratching stopped. We just stay in scratch mode");
+                        set_absolute_jog_tempo!();
+                    }
+                    Some(JogwheelState {
+                        is_scratch: false,
+                        backup_play: false,
+                        ..
+                    }) => {
+                        // TODO: What exactly is the case we handling here?
+                        debug!("Just apply tempo");
+                        set_absolute_jog_tempo!(true);
+                    }
+                    Some(JogwheelState {
+                        is_scratch: false, ..
+                    }) if !jogwheel.is_scratching => {
+                        debug!("Just apply tempo2");
+                        set_relative_jog_tempo!(true);
+                    }
+                    None if self.state.play => {
+                        debug!("We are playing and now we get the first jog event");
+                        if jogwheel.is_scratching {
+                            // We are scratching so change the tempo to the absolute value
+                            self.is_jogwheel_play = Some(JogwheelState {
+                                is_scratch: true,
+                                backup_tempo: self.state.tempo,
+                                backup_play: self.state.play,
+                                backup_reverse: self.state.reverse,
+                            });
+                            // Also change the direction in case we have to
+                            if jogwheel.interval != 0.0 {
+                                set_absolute_jog_tempo!();
+                            } else {
+                                self.ramping = Some(Ramping::Down);
+                                self.add_after_effect(AfterEffect::SetPlay(false));
+                            }
+                        } else {
+                            // No scratching so just modulate the tempo
+                            self.is_jogwheel_play = Some(JogwheelState {
+                                is_scratch: false,
+                                backup_tempo: self.state.tempo,
+                                backup_play: self.state.play,
+                                backup_reverse: self.state.reverse,
+                            });
+                            set_relative_jog_tempo!(true);
+                        }
+                    }
+                    None if !self.state.play => {
+                        debug!("We are not playing and this is the first jog event");
+                        self.is_jogwheel_play = Some(JogwheelState {
+                            is_scratch: jogwheel.is_scratching,
+                            backup_tempo: self.state.tempo,
+                            backup_play: self.state.play,
+                            backup_reverse: self.state.reverse,
+                        });
+                        if jogwheel.interval != 0.0 {
+                            self.state.play = true;
+                            self.ramping = Some(Ramping::Up);
+                            set_absolute_jog_tempo!(false);
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+            }
         }
     }
 
-    pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), ()> {
+    pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
         self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo);
+        self.resampler.set_tempo(self.state.tempo, false);
         Ok(())
+    }
+
+    // Check if we are playing
+    pub fn playing(&self) -> bool {
+        self.state.play && self.state.file_info.is_some()
+    }
+
+    // Check if we are cueing
+    pub fn cueing(&self) -> bool {
+        self.state.cue
+    }
+
+    // Check if the playhead is in a loop (loop needs to be enabled)
+    pub fn in_loop(&self) -> bool {
+        if let Some(looping) = &self.state.looping {
+            return looping.enabled
+                && looping.start <= self.state.playhead_samples
+                && looping.end >= self.state.playhead_samples;
+        }
+        false
+    }
+
+    // Check if the playhead is before loop (loop needs to be enabled)
+    pub fn before_loop(&self) -> bool {
+        if let Some(looping) = &self.state.looping {
+            return looping.enabled && looping.start > self.state.playhead_samples;
+        }
+        false
     }
 }
 
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
     use crate::{LoopKind, Player, PlayerAction, Position, SetKind, Unit};
 
+    use test_log::test;
     use wavegen::{wf, PeriodicFunction};
 
     #[test]
     #[allow(non_snake_case)]
-    #[tracing_test::traced_test]
     fn should_properly_ramp_first_buffer() {
         let RATE: usize = 44100;
         let BUFFER_SIZE: usize = 1024;
@@ -770,7 +1010,7 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.action(PlayerAction::Play(Some(true), None));
+        player.apply_action(PlayerAction::Play(Some(true), None));
         player
             .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
             .expect("proceed failed");
@@ -809,7 +1049,6 @@ mod test {
 
     #[test]
     #[allow(non_snake_case)]
-    #[tracing_test::traced_test]
     fn should_properly_loop() {
         let RATE: usize = 44100;
         let BUFFER_SIZE: usize = 64;
@@ -824,8 +1063,8 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.action(PlayerAction::Play(Some(true), None));
-        player.action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+        player.apply_action(PlayerAction::Play(Some(true), None));
+        player.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
             length: Unit::Sample((BUFFER_SIZE * 3) as i64),
             enabled: true,
         })));
@@ -887,7 +1126,6 @@ mod test {
 
     #[test]
     #[allow(non_snake_case)]
-    #[tracing_test::traced_test]
     fn should_reset_player_after_loading_another_file() {
         let RATE: usize = 44100;
         let BUFFER_SIZE: usize = 64;
@@ -896,7 +1134,7 @@ mod test {
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
         let mut player = Player::new();
-        player.action(PlayerAction::Load {
+        player.apply_action(PlayerAction::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(true),
         });
@@ -911,10 +1149,10 @@ mod test {
         tracing::debug!("File loaded!");
 
         tracing::debug!("Playhead: {}", player.state.playhead_samples);
-        player.action(PlayerAction::Play(Some(true), None));
+        player.apply_action(PlayerAction::Play(Some(true), None));
 
         tracing::debug!("Seek to sample 420");
-        player.action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
+        player.apply_action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
         assert_eq!(player.state.playhead_samples, 420);
 
         println!(" ");
@@ -925,7 +1163,7 @@ mod test {
 
         println!(" ");
         tracing::debug!("Load file again");
-        player.action(PlayerAction::Load {
+        player.apply_action(PlayerAction::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(false),
         });

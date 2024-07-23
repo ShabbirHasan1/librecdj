@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::constants::MIN_TEMPO_RATIO;
 
+/// Time to wait to try to receive another resampler Job
 pub const RESAMPLER_REQUEST_INTERVAL: Duration = Duration::from_millis(1000 / 30);
 
 pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationParameters {
@@ -24,7 +25,9 @@ pub struct Resampler {
     send_request: Producer<Request>,
     recv_resampler_pack: Consumer<ResamplerPack>,
 
-    set_tempo: Option<f32>,
+    /// Tempo and if should ramp
+    /// TODO: Struct would be better
+    set_tempo: Option<(f32, bool)>,
 }
 impl Default for Resampler {
     fn default() -> Self {
@@ -42,12 +45,15 @@ impl Resampler {
             let interval_start = SystemTime::now();
             if let Ok(request) = recv_request.pop() {
                 let resampler_pack = ResamplerPack::from(request);
-                send_resampler_pack
-                    .push(resampler_pack)
-                    .expect("Failed sending resampler_pack");
+                log_error!(
+                    send_resampler_pack.push(resampler_pack),
+                    "Failed sending resampler pack {:?}"
+                )
+                .ok();
             }
             std::thread::sleep(
                 RESAMPLER_REQUEST_INTERVAL.saturating_sub(
+                    #[allow(clippy::expect_used)]
                     interval_start
                         .elapsed()
                         .expect("Failed getting elapsed time"),
@@ -83,21 +89,15 @@ impl Resampler {
     /// rate to the one of the input sample rate. This ratio can be set with this
     /// method. tempo=1.0 means normal playback, 0.5 half as fast, 2.0 twice as fast.
     /// TODO: Is the ratio explanation correct?
-    pub fn set_tempo(&mut self, tempo: f32) {
-        self.set_tempo = Some(tempo);
+    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
+        self.set_tempo = Some((tempo, ramp));
     }
 
     /// Return the amount of frames needed on input & output
     /// for the next resampling
     /// This method also checks if the current resampler fits
     /// the buffer requirements and if not requests a new one.
-    pub fn frames_next(
-        &self,
-        _sample_rate_in: usize,
-        _sample_rate_out: usize,
-        _chunk_size: usize,
-    ) -> Result<(usize, usize), ()> {
-        debug!("halloo!");
+    pub fn frames_next(&self) -> Result<(usize, usize), ()> {
         match &self.resampler_pack {
             Some(ResamplerPack { resampler, .. }) => Ok((
                 resampler.input_frames_next(),
@@ -119,12 +119,18 @@ impl Resampler {
 
         if let Some(resampler_pack) = &mut self.resampler_pack {
             // Update the tempo if needed
-            if let Some(tempo) = self.set_tempo {
+            if let Some((tempo, ramp)) = self.set_tempo {
                 debug!("resampler tempo changed: {}", tempo);
                 resampler_pack
                     .resampler
-                    .set_resample_ratio_relative(tempo.powi(-1) as f64, false)
-                    .expect("Setting relative resample ratio failed");
+                    .set_resample_ratio_relative(tempo.powi(-1) as f64, ramp)
+                    .inspect_err(|err| {
+                        error!(
+                            "Failed setting relative resample ratio because of {:?}",
+                            err
+                        )
+                    })
+                    .ok();
                 self.set_tempo.take();
             }
         }
@@ -149,13 +155,15 @@ impl Resampler {
                 // Request new resampler in case current one doesn't fit
                 // Also returns with Err
                 if chunk_size != resampler_pack.resampler.output_frames_next() {
-                    self.send_request
-                        .push(Request {
+                    log_error!(
+                        self.send_request.push(Request {
                             sample_rate_in,
                             sample_rate_out,
                             chunk_size,
-                        })
-                        .expect("Failed sending request");
+                        }),
+                        "Failed sending request because of {:?}"
+                    )
+                    .map_err(|_| ())?;
                     self.resampler_pack.take();
 
                     // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?
@@ -164,25 +172,30 @@ impl Resampler {
                     return Err(());
                 }
 
-                let result = rubato::Resampler::process_into_buffer(
-                    &mut resampler_pack.resampler,
-                    wave_in,
-                    wave_out,
-                    None,
+                let result = log_error!(
+                    rubato::Resampler::process_into_buffer(
+                        &mut resampler_pack.resampler,
+                        wave_in,
+                        wave_out,
+                        None,
+                    ),
+                    "Resampling failed because of {:?}"
                 )
-                .expect("Resampling failed");
+                .map_err(|_| ())?;
                 self.ready = true;
                 Ok(result)
             }
             None => {
                 if self.resampler_pack.is_none() {
-                    self.send_request
-                        .push(Request {
+                    log_error!(
+                        self.send_request.push(Request {
                             sample_rate_in,
                             sample_rate_out,
                             chunk_size,
-                        })
-                        .expect("Failed sending request");
+                        }),
+                        "Failed sending request because of {:?}"
+                    )
+                    .map_err(|_| ())?;
                 }
                 debug!("No resampler_pack yet :/");
                 // TODO: Maybe we need to fill wave_out with zeros or very quiet noise?

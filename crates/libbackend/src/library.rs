@@ -1,10 +1,12 @@
 use libmetadata::{read_metadata, Metadata};
 use std::{
+    env,
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, LineWriter, Write},
     path::{Path, PathBuf},
 };
-use tracing::{debug, error};
+
+use path_clean::PathClean;
 
 use crossbeam::channel::{self, Receiver, Sender};
 
@@ -70,6 +72,7 @@ impl LibraryState {
     }
 }
 
+#[derive(Debug)]
 pub enum Position {
     Relative(i32),
     StartOfSection(usize),
@@ -77,8 +80,12 @@ pub enum Position {
     Start,
     End,
 }
+
+#[derive(Debug)]
 pub enum LibraryAction {
-    Select,
+    Select {
+        load: Option<(usize, bool)>,
+    },
     Back,
     Refresh,
     Move {
@@ -112,7 +119,7 @@ impl Library {
         let (state_tx, state_rx) = channel::bounded(2);
         let (send_event, recv_event) = channel::bounded(64);
         Self::start_backend(
-            "/home/k/Musik/Techno/".to_string(),
+            env::var("LIBRARY").unwrap_or("/home/k/Musik/Techno/".to_string()),
             state_tx,
             action_rx,
             send_event,
@@ -140,10 +147,11 @@ impl Library {
             let mut selected = 0;
             let mut is_playlist = false;
             let mut sections: M3USections = vec![];
+            fn load_audio_file() {}
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
-                        LibraryAction::Select => {
+                        LibraryAction::Select { load } => {
                             let item = match items.get(selected) {
                                 Some(item) => item,
                                 None => continue,
@@ -167,6 +175,12 @@ impl Library {
                                             selected = 0;
                                             is_playlist = true;
                                         }
+                                    } else if load.is_some() {
+                                        Library::load_audio_file(
+                                            &items[selected],
+                                            load,
+                                            &send_event,
+                                        );
                                     }
                                 }
                                 _ => {}
@@ -196,9 +210,12 @@ impl Library {
                             };
                         }
                         LibraryAction::Move { position, load } => {
+                            if items.is_empty() {
+                                continue;
+                            }
                             selected = match position {
                                 Position::Relative(relative) => (selected as i32 + relative)
-                                    .clamp(0, items.len() as i32 - 1)
+                                    .clamp(0, (items.len() as i32 - 1).max(0))
                                     as usize,
                                 Position::Start => 0,
                                 Position::End => items.len() - 1,
@@ -214,31 +231,7 @@ impl Library {
                                 }
                             };
 
-                            if let Some((deck_index, play)) = load {
-                                let selected_item = &items[selected];
-                                if let LibraryItem::File {
-                                    name,
-                                    path,
-                                    metadata,
-                                } = selected_item
-                                {
-                                    if name.ends_with(".mp3")
-                                        || name.ends_with(".aiff")
-                                        || name.ends_with(".flac")
-                                        || name.ends_with(".wav")
-                                    {
-                                        send_event
-                                            .send(LibraryEvent::Load {
-                                                deck_index,
-                                                path: path.clone(),
-                                                name: name.clone(),
-                                                metadata: metadata.clone(),
-                                                play,
-                                            })
-                                            .expect("Failed sending event");
-                                    }
-                                }
-                            }
+                            Library::load_audio_file(&items[selected], load, &send_event);
                         }
                         LibraryAction::MoveItem(position) => {
                             if !is_playlist {
@@ -308,11 +301,42 @@ impl Library {
         });
     }
 
+    fn load_audio_file(
+        selected_item: &LibraryItem,
+        load: Option<(usize, bool)>,
+        send_event: &Sender<LibraryEvent>,
+    ) {
+        if let Some((deck_index, play)) = load {
+            if let LibraryItem::File {
+                name,
+                path,
+                metadata,
+            } = selected_item
+            {
+                if name.ends_with(".mp3")
+                    || name.ends_with(".aiff")
+                    || name.ends_with(".aif")
+                    || name.ends_with(".flac")
+                    || name.ends_with(".wav")
+                {
+                    send_event
+                        .send(LibraryEvent::Load {
+                            deck_index,
+                            path: path.clone(),
+                            name: name.clone(),
+                            metadata: metadata.clone(),
+                            play,
+                        })
+                        .expect("Failed sending event");
+                }
+            }
+        }
+    }
     pub fn dispatch(
         &mut self,
         action: LibraryAction,
-    ) -> Result<(), crossbeam::channel::SendError<LibraryAction>> {
-        self.action_tx.send(action)
+    ) -> Result<(), crossbeam::channel::TrySendError<LibraryAction>> {
+        self.action_tx.try_send(action)
     }
 
     pub fn update(&self, state_to_update: &mut LibraryState) {
@@ -410,6 +434,17 @@ fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
             continue;
         }
         let file_path = Path::new(&file_path_str);
+        debug!("path={path:?}");
+        debug!("file_path={file_path:?}");
+        let file_path = match file_path.is_absolute() {
+            true => file_path.to_path_buf(),
+            false => {
+                let canoncial_path = path.join("..").join(file_path);
+                canoncial_path.to_path_buf().clean()
+            }
+        };
+        debug!("file_path={file_path:?}");
+        let file_path_str = file_path.display().to_string();
         if !file_path.is_file() {
             continue;
         }

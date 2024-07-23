@@ -66,7 +66,7 @@ impl<'a> MainScreen<'a> {
                     f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(
                         MainMenuPopup {
-                            state: &main_menu_state,
+                            state: main_menu_state,
                         },
                         area,
                     )
