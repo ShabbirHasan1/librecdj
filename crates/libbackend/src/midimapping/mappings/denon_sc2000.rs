@@ -460,10 +460,10 @@ impl MidiMapping for DenonSC2000 {
 
         Ok(())
     }
-    fn before_process<'a>(
+    fn before_process(
         &mut self,
         audio_engine: &mut AudioEngine,
-        send_midi: SendMidi<'_>,
+        _send_midi: SendMidi<'_>,
     ) {
         if let Some((direction_forward, relative_tempo_change)) = self.scratch_engine.process() {
             audio_engine.command(Command::Player {
