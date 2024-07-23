@@ -11,14 +11,6 @@
 - zdex
 - zendex
 
-## Bugs
-- [ ] loop sizes are sometimes wrong? Saw 15 & 7. Maybe this happens when changing the tempo?
-- [ ] Cranking up pitch enormously causes panic at some point:
-      > panicked at 'range end index 4054 out of range for slice of length 4048', libplayer/src/utils.rs:39:9
-      > fatal runtime error: failed to initiate panic, error 5
-      > Abgebrochen (Speicherabzug geschrieben)
-
-
 ## Next
 - [ ] Main Menu
 - [ ] Save cue pos to file
