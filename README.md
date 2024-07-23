@@ -35,3 +35,6 @@
 - Rekordbox/Serato export/import
     - If there's a good crate, maybe though
 
+## Supported Hardware
+- Denon SC2000
+
