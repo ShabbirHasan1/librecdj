@@ -1,21 +1,15 @@
 use libmetadata::Metadata;
-use libplayer::{csv_writer::CSVWriter, Player, PlayerAction, PlayerState};
+use libplayer::{Player, PlayerAction, PlayerState};
 use thiserror::Error;
 use waveform::{calculate_waveform, Waveform};
 
 #[cfg(target_arch = "x86_64")]
-use std::arch::x86_64::{_MM_FLUSH_ZERO_ON, _MM_SET_FLUSH_ZERO_MODE};
+use std::arch::x86_64::_MM_FLUSH_ZERO_ON;
+use std::arch::x86_64::_MM_SET_FLUSH_ZERO_MODE;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{
-    backend::BackendAction,
-    library::LibraryAction,
-    midimapping::{
-        midi_mapping::{Action, SendMidi},
-        registered_midi_mappings, Midi, MidiMapping, MidiMappings,
-    },
-};
+use crate::{backend::BackendAction, library::LibraryAction, midimapping::midi_mapping::Action};
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
@@ -55,20 +49,16 @@ pub enum AudioEngineError {}
 /// into buffers that get passed to the audio backend (currently only
 /// JackProcessHandler).
 pub struct AudioEngine {
-    decks: [Player; 4],
+    pub decks: [Player; 4],
 
-    to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
+    pub to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
 
     send_job: rtrb::Producer<Job>,
     recv_job_result: rtrb::Consumer<JobResult>,
 
-    midi_mappings: MidiMappings,
-
     /// The number of frames in the current process cycle.
     frame_count: u32,
-
-    csv_writer: CSVWriter,
 }
 
 impl AudioEngine {
@@ -105,7 +95,6 @@ impl AudioEngine {
             }
         });
 
-        let midi_mappings = registered_midi_mappings();
         AudioEngine {
             decks,
             to_gui_tx,
@@ -113,10 +102,8 @@ impl AudioEngine {
 
             send_job,
             recv_job_result,
-            midi_mappings,
 
             frame_count: 0,
-            csv_writer: CSVWriter::new(),
         }
     }
 
@@ -124,76 +111,41 @@ impl AudioEngine {
         self.frame_count = frame_count
     }
 
-    pub fn on_midi(
-        &mut self,
-        midi_mapping_index: usize,
-        midi: Midi,
-        send_midi: SendMidi,
-    ) -> Result<(), AudioEngineError> {
-        debug!(
-            "index={midi_mapping_index} midi={midi:?} frame_count={} time={}",
-            self.frame_count, midi.time
-        );
-        if midi.status() == 0xB && midi.note() == 0x51 {
-            self.csv_writer
-                .write(format!("{},{}", self.frame_count + midi.time, midi.value()))
-                .unwrap()
-        }
-
-        let mut send_action = AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
-        match self.midi_mappings.get_mut(midi_mapping_index) {
-            Some(midi_mapping) => {
-                match midi_mapping.on_midi_in(&(), &mut send_action, send_midi, midi) {
-                    Ok(()) => (),
-                    Err(err) => error!("Error in midi mapping. err={err:?}"),
-                }
-            }
-            None => todo!(),
-        };
-        Ok(())
+    pub fn frame_count(&self) -> u32 {
+        self.frame_count
     }
 
-    pub fn make_send_action<'a>(
-        decks: &'a mut [Player; 4],
-        to_gui_tx: &'a mut rtrb::Producer<AudioEngineToGUIMessage>,
-    ) -> impl FnMut(Action) + 'a {
-        |action: Action| {
-            debug!("send_action action={action:?}");
-            match action {
-                Action::Player {
-                    deck_index,
-                    time,
-                    player_action,
-                } => match decks.get_mut(deck_index) {
-                    Some(deck) => deck.action(time, player_action),
-                    None => error!("Invalid deck index: {deck_index}"),
-                },
-                Action::Library(library_action) => to_gui_tx
-                    .push(AudioEngineToGUIMessage::LibraryAction(library_action))
-                    .expect("channel full"),
-                Action::Backend(backend_action) => to_gui_tx
-                    .push(AudioEngineToGUIMessage::BackendAction(backend_action))
-                    .expect("channel full"),
-                Action::AllPlayer {
-                    time,
-                    player_action,
-                } => decks
-                    .iter_mut()
-                    .for_each(|d| d.action(time, player_action.clone())),
-            };
-        }
+    pub fn command(&mut self, action: Action) {
+        debug!("send_action action={action:?}");
+        match action {
+            Action::Player {
+                deck_index,
+                time,
+                player_action,
+            } => match self.decks.get_mut(deck_index) {
+                Some(deck) => deck.action(time, player_action),
+                None => error!("Invalid deck index: {deck_index}"),
+            },
+            Action::Library(library_action) => self
+                .to_gui_tx
+                .push(AudioEngineToGUIMessage::LibraryAction(library_action))
+                .expect("channel full"),
+            Action::Backend(backend_action) => self
+                .to_gui_tx
+                .push(AudioEngineToGUIMessage::BackendAction(backend_action))
+                .expect("channel full"),
+            Action::AllPlayer {
+                time,
+                player_action,
+            } => self
+                .decks
+                .iter_mut()
+                .for_each(|d| d.action(time, player_action.clone())),
+        };
     }
 
     pub fn before_process(&mut self) {
         self.process_gui_messages();
-    }
-
-    pub fn before_process_midi_mapping(&mut self, midi_mapping_index: usize, send_midi: SendMidi) {
-        let mut send_action = AudioEngine::make_send_action(&mut self.decks, &mut self.to_gui_tx);
-        let midi_mapping = self.midi_mappings.get_mut(midi_mapping_index);
-        if let Some(midi_mapping) = midi_mapping {
-            midi_mapping.before_process(&(), &mut send_action, send_midi);
-        }
     }
 
     pub fn process(
@@ -213,7 +165,7 @@ impl AudioEngine {
             buffers_out_interleaved;
 
         {
-            let mut decks = &mut self.decks;
+            let decks = &mut self.decks;
             decks[0]
                 .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
                 .expect("failed");
@@ -265,13 +217,6 @@ impl AudioEngine {
         states
     }
 
-    pub fn after_process_midi_mapping(&mut self, midi_mapping_index: usize, send_midi: SendMidi) {
-        let midi_mapping = self.midi_mappings.get_mut(midi_mapping_index);
-        if let Some(midi_mapping) = midi_mapping {
-            midi_mapping.after_process(&self.decks, send_midi);
-        }
-    }
-
     pub fn after_process(&mut self, states: [PlayerState; 4]) {
         while let Ok(job_result) = self.recv_job_result.pop() {
             match job_result {
@@ -315,18 +260,14 @@ impl AudioEngine {
             }
         }
     }
-
-    pub(crate) fn midi_mappings(&self) -> &[Box<dyn MidiMapping + Send>] {
-        &self.midi_mappings
-    }
 }
 
 // Get two mutable references of an array
-fn get_two_mut_players<'a>(
-    arr: &'a mut [Player; 4],
+fn get_two_mut_players(
+    arr: &mut [Player; 4],
     a_pos: usize,
     b_pos: usize,
-) -> (&'a mut Player, &'a mut Player) {
+) -> (&mut Player, &mut Player) {
     assert_ne!(a_pos, b_pos, "a_pos is not allowed to equal b_pos");
     if a_pos < b_pos {
         let (a, b) = arr.split_at_mut(b_pos);

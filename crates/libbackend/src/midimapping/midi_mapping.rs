@@ -1,7 +1,8 @@
 use libplayer::{Player, PlayerAction, PlayerState};
 
 use crate::{
-    backend::BackendAction, library::LibraryAction, midimapping::midi::Midi, state::State,
+    audio_engine::AudioEngine, backend::BackendAction, library::LibraryAction,
+    midimapping::midi::Midi, state::State,
 };
 
 #[derive(Debug)]
@@ -29,16 +30,10 @@ pub trait MidiMapping {
     fn name(&self) -> String;
     fn on_midi_in<'a>(
         &mut self,
-        state: &'a MidiMappingState,
-        send_action: SendAction<'a>,
+        audio_engine: &mut AudioEngine,
         send_midi: SendMidi<'a>,
         midi_in: Midi,
     ) -> Result<(), String>;
-    fn before_process<'a>(
-        &mut self,
-        state: &'a MidiMappingState,
-        send_action: SendAction<'a>,
-        send_midi: SendMidi<'_>,
-    );
-    fn after_process<'a>(&mut self, state: &'a MidiMappingState2, send_midi: SendMidi<'_>);
+    fn before_process<'a>(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>);
+    fn after_process<'a>(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>);
 }
