@@ -436,8 +436,6 @@ impl Backend {
         self.to_audio_mpsc_tx
             .send(GuiToAudioMessage::CloneDeck { from, to })
             .expect("Gui to audio channel full!");
-        self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
-        self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
         self.set_selected_deck(to).expect("Failed selecting deck");
     }
 

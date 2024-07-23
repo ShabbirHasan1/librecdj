@@ -5,13 +5,40 @@ use waveform::{calculate_waveform, Waveform};
 
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::_MM_FLUSH_ZERO_ON;
-use std::arch::x86_64::_MM_SET_FLUSH_ZERO_MODE;
 use std::sync::Arc;
 use std::time::Duration;
+use std::{arch::x86_64::_MM_SET_FLUSH_ZERO_MODE, backtrace::BacktraceStatus};
 
-use crate::{backend::BackendAction, library::LibraryAction, midimapping::midi_mapping::Action};
+use crate::{backend::BackendAction, library::LibraryAction};
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
+
+#[derive(Debug)]
+pub enum Command {
+    Player {
+        deck_index: usize,
+        time: u32,
+        player_action: PlayerAction,
+    },
+    AllPlayer {
+        time: u32,
+        player_action: PlayerAction,
+    },
+    Library(LibraryAction),
+    Backend(BackendAction),
+}
+
+impl From<BackendAction> for Command {
+    fn from(value: BackendAction) -> Self {
+        Command::Backend(value)
+    }
+}
+
+impl From<LibraryAction> for Command {
+    fn from(value: LibraryAction) -> Self {
+        Command::Library(value)
+    }
+}
 
 #[derive(Debug)]
 pub enum GuiToAudioMessage {
@@ -115,10 +142,10 @@ impl AudioEngine {
         self.frame_count
     }
 
-    pub fn command(&mut self, action: Action) {
+    pub fn command(&mut self, action: Command) {
         debug!("send_action action={action:?}");
         match action {
-            Action::Player {
+            Command::Player {
                 deck_index,
                 time,
                 player_action,
@@ -126,15 +153,15 @@ impl AudioEngine {
                 Some(deck) => deck.action(time, player_action),
                 None => error!("Invalid deck index: {deck_index}"),
             },
-            Action::Library(library_action) => self
+            Command::Library(library_action) => self
                 .to_gui_tx
                 .push(AudioEngineToGUIMessage::LibraryAction(library_action))
                 .expect("channel full"),
-            Action::Backend(backend_action) => self
+            Command::Backend(backend_action) => self
                 .to_gui_tx
                 .push(AudioEngineToGUIMessage::BackendAction(backend_action))
                 .expect("channel full"),
-            Action::AllPlayer {
+            Command::AllPlayer {
                 time,
                 player_action,
             } => self
@@ -187,31 +214,28 @@ impl AudioEngine {
             PlayerState::default(),
         ];
 
-        #[allow(clippy::needless_range_loop)]
-        {
-            for (i, deck) in self.decks.iter_mut().enumerate() {
-                while let Some(event) = deck.event() {
-                    debug!("Event {:?} on deck {}", event, i);
-                    match event {
-                        libplayer::PlayerEvent::FileLoaded => {
-                            if let Some(ref samples) = deck.sample_loader.samples {
-                                let stereo_samples = samples.samples.clone();
-                                let sample_rate = samples.rate;
-                                self.send_job
-                                    .push(Job::CalculateWaveform {
-                                        deck_index: i,
-                                        stereo_samples,
-                                        sample_rate,
-                                    })
-                                    .expect("Failed sending job");
-                            }
-                            debug!("Fil");
+        for (i, deck) in self.decks.iter_mut().enumerate() {
+            while let Some(event) = deck.event() {
+                debug!("Event {:?} on deck {}", event, i);
+                match event {
+                    libplayer::PlayerEvent::FileLoaded => {
+                        if let Some(ref samples) = deck.sample_loader.samples {
+                            let stereo_samples = samples.samples.clone();
+                            let sample_rate = samples.rate;
+                            self.send_job
+                                .push(Job::CalculateWaveform {
+                                    deck_index: i,
+                                    stereo_samples,
+                                    sample_rate,
+                                })
+                                .expect("Failed sending job");
                         }
-                        libplayer::PlayerEvent::ResamplerReady => todo!(),
+                        debug!("Fil");
                     }
+                    libplayer::PlayerEvent::ResamplerReady => todo!(),
                 }
-                states[i] = deck.state;
             }
+            states[i] = deck.state;
         }
 
         states
