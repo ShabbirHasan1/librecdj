@@ -6,9 +6,13 @@
 - Upgrade lofty
 ### libbackend
 - Create libbackend crate which holds the backend
+- implement support for midi controllers
+  - add support for Denon SC2000 midi controller
 ### tui
 - Restructure tui widgets
 - Move out backend code
+### other
+- a lot of bug fixes left and right
 
 
 
