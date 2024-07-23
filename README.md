@@ -28,7 +28,7 @@
 
 ## Non-Goals
 
-- No mixing/eq/effects. Use an external mixxer or something like [libredjm](https://codeberg.org/obsoleszenz/libredjm)
+- No mixing/eq/effects. Use an external mixxer or something like [equis](https://codeberg.org/obsoleszenz/equis)
 - Session management. Use qpwgraph for this
 - Radio Broadcasting
 - Stem seperation (I'm up to support stem files though)
