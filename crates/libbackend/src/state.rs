@@ -44,6 +44,13 @@ impl State {
     pub fn popup_mut(&mut self) -> &mut Option<PopupState> {
         &mut self.popup
     }
+
+    pub fn active_deck(&self) -> &Deck {
+        &self.decks[self.selected_deck_index]
+    }
+    pub fn active_deck_mut(&mut self) -> &mut Deck {
+        &mut self.decks[self.selected_deck_index]
+    }
 }
 
 impl Default for State {
@@ -70,9 +77,30 @@ impl Default for State {
 }
 
 #[derive(Clone, Default, Debug)]
+pub struct DeckMetadata {
+    pub artist: String,
+    pub title: String,
+    pub key: String,
+    pub comment: String,
+    pub mood: String,
+}
+
+impl From<Metadata> for DeckMetadata {
+    fn from(value: Metadata) -> Self {
+        Self {
+            artist: value.artist,
+            title: value.title,
+            key: value.key,
+            comment: value.comment,
+            mood: value.mood,
+        }
+    }
+}
+
+#[derive(Clone, Default, Debug)]
 pub struct Deck {
     pub deck_short: char,
-    pub metadata: Metadata,
+    pub metadata: DeckMetadata,
     pub player_state: PlayerState,
     pub waveform: Option<Waveform>,
     pub position: bool,
@@ -102,7 +130,7 @@ impl Deck {
     }
 
     pub fn initial_bpm(&self) -> f32 {
-        self.metadata.bpm
+        self.player_state.metadata.bpm
     }
 
     pub fn tempo(&self) -> f32 {
