@@ -330,17 +330,12 @@ pub fn format_deck_looping(
 ) -> String {
     match looping {
         None => "Loop: 00 OFF".to_string(),
-        Some(LoopState {
-            enabled,
-            start,
-            end,
-        }) => {
+        Some(loop_state) => {
             if sample_rate == 0.0 {
                 return "Loop: 00 OFF".to_string();
             }
-            let loop_size_secs = (end - start) as f32 / sample_rate;
-            let loop_size_beats = (loop_size_secs * (bpm / 60.0)).round();
-            let enabled = enabled && playhead_samples >= start && playhead_samples <= end;
+            let loop_size_beats = loop_state.len_beats(sample_rate, bpm);
+            let enabled = loop_state.enabled && loop_state.is_playhead_in_loop(playhead_samples);
             format!(
                 "Loop: {:02} {}",
                 loop_size_beats,

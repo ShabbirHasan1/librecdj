@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use rubato::Sample;
+
 use crate::HHMMSS;
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -15,6 +17,24 @@ pub struct LoopState {
     pub start: i64,
     pub end: i64,
     pub enabled: bool,
+}
+
+impl LoopState {
+    pub fn duration_samples(&self) -> i64 {
+        self.end - self.start
+    }
+
+    pub fn duration_secs(&self, sample_rate: f32) -> f32 {
+        self.duration_samples() as f32 / sample_rate
+    }
+
+    pub fn is_playhead_in_loop(&self, playhead_samples: i64) -> bool {
+        playhead_samples >= self.start && playhead_samples <= self.end
+    }
+
+    pub fn len_beats(&self, sample_rate: f32, bpm: f32) -> f32 {
+        self.duration_secs(sample_rate) / bpm
+    }
 }
 
 #[derive(Clone, Debug, Default, Copy)]
