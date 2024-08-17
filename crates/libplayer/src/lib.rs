@@ -11,10 +11,12 @@ mod resampler;
 mod sample_loader;
 mod state;
 mod time_queue;
+mod units;
 mod utils;
 
 pub use action::*;
 pub use event::*;
 pub use player::*;
-pub use state::{FileInfo, LoopState, PlayerState};
+pub use state::{FileInfo, LoopState, PlayerState, PlayerStateMetadata};
+pub use units::*;
 pub use utils::{BeatPosition, HHMMSS};

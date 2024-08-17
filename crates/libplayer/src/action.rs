@@ -1,3 +1,7 @@
+use libmetadata::Metadata;
+
+use crate::state::PlayerStateMetadata;
+
 /// Different ways to modify the [`crate::Player`]
 #[derive(Debug, Clone)]
 pub enum PlayerAction {
@@ -30,6 +34,7 @@ pub enum PlayerAction {
     Nudge(NudgeKind),
     Loop(LoopKind),
     JogWheel(JogWheelKind),
+    SetMetadata(PlayerStateMetadata),
 }
 
 /// A generic time unit container.

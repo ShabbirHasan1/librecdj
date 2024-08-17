@@ -947,11 +947,12 @@ impl Player {
                     _ => unreachable!(),
                 }
             }
+            PlayerAction::SetMetadata(metadata) => self.state.metadata = metadata,
         }
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
-        self.state = clone_player.state;
+        self.state = clone_player.state.clone();
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
         self.resampler.set_tempo(self.state.tempo, false);

@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use rubato::Sample;
-
-use crate::HHMMSS;
+use crate::{Bpm, HHMMSS};
 
 #[derive(Clone, Debug, Default, Copy)]
 pub struct FileInfo {
@@ -33,7 +31,8 @@ impl LoopState {
     }
 
     pub fn len_beats(&self, sample_rate: f32, bpm: f32) -> f32 {
-        self.duration_secs(sample_rate) / bpm
+        let bpm = Bpm(bpm);
+        bpm.calculate_beat_length_from_duration(self.duration_secs(sample_rate))
     }
 }
 
@@ -44,6 +43,11 @@ pub enum PitchBendRange {
     FivePercent,
     SevenPercent,
     TenPercent,
+}
+
+#[derive(Clone, Debug, Default, Copy)]
+pub struct PlayerStateMetadata {
+    pub bpm: f32,
 }
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -71,6 +75,8 @@ pub struct PlayerState {
 
     /// PitchBend Range
     pub pitch_bend_range: PitchBendRange,
+
+    pub metadata: PlayerStateMetadata,
 }
 
 impl PlayerState {
