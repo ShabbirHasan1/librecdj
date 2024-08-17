@@ -221,6 +221,7 @@ impl AudioEngine {
                 .expect("failed");
         }
 
+        // TODO: Instead of stack allocating these PlayerState, accept &mut [PlayerState; 4] as an argument to this method
         let mut states = [
             PlayerState::default(),
             PlayerState::default(),
@@ -292,7 +293,7 @@ impl AudioEngine {
                     .iter_mut()
                     .for_each(|deck| deck.action(time, player_action.clone())),
                 GuiToAudioMessage::CloneDeck { from, to } => {
-                    let (from, to) = get_two_mut_players(&mut self.decks, from, to);
+                    let (from, to) = get_two_mut_references_of_slice(&mut self.decks, from, to);
                     from.clone_from_player(to).expect("Failed cloning deck");
                 }
             }
@@ -301,11 +302,13 @@ impl AudioEngine {
 }
 
 // Get two mutable references of an array
-fn get_two_mut_players(
-    arr: &mut [Player; 4],
+// This is little bit ugly hack around the borrow checker.
+// See https://stackoverflow.com/questions/30073684/how-to-get-mutable-references-to-two-array-elements-at-the-same-time
+fn get_two_mut_references_of_slice<T, const C: usize>(
+    arr: &mut [T; C],
     a_pos: usize,
     b_pos: usize,
-) -> (&mut Player, &mut Player) {
+) -> (&mut T, &mut T) {
     assert_ne!(a_pos, b_pos, "a_pos is not allowed to equal b_pos");
     if a_pos < b_pos {
         let (a, b) = arr.split_at_mut(b_pos);
