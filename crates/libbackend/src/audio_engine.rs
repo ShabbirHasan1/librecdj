@@ -78,6 +78,11 @@ pub enum AudioEngineError {}
 pub struct AudioEngine {
     pub decks: [Player; 4],
 
+    /// Stores the currently used sample_rate
+    /// This equals to last sample_rate_out value passed to [`AudioEngine::process`]
+    /// In case [`AudioEngine::process`] got never called, the value is -1.0
+    sample_rate: f32,
+
     pub to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
 
@@ -130,6 +135,8 @@ impl AudioEngine {
             send_job,
             recv_job_result,
 
+            sample_rate: -1.0,
+
             frame_count: 0,
         }
     }
@@ -175,11 +182,18 @@ impl AudioEngine {
         self.process_gui_messages();
     }
 
+    pub fn sample_rate(&self) -> f32 {
+        self.sample_rate
+    }
+
     pub fn process(
         &mut self,
         buffers_out_interleaved: [&mut [f32]; 8],
         sample_rate_out: usize,
     ) -> [PlayerState; 4] {
+        // Store requested sample rate from audio host
+        self.sample_rate = sample_rate_out as f32;
+
         //assert_no_alloc::assert_no_alloc(|| {
 
         // TODO: use no_denormals crate
