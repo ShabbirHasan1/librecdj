@@ -39,4 +39,4 @@
 - Denon SC2000
 
 ## Architecture
-![](https://codeberg.org/obsoleszenz/librecdj/raw/commit/7c104f04072a2e1d68d01928d0d2b98f96dc655d/assets/architecture.svg)
+![](https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/architecture.svg)
