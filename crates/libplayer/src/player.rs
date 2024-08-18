@@ -975,7 +975,23 @@ impl Player {
                         self.apply_action(PlayerAction::Seek(Position::Relative(jump_beats)))
                     }
                 }
-                BeatSizeKind::Set(beat_size) => self.state.beat_size = beat_size,
+                BeatSizeKind::Resize(resize_kind) => {
+                    let beat_size = match resize_kind {
+                        ResizeKind::Multiply(factor) => self.state.beat_size * factor as f32,
+                        ResizeKind::Length(length) => {
+                            if let Some(initial_sample_rate) = self.state.initial_sample_rate() {
+                                length.to_beats(initial_sample_rate, self.state.initial_bpm())
+                            } else {
+                                error!("Cant set beat size without knowing the sample rate");
+                                return;
+                            }
+                        }
+                    };
+                    self.state.beat_size = beat_size;
+                    if self.state.looping.is_some() {
+                        self.apply_action(PlayerAction::Loop(LoopKind::Resize(resize_kind)));
+                    }
+                }
                 BeatSizeKind::SetLoop(direction) => {
                     let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
                     self.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
