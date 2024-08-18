@@ -146,6 +146,7 @@ impl Deck {
 
     pub fn loop_length_beat(&self) -> Option<f32> {
         let loop_state = self.player_state.looping?;
+
         let initial_sample_rate = self.initial_sample_rate()? as f32;
         Some(loop_state.len_beats(initial_sample_rate, self.initial_bpm()))
     }

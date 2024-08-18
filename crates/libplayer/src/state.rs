@@ -12,8 +12,11 @@ pub struct FileInfo {
 
 #[derive(Clone, Debug, Default, Copy)]
 pub struct LoopState {
+    /// Start position of loop in samples. Relative to file sample rate.
     pub start: i64,
+    /// End position of loop in samples. Relative to file sample rate.
     pub end: i64,
+    /// Is this loop enabled?
     pub enabled: bool,
 }
 
@@ -22,8 +25,11 @@ impl LoopState {
         self.end - self.start
     }
 
-    pub fn duration_secs(&self, sample_rate: f32) -> f32 {
-        self.duration_samples() as f32 / sample_rate
+    /// Calculate the length of this loop in seconds
+    /// Attention: You need to pass the initial sample rate (aka file sample rate) to this method.
+    /// Start & End position are always at file sample rate
+    pub fn duration_secs(&self, initial_sample_rate: f32) -> f32 {
+        self.duration_samples() as f32 / initial_sample_rate
     }
 
     pub fn is_playhead_in_loop(&self, playhead_samples: i64) -> bool {
