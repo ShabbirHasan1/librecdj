@@ -976,6 +976,13 @@ impl Player {
                     }
                 }
                 BeatSizeKind::Set(beat_size) => self.state.beat_size = beat_size,
+                BeatSizeKind::SetLoop(direction) => {
+                    let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
+                    self.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                        length,
+                        enabled: true,
+                    })))
+                }
             },
         }
     }

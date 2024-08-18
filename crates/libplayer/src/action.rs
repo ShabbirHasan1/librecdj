@@ -221,5 +221,6 @@ pub enum BeatSizeKind {
         direction: Direction,
         with_loop: bool,
     },
+    SetLoop(Direction),
     Set(f32),
 }

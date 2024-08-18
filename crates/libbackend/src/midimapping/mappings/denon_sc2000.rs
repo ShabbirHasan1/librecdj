@@ -5,7 +5,7 @@ use crate::{
         midi_mapping::SendMidi, Midi, MidiMapping
     }
 };
-use libplayer::{BeatSizeKind::Jump, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
+use libplayer::{BeatSizeKind::{Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -391,10 +391,7 @@ impl MidiMapping for DenonSC2000 {
                         deck_index: self.active_deck,
                         time,
                         player_action: 
-                            PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
-                                length: Unit::Beat(Direction::from_bool(!self.shift_pressed).to_single_beat_f32()),
-                                enabled: true,
-                            }))
+                            PlayerAction::BeatSize(SetLoop(Direction::from_bool(!self.shift_pressed)))
                     });
                 self.force_led_update = true;
             }
