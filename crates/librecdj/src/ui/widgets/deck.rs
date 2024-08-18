@@ -297,16 +297,10 @@ impl Widget for DeckWidget {
             Style::default(),
         );
 
-        let sample_rate = self.deck.initial_sample_rate().unwrap_or(0);
         buf.set_string(
             area.x + 28,
             area.y + 1,
-            format_deck_looping(
-                self.deck.player_state.playhead_samples,
-                self.deck.player_state.looping,
-                self.beat.bpm,
-                sample_rate as f32,
-            ),
+            format_deck_looping(&self.deck),
             if let Some(LoopState { enabled: true, .. }) = self.deck.player_state.looping {
                 Style::default().fg(Color::Red)
             } else {
@@ -318,23 +312,14 @@ impl Widget for DeckWidget {
     }
 }
 
-pub fn format_deck_looping(
-    playhead_samples: i64,
-    looping: Option<LoopState>,
-    bpm: f32,
-    sample_rate: f32,
-) -> String {
-    match looping {
+pub fn format_deck_looping(deck: &Deck) -> String {
+    match deck.loop_length_beat() {
         None => "Loop: 00 OFF".to_string(),
-        Some(loop_state) => {
-            if sample_rate == 0.0 {
-                return "Loop: 00 OFF".to_string();
-            }
-            let loop_size_beats = loop_state.len_beats(sample_rate, bpm);
-            let enabled = loop_state.enabled && loop_state.is_playhead_in_loop(playhead_samples);
+        Some(loop_size_beat) => {
+            let enabled = deck.is_playhead_inside_enabled_loop();
             format!(
                 "Loop: {:02} {}",
-                loop_size_beats,
+                loop_size_beat,
                 if enabled { "ON" } else { "OFF" }
             )
         }

@@ -1,7 +1,7 @@
 use std::{env, path::Path, time::SystemTime};
 
 use libmetadata::Metadata;
-use libplayer::{BeatPosition, PlayerState};
+use libplayer::{BeatPosition, LoopKind, PlayerState};
 use waveform::Waveform;
 
 use crate::library::{LibraryItem, LibraryState, M3USections};
@@ -127,6 +127,27 @@ impl Deck {
 
     pub fn bpm(&self) -> f32 {
         self.initial_bpm() * self.tempo()
+    }
+
+    pub fn playhead_samples(&self) -> i64 {
+        self.player_state.playhead_samples
+    }
+
+    /// Returns true if the playhead is in between the start and end of an enabled loop
+    /// Or said otherwise: We are playing and looping
+    pub fn is_playhead_inside_enabled_loop(&self) -> bool {
+        match self.player_state.looping {
+            Some(loop_state) => {
+                loop_state.enabled && loop_state.is_playhead_in_loop(self.playhead_samples())
+            }
+            None => false,
+        }
+    }
+
+    pub fn loop_length_beat(&self) -> Option<f32> {
+        let loop_state = self.player_state.looping?;
+        let initial_sample_rate = self.initial_sample_rate()? as f32;
+        Some(loop_state.len_beats(initial_sample_rate, self.initial_bpm()))
     }
 
     pub fn initial_sample_rate(&self) -> Option<usize> {
