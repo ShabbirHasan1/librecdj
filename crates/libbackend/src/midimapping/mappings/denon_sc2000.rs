@@ -5,7 +5,7 @@ use crate::{
         midi_mapping::SendMidi, Midi, MidiMapping
     }
 };
-use libplayer::{BeatSizeKind::{Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
+use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -151,7 +151,7 @@ impl ScratchEngine {
             self.received_tick = false;
             Some((self.direction_forward, self.last_tempo))
         } else if self.last_tempo != 0.0 {
-            if self.filter.insert(self.last_tempo as f64 / 2.0_f64) < 0.0000001 {
+            if self.filter.insert(self.last_tempo as f64 / 4.0_f64) < 0.0001 {
                 self.filter.reset();
             }
             let relative_tempo_change = self.filter.value() as f32;
@@ -369,8 +369,8 @@ impl MidiMapping for DenonSC2000 {
                 });
                 self.force_led_update = true;
             },
-            MidiNote::BeatSizeDouble if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::Loop(LoopKind::Resize(ResizeKind::double())) }),
-            MidiNote::BeatSizeHalve if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::Loop(LoopKind::Resize(ResizeKind::halve())) }),
+            MidiNote::BeatSizeDouble if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::BeatSize(BeatSizeKind::Resize(ResizeKind::double())) }),
+            MidiNote::BeatSizeHalve if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::BeatSize(BeatSizeKind::Resize(ResizeKind::halve())) }),
             MidiNote::BeatJump => {
                 let direction = Direction::from_bool(value == 0x00);
                 if self.shift_pressed {

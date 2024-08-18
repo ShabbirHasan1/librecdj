@@ -71,6 +71,20 @@ impl Unit {
             Unit::Time(time) => (*time * sample_rate as f32) as i64,
         }
     }
+
+    pub fn to_beats(&self, sample_rate: usize, bpm: Option<f32>) -> f32 {
+        match self {
+            Unit::Beat(beat) => *beat,
+            Unit::Sample(sample) => {
+                let one_beat_in_samples = sample_rate as f32 * 60.0 / bpm.unwrap_or(1.0);
+                *sample as f32 / one_beat_in_samples
+            }
+            Unit::Time(time) => {
+                let beats_per_second = bpm.unwrap_or(1.0) / 60.0;
+                time * beats_per_second
+            }
+        }
+    }
 }
 
 /// Generic container to specificy an absolute or relative Position.
@@ -222,5 +236,5 @@ pub enum BeatSizeKind {
         with_loop: bool,
     },
     SetLoop(Direction),
-    Set(f32),
+    Resize(ResizeKind),
 }
