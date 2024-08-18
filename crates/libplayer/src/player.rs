@@ -10,7 +10,8 @@ use crate::{
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
+    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
+    Unit,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -107,6 +108,7 @@ impl Player {
             state: PlayerState {
                 file_info: None,
                 tempo: 1.0,
+                beat_size: 4.0,
                 ..Default::default()
             },
             sample_loader: SampleLoader::new(),
@@ -505,10 +507,12 @@ impl Player {
 
                 match position {
                     Position::Absolute(position) => {
-                        self.state.playhead_samples = position.to_sample(sample_rate);
+                        self.state.playhead_samples =
+                            position.to_sample(sample_rate, self.state.initial_bpm());
                     }
                     Position::Relative(position) => {
-                        self.state.playhead_samples += position.to_sample(sample_rate);
+                        self.state.playhead_samples +=
+                            position.to_sample(sample_rate, self.state.initial_bpm());
                     }
                 }
             }
@@ -516,7 +520,8 @@ impl Player {
                 if let Some(position) = position {
                     if let Some(file_info) = self.state.file_info {
                         if let Some(true) = play {
-                            self.state.playhead_samples = position.to_sample(file_info.sample_rate);
+                            self.state.playhead_samples =
+                                position.to_sample(file_info.sample_rate, self.state.initial_bpm());
                         } else {
                             warn!("Unnecessairily passed position parameter on pause, ignoring");
                         }
@@ -611,7 +616,8 @@ impl Player {
                     };
                     if let Some(position) = position {
                         if let Some(file_info) = self.state.file_info {
-                            self.state.cue_pos = position.to_sample(file_info.sample_rate);
+                            self.state.cue_pos =
+                                position.to_sample(file_info.sample_rate, self.state.initial_bpm());
                         } else {
                             error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
                             self.state.cue_pos = self.state.playhead_samples;
@@ -732,13 +738,16 @@ impl Player {
                             length,
                             enabled,
                         } => {
-                            let loop_length_sample = length.to_sample(sample_rate);
+                            let loop_length_sample =
+                                length.to_sample(sample_rate, self.state.initial_bpm());
                             let (start, end) = if loop_length_sample > 0 {
-                                let start = position.to_sample(sample_rate);
-                                let end = start + length.to_sample(sample_rate);
+                                let start =
+                                    position.to_sample(sample_rate, self.state.initial_bpm());
+                                let end =
+                                    start + length.to_sample(sample_rate, self.state.initial_bpm());
                                 (start, end)
                             } else {
-                                let end = position.to_sample(sample_rate);
+                                let end = position.to_sample(sample_rate, self.state.initial_bpm());
                                 let start = end - loop_length_sample.abs();
                                 (start, end)
                             };
@@ -749,7 +758,8 @@ impl Player {
                             })
                         }
                         SetKind::Relative { length, enabled } => {
-                            let loop_length_sample = length.to_sample(sample_rate);
+                            let loop_length_sample =
+                                length.to_sample(sample_rate, self.state.initial_bpm());
                             let (start, end) = if loop_length_sample > 0 {
                                 let start = self.state.playhead_samples;
                                 let end = start.saturating_add(loop_length_sample);
@@ -783,6 +793,7 @@ impl Player {
                     }
                 }
                 LoopKind::Resize(resize_kind) => {
+                    let initial_bpm = self.state.initial_bpm();
                     if let Some(loop_state) = self.state.looping.as_mut() {
                         match resize_kind {
                             // TODO: Reposition playhead
@@ -800,7 +811,8 @@ impl Player {
                                     }
                                 };
 
-                                loop_state.end = loop_state.start + length.to_sample(sample_rate);
+                                loop_state.end =
+                                    loop_state.start + length.to_sample(sample_rate, initial_bpm);
                             }
                         }
                     } else {
@@ -815,7 +827,7 @@ impl Player {
                             return;
                         }
                     };
-                    let move_by_samples = move_by.to_sample(sample_rate);
+                    let move_by_samples = move_by.to_sample(sample_rate, self.state.initial_bpm());
                     if let Some(loop_state) = self.state.looping.as_mut() {
                         loop_state.start += move_by_samples;
                         loop_state.end += move_by_samples;
@@ -951,11 +963,32 @@ impl Player {
                 debug!("SetMetadata metadata={metadata:?}");
                 self.state.metadata = metadata;
             }
+            PlayerAction::BeatSize(beat_size_kind) => match beat_size_kind {
+                BeatSizeKind::Jump {
+                    direction,
+                    with_loop,
+                } => {
+                    let jump_beats = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
+                    if self.state.looping.is_some() && with_loop {
+                        self.apply_action(PlayerAction::Loop(LoopKind::Move(jump_beats)))
+                    } else {
+                        self.apply_action(PlayerAction::Seek(Position::Relative(jump_beats)))
+                    }
+                }
+                BeatSizeKind::Set(beat_size) => self.state.beat_size = beat_size,
+                BeatSizeKind::SetLoop(direction) => {
+                    let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
+                    self.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                        length,
+                        enabled: true,
+                    })))
+                }
+            },
         }
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
-        self.state = clone_player.state.clone();
+        self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
         self.resampler.set_tempo(self.state.tempo, false);

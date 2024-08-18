@@ -31,17 +31,17 @@ static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
 });
 
 impl DeckWidget {
-    pub fn new(app: &App, i: usize) -> Self {
-        let is_selected = app.backend.selected_deck() == i;
-        let deck = app.backend.state.decks[i].clone();
-        let beat = app.backend.state.beat[i];
-        let position = app.backend.state.positions[i];
+    pub fn new(app: &App, deck_index: usize) -> Self {
+        let is_selected = app.backend.selected_deck() == deck_index;
+        let deck = app.backend.state.decks[deck_index].clone();
+        let beat = app.backend.state.beat[deck_index];
+        let position = app.backend.state.positions[deck_index];
         let waveform_mode = app.backend.state.waveform_mode;
 
         DeckWidget {
             deck,
             is_selected,
-            deck_index: i,
+            deck_index,
             beat,
             position,
             waveform_mode,
@@ -120,11 +120,7 @@ impl DeckWidget {
                     })
                     .collect()
             } else if let WaveformMode::Zoom = mode {
-                let bpm = if self.deck.initial_bpm() <= 0.0 {
-                    128.0
-                } else {
-                    self.deck.initial_bpm()
-                };
+                let bpm = self.deck.player_state.initial_bpm().unwrap_or(128.0);
 
                 let summary_chunk_size: i64 = (waveform.sample_rate as f32
                     / waveform.window_size as f32
@@ -273,7 +269,7 @@ impl Widget for DeckWidget {
         buf.set_string(
             area.x + 4,
             area.y + 2,
-            format_beat_position_and_beat_size(self.position, self.deck.beat_size),
+            format_beat_position_and_beat_size(self.position, self.deck.player_state.beat_size),
             Style::default(),
         );
         let tempo = self.deck.player_state.tempo + self.deck.player_state.jogwheel_tempo;
@@ -313,10 +309,10 @@ impl Widget for DeckWidget {
 }
 
 pub fn format_deck_looping(deck: &Deck) -> String {
-    match deck.loop_length_beat() {
+    match deck.player_state.loop_length_beat() {
         None => "Loop: 00 OFF".to_string(),
         Some(loop_size_beat) => {
-            let enabled = deck.is_playhead_inside_enabled_loop();
+            let enabled = deck.player_state.is_playhead_inside_enabled_loop();
             format!(
                 "Loop: {:02} {}",
                 loop_size_beat,

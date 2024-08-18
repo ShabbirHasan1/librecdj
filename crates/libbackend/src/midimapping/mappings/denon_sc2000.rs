@@ -5,7 +5,7 @@ use crate::{
         midi_mapping::SendMidi, Midi, MidiMapping
     }
 };
-use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction};
+use libplayer::{BeatSizeKind::{Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -296,7 +296,10 @@ impl MidiMapping for DenonSC2000 {
                 if self.jog_search_accum.abs() < INTENSITY{
                     return Ok(());
                 }
-                audio_engine.command(Command::Backend(BackendAction::BeatJump(self.active_deck, (self.jog_search_accum / INTENSITY) as f32)));
+                audio_engine.command(Command::Player {
+                    deck_index: self.active_deck,
+                    time,
+                    player_action: PlayerAction::Seek(Relative(Unit::Beat((self.jog_search_accum / INTENSITY) as f32)))});
                 self.jog_search_accum = 0;
             }
             // Jogwheel tick
@@ -366,25 +369,30 @@ impl MidiMapping for DenonSC2000 {
                 });
                 self.force_led_update = true;
             },
-            MidiNote::BeatSizeDouble if status == 0x8  => audio_engine.command(Command::Backend(
-                BackendAction::BeatSize(self.active_deck, BeatSize::Double),
-            )),
-            MidiNote::BeatSizeHalve if status == 0x8  => audio_engine.command(Command::Backend(
-                BackendAction::BeatSize(self.active_deck, BeatSize::Halve),
-            )),
+            MidiNote::BeatSizeDouble if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::Loop(LoopKind::Resize(ResizeKind::double())) }),
+            MidiNote::BeatSizeHalve if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::Loop(LoopKind::Resize(ResizeKind::halve())) }),
             MidiNote::BeatJump => {
                 let direction = Direction::from_bool(value == 0x00);
                 if self.shift_pressed {
-                     audio_engine.command(Command::Backend(
-                        BackendAction::BeatJump(self.active_deck, direction.to_single_beat_f32()),
-                    ))
+                    audio_engine.command(Command::Player {
+                        deck_index: self.active_deck,
+                        time,
+                        player_action: PlayerAction::Seek(Relative(Unit::Beat(direction.to_single_beat_f32())))});
                 } else {
-                    audio_engine.command(Command::Backend(BackendAction::BeatSizeJump(self.active_deck, direction)))
+                    audio_engine.command(Command::Player {
+                        deck_index: self.active_deck,
+                        time,
+                        player_action: PlayerAction::BeatSize(Jump { direction, with_loop: true })});
                 }
             },
 
             MidiNote::SetLoop if value == 0x40 => {
-                audio_engine.command(Command::Backend(BackendAction::BeatSizeSetLoop(self.active_deck, Direction::from_bool(!self.shift_pressed))));
+                    audio_engine.command(Command::Player {
+                        deck_index: self.active_deck,
+                        time,
+                        player_action: 
+                            PlayerAction::BeatSize(SetLoop(Direction::from_bool(!self.shift_pressed)))
+                    });
                 self.force_led_update = true;
             }
             MidiNote::NextTrack if status == 0x8 => {
@@ -416,15 +424,23 @@ impl MidiMapping for DenonSC2000 {
             | MidiNote::HotCue6
             | MidiNote::HotCue7
             | MidiNote::HotCue8  if status == 0x8 => {
-                let loop_size = BeatSize::Absolute(match note {
+                let loop_size = match note {
                     MidiNote::HotCue1 | MidiNote::HotCue5 => LOOP_SIZES[0],
                     MidiNote::HotCue2 | MidiNote::HotCue6 => LOOP_SIZES[1],
                     MidiNote::HotCue3 | MidiNote::HotCue7 => LOOP_SIZES[2],
                     MidiNote::HotCue4 | MidiNote::HotCue8 => LOOP_SIZES[3],
                     _ => unreachable!()
+                };
+                let loop_size = Unit::Beat(loop_size * Direction::from_bool(!self.shift_pressed).to_sign_f32());
+                audio_engine.command(Command::Player {
+                    deck_index: self.active_deck,
+                    time,
+                    player_action: 
+                        PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                            length: loop_size,
+                            enabled: true,
+                        }))
                 });
-                audio_engine.command(BackendAction::BeatSize(self.active_deck, loop_size).into());
-                audio_engine.command(BackendAction::BeatSizeSetLoop(self.active_deck, Direction::from_bool(!self.shift_pressed)).into());
                 self.force_led_update = true;
             }
 
@@ -561,16 +577,11 @@ impl MidiMapping for DenonSC2000 {
         const LED_CUE7: u8 = 0x1D;
         const LED_CUE8: u8 = 0x20;
 
-        let loop_length_bpm = 
-            if let Some(loop_state) = active_deck.state.looping {
-                loop_state.len_beats(audio_engine.sample_rate(), active_deck.state.metadata.bpm)
-            } else {
-            -1.0
-        } as i32;
-        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[0] as i32), LED_CUE1);
-        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[1] as i32), LED_CUE2);
-        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[2] as i32), LED_CUE3);
-        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[3] as i32), LED_CUE4);
+        let loop_length_beat = active_deck.state.loop_length_beat().unwrap_or(0.0) as i32;
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_beat == LOOP_SIZES[0] as i32), LED_CUE1);
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_beat == LOOP_SIZES[1] as i32), LED_CUE2);
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_beat == LOOP_SIZES[2] as i32), LED_CUE3);
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_beat == LOOP_SIZES[3] as i32), LED_CUE4);
         send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE5);
         send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE6);
         send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE7);

@@ -7,6 +7,12 @@ use crate::state::PlayerStateMetadata;
 pub enum PlayerAction {
     /// Move/Seek the playhead to a specific position
     Seek(Position),
+
+    /// BeatSize is an alternative to Move/Seek with a settable size (beat_size)
+    /// which can optionally jump with the loop. This is similar to beat jump on
+    /// Traktor controllers.
+    BeatSize(BeatSizeKind),
+
     /// Cue the track
     Cue(CueKind, Option<Unit>),
     /// Put the player into reverse mode. This will make it play backwards.
@@ -44,12 +50,7 @@ pub enum Unit {
     /// Time unit in beats.
     /// As [`libplayer`] doesn't hold information about the bpm of the currently
     /// loaded song, you need to pass it with this unit.
-    Beat {
-        /// BPM of the currently loaded song
-        bpm: f32,
-        /// Amount of beats
-        beat: f32,
-    },
+    Beat(f32),
     /// Time unit in samples.
     // TODO: Is this in relation to the original sample rate of the
     /// loaded song? Or to the resampled?
@@ -60,10 +61,10 @@ pub enum Unit {
 }
 
 impl Unit {
-    pub fn to_sample(&self, sample_rate: usize) -> i64 {
+    pub fn to_sample(&self, sample_rate: usize, bpm: Option<f32>) -> i64 {
         match self {
-            Unit::Beat { beat, bpm } => {
-                let one_beat_in_samples = sample_rate as f32 * 60.0 / *bpm;
+            Unit::Beat(beat) => {
+                let one_beat_in_samples = sample_rate as f32 * 60.0 / bpm.unwrap_or(1.0);
                 (*beat * one_beat_in_samples) as i64
             }
             Unit::Sample(sample) => *sample,
@@ -80,11 +81,11 @@ pub enum Position {
 }
 
 impl Position {
-    pub fn from_absolute_beats(beat: f32, bpm: f32) -> Self {
-        Self::Absolute(Unit::Beat { beat, bpm })
+    pub fn from_absolute_beats(beat: f32) -> Self {
+        Self::Absolute(Unit::Beat(beat))
     }
-    pub fn from_relative_beats(beat: f32, bpm: f32) -> Self {
-        Self::Relative(Unit::Beat { beat, bpm })
+    pub fn from_relative_beats(beat: f32) -> Self {
+        Self::Relative(Unit::Beat(beat))
     }
     pub fn from_absolute_sample(sample: i64) -> Self {
         Self::Absolute(Unit::Sample(sample))
@@ -212,4 +213,14 @@ pub struct JogWheelKind {
     pub is_scratching: bool,
     pub interval: f64,
     pub direction_forward: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum BeatSizeKind {
+    Jump {
+        direction: Direction,
+        with_loop: bool,
+    },
+    SetLoop(Direction),
+    Set(f32),
 }

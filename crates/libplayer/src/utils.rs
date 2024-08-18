@@ -137,6 +137,7 @@ impl BeatPosition {
     }
 }
 
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
     use crate::utils::fill_buffer;

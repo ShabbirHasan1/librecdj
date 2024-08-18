@@ -104,72 +104,14 @@ pub struct Deck {
     pub player_state: PlayerState,
     pub waveform: Option<Waveform>,
     pub position: bool,
-
-    pub beat_size: f32,
 }
 
 impl Deck {
     pub fn with_deck_short(deck_short: char) -> Self {
         Deck {
             deck_short,
-            beat_size: 4.0,
             ..Default::default()
         }
-    }
-
-    pub fn playing(&self) -> bool {
-        self.player_state.play
-    }
-
-    pub fn loaded(&self) -> bool {
-        self.player_state.file_info.is_some()
-    }
-
-    pub fn bpm(&self) -> f32 {
-        self.initial_bpm() * self.tempo()
-    }
-
-    pub fn playhead_samples(&self) -> i64 {
-        self.player_state.playhead_samples
-    }
-
-    /// Returns true if the playhead is in between the start and end of an enabled loop
-    /// Or said otherwise: We are playing and looping
-    pub fn is_playhead_inside_enabled_loop(&self) -> bool {
-        match self.player_state.looping {
-            Some(loop_state) => {
-                loop_state.enabled && loop_state.is_playhead_in_loop(self.playhead_samples())
-            }
-            None => false,
-        }
-    }
-
-    pub fn loop_length_beat(&self) -> Option<f32> {
-        let loop_state = self.player_state.looping?;
-
-        let initial_sample_rate = self.initial_sample_rate()? as f32;
-        Some(loop_state.len_beats(initial_sample_rate, self.initial_bpm()))
-    }
-
-    pub fn initial_sample_rate(&self) -> Option<usize> {
-        self.player_state
-            .file_info
-            .map(|file_info| file_info.sample_rate)
-    }
-
-    pub fn initial_bpm(&self) -> f32 {
-        self.player_state.metadata.bpm
-    }
-
-    pub fn tempo(&self) -> f32 {
-        self.player_state.tempo
-    }
-
-    pub fn cue_position_secs(&self) -> Option<f64> {
-        // TODO: Why can we use initial_sample_rate here? Doesn't it need to be the actual sample rate?
-        self.initial_sample_rate().map(|initial_sample_rate| {
-            self.player_state.cue_pos as f64 / initial_sample_rate as f64
-        })
     }
 }
 

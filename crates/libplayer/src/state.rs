@@ -44,16 +44,16 @@ impl LoopState {
 
 #[derive(Clone, Debug, Default, Copy)]
 pub enum PitchBendRange {
-    ThreePercent,
     #[default]
     FivePercent,
     SevenPercent,
     TenPercent,
+    ThreePercent,
 }
 
 #[derive(Clone, Debug, Default, Copy)]
 pub struct PlayerStateMetadata {
-    pub bpm: f32,
+    pub bpm: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -71,17 +71,25 @@ pub struct PlayerState {
     /// Direction
     pub reverse: bool,
 
+    /// Are we playing?
     pub play: bool,
 
+    /// The CUE pos, on cue release we will jump back to here
     pub cue_pos: i64,
+    /// Are we cueing right now?
     pub cue: bool,
 
     /// loop
     pub looping: Option<LoopState>,
 
+    /// A settable size used for beat jumping/looping
+    /// TODO: Maybe there's a better name for this?
+    pub beat_size: f32,
+
     /// PitchBend Range
     pub pitch_bend_range: PitchBendRange,
 
+    /// Additional metadata. Right now only holds bpm
     pub metadata: PlayerStateMetadata,
 }
 
@@ -93,6 +101,15 @@ impl PlayerState {
         }
         Position::new_failed()
     }
+
+    pub fn playhead_samples(&self) -> i64 {
+        self.playhead_samples
+    }
+
+    pub fn playhead_secs(&self) -> Option<f64> {
+        Some(self.playhead_samples as f64 / self.initial_sample_rate()? as f64)
+    }
+
     /// Returns the total [`Duration`] of this audio file
     pub fn position(&self) -> Position {
         self._sample_pos_into_duration(self.playhead_samples)
@@ -103,6 +120,55 @@ impl PlayerState {
             return self._sample_pos_into_duration(file_info.count_samples as i64);
         }
         Position::new_failed()
+    }
+
+    pub fn initial_bpm(&self) -> Option<f32> {
+        self.metadata.bpm
+    }
+
+    pub fn bpm(&self) -> Option<f32> {
+        Some(self.initial_bpm()? * self.tempo())
+    }
+
+    pub fn playing(&self) -> bool {
+        self.play
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.file_info.is_some()
+    }
+
+    /// Returns true if the playhead is in between the start and end of an enabled loop
+    /// Or said otherwise: We are playing and looping
+    pub fn is_playhead_inside_enabled_loop(&self) -> bool {
+        match self.looping {
+            Some(loop_state) => {
+                loop_state.enabled && loop_state.is_playhead_in_loop(self.playhead_samples())
+            }
+            None => false,
+        }
+    }
+
+    pub fn loop_length_beat(&self) -> Option<f32> {
+        let loop_state = self.looping?;
+
+        let initial_sample_rate = self.initial_sample_rate()? as f32;
+        let initial_bpm = self.initial_bpm()?;
+        Some(loop_state.len_beats(initial_sample_rate, initial_bpm))
+    }
+
+    pub fn initial_sample_rate(&self) -> Option<usize> {
+        self.file_info.map(|file_info| file_info.sample_rate)
+    }
+
+    pub fn tempo(&self) -> f32 {
+        self.tempo
+    }
+
+    pub fn cue_position_secs(&self) -> Option<f64> {
+        // TODO: Why can we use initial_sample_rate here? Doesn't it need to be the actual sample rate?
+        self.initial_sample_rate()
+            .map(|initial_sample_rate| self.cue_pos as f64 / initial_sample_rate as f64)
     }
 }
 
