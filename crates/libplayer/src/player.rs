@@ -10,7 +10,8 @@ use crate::{
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
+    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
+    Unit,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -107,6 +108,7 @@ impl Player {
             state: PlayerState {
                 file_info: None,
                 tempo: 1.0,
+                beat_size: 4.0,
                 ..Default::default()
             },
             sample_loader: SampleLoader::new(),
@@ -961,11 +963,25 @@ impl Player {
                 debug!("SetMetadata metadata={metadata:?}");
                 self.state.metadata = metadata;
             }
+            PlayerAction::BeatSize(beat_size_kind) => match beat_size_kind {
+                BeatSizeKind::Jump {
+                    direction,
+                    with_loop,
+                } => {
+                    let jump_beats = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
+                    if self.state.looping.is_some() && with_loop {
+                        self.apply_action(PlayerAction::Loop(LoopKind::Move(jump_beats)))
+                    } else {
+                        self.apply_action(PlayerAction::Seek(Position::Relative(jump_beats)))
+                    }
+                }
+                BeatSizeKind::Set(beat_size) => self.state.beat_size = beat_size,
+            },
         }
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
-        self.state = clone_player.state.clone();
+        self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
         self.resampler.set_tempo(self.state.tempo, false);

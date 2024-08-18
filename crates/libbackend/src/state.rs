@@ -104,15 +104,12 @@ pub struct Deck {
     pub player_state: PlayerState,
     pub waveform: Option<Waveform>,
     pub position: bool,
-
-    pub beat_size: f32,
 }
 
 impl Deck {
     pub fn with_deck_short(deck_short: char) -> Self {
         Deck {
             deck_short,
-            beat_size: 4.0,
             ..Default::default()
         }
     }

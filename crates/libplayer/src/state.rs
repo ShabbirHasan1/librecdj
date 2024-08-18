@@ -44,11 +44,11 @@ impl LoopState {
 
 #[derive(Clone, Debug, Default, Copy)]
 pub enum PitchBendRange {
-    ThreePercent,
     #[default]
     FivePercent,
     SevenPercent,
     TenPercent,
+    ThreePercent,
 }
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -71,17 +71,25 @@ pub struct PlayerState {
     /// Direction
     pub reverse: bool,
 
+    /// Are we playing?
     pub play: bool,
 
+    /// The CUE pos, on cue release we will jump back to here
     pub cue_pos: i64,
+    /// Are we cueing right now?
     pub cue: bool,
 
     /// loop
     pub looping: Option<LoopState>,
 
+    /// A settable size used for beat jumping/looping
+    /// TODO: Maybe there's a better name for this?
+    pub beat_size: f32,
+
     /// PitchBend Range
     pub pitch_bend_range: PitchBendRange,
 
+    /// Additional metadata. Right now only holds bpm
     pub metadata: PlayerStateMetadata,
 }
 

@@ -5,7 +5,7 @@ use crate::{
         midi_mapping::SendMidi, Midi, MidiMapping
     }
 };
-use libplayer::{CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, ResizeKind, SetKind, Unit};
+use libplayer::{BeatSizeKind::Jump, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -299,7 +299,7 @@ impl MidiMapping for DenonSC2000 {
                 audio_engine.command(Command::Player {
                     deck_index: self.active_deck,
                     time,
-                    player_action: PlayerAction::Seek(libplayer::Position::Relative(Unit::Beat((self.jog_search_accum / INTENSITY) as f32)))});
+                    player_action: PlayerAction::Seek(Relative(Unit::Beat((self.jog_search_accum / INTENSITY) as f32)))});
                 self.jog_search_accum = 0;
             }
             // Jogwheel tick
@@ -377,9 +377,12 @@ impl MidiMapping for DenonSC2000 {
                     audio_engine.command(Command::Player {
                         deck_index: self.active_deck,
                         time,
-                        player_action: PlayerAction::Seek(libplayer::Position::Relative(Unit::Beat(direction.to_single_beat_f32())))});
+                        player_action: PlayerAction::Seek(Relative(Unit::Beat(direction.to_single_beat_f32())))});
                 } else {
-                    audio_engine.command(Command::Backend(BackendAction::BeatSizeJump(self.active_deck, direction)))
+                    audio_engine.command(Command::Player {
+                        deck_index: self.active_deck,
+                        time,
+                        player_action: PlayerAction::BeatSize(Jump { direction, with_loop: true })});
                 }
             },
 

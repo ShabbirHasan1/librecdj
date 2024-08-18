@@ -31,17 +31,17 @@ static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
 });
 
 impl DeckWidget {
-    pub fn new(app: &App, i: usize) -> Self {
-        let is_selected = app.backend.selected_deck() == i;
-        let deck = app.backend.state.decks[i].clone();
-        let beat = app.backend.state.beat[i];
-        let position = app.backend.state.positions[i];
+    pub fn new(app: &App, deck_index: usize) -> Self {
+        let is_selected = app.backend.selected_deck() == deck_index;
+        let deck = app.backend.state.decks[deck_index].clone();
+        let beat = app.backend.state.beat[deck_index];
+        let position = app.backend.state.positions[deck_index];
         let waveform_mode = app.backend.state.waveform_mode;
 
         DeckWidget {
             deck,
             is_selected,
-            deck_index: i,
+            deck_index,
             beat,
             position,
             waveform_mode,
@@ -269,7 +269,7 @@ impl Widget for DeckWidget {
         buf.set_string(
             area.x + 4,
             area.y + 2,
-            format_beat_position_and_beat_size(self.position, self.deck.beat_size),
+            format_beat_position_and_beat_size(self.position, self.deck.player_state.beat_size),
             Style::default(),
         );
         let tempo = self.deck.player_state.tempo + self.deck.player_state.jogwheel_tempo;

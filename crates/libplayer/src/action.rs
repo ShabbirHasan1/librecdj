@@ -8,6 +8,11 @@ pub enum PlayerAction {
     /// Move/Seek the playhead to a specific position
     Seek(Position),
 
+    /// BeatSize is an alternative to Move/Seek with a settable size (beat_size)
+    /// which can optionally jump with the loop. This is similar to beat jump on
+    /// Traktor controllers.
+    BeatSize(BeatSizeKind),
+
     /// Cue the track
     Cue(CueKind, Option<Unit>),
     /// Put the player into reverse mode. This will make it play backwards.
@@ -208,4 +213,13 @@ pub struct JogWheelKind {
     pub is_scratching: bool,
     pub interval: f64,
     pub direction_forward: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum BeatSizeKind {
+    Jump {
+        direction: Direction,
+        with_loop: bool,
+    },
+    Set(f32),
 }

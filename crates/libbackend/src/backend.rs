@@ -35,7 +35,6 @@ pub enum BeatSize {
 pub enum BackendAction {
     SelectDeck(DeckIndex),
     WaveformMode(Option<WaveformMode>),
-    BeatSizeJump(DeckIndex, Direction),
 }
 
 /// Start and control the backend.
@@ -317,21 +316,6 @@ impl Backend {
                 self.state.waveform_mode = match waveform_mode {
                     Some(waveform_mode) => waveform_mode,
                     None => self.state.waveform_mode.toggle(),
-                }
-            }
-            BackendAction::BeatSizeJump(deck_index, direction) => {
-                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
-                let beat_size = deck.beat_size * direction.to_sign_f32();
-                if deck.player_state.looping.is_some() {
-                    self.deck_action(
-                        deck_index,
-                        PlayerAction::Loop(LoopKind::Move(Unit::Beat(beat_size))),
-                    );
-                } else {
-                    self.deck_action(
-                        deck_index,
-                        PlayerAction::Seek(Position::Relative(Unit::Beat(beat_size))),
-                    );
                 }
             }
         }
