@@ -505,10 +505,12 @@ impl Player {
 
                 match position {
                     Position::Absolute(position) => {
-                        self.state.playhead_samples = position.to_sample(sample_rate);
+                        self.state.playhead_samples =
+                            position.to_sample(sample_rate, self.state.initial_bpm());
                     }
                     Position::Relative(position) => {
-                        self.state.playhead_samples += position.to_sample(sample_rate);
+                        self.state.playhead_samples +=
+                            position.to_sample(sample_rate, self.state.initial_bpm());
                     }
                 }
             }
@@ -516,7 +518,8 @@ impl Player {
                 if let Some(position) = position {
                     if let Some(file_info) = self.state.file_info {
                         if let Some(true) = play {
-                            self.state.playhead_samples = position.to_sample(file_info.sample_rate);
+                            self.state.playhead_samples =
+                                position.to_sample(file_info.sample_rate, self.state.initial_bpm());
                         } else {
                             warn!("Unnecessairily passed position parameter on pause, ignoring");
                         }
@@ -611,7 +614,8 @@ impl Player {
                     };
                     if let Some(position) = position {
                         if let Some(file_info) = self.state.file_info {
-                            self.state.cue_pos = position.to_sample(file_info.sample_rate);
+                            self.state.cue_pos =
+                                position.to_sample(file_info.sample_rate, self.state.initial_bpm());
                         } else {
                             error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
                             self.state.cue_pos = self.state.playhead_samples;
@@ -732,13 +736,16 @@ impl Player {
                             length,
                             enabled,
                         } => {
-                            let loop_length_sample = length.to_sample(sample_rate);
+                            let loop_length_sample =
+                                length.to_sample(sample_rate, self.state.initial_bpm());
                             let (start, end) = if loop_length_sample > 0 {
-                                let start = position.to_sample(sample_rate);
-                                let end = start + length.to_sample(sample_rate);
+                                let start =
+                                    position.to_sample(sample_rate, self.state.initial_bpm());
+                                let end =
+                                    start + length.to_sample(sample_rate, self.state.initial_bpm());
                                 (start, end)
                             } else {
-                                let end = position.to_sample(sample_rate);
+                                let end = position.to_sample(sample_rate, self.state.initial_bpm());
                                 let start = end - loop_length_sample.abs();
                                 (start, end)
                             };
@@ -749,7 +756,8 @@ impl Player {
                             })
                         }
                         SetKind::Relative { length, enabled } => {
-                            let loop_length_sample = length.to_sample(sample_rate);
+                            let loop_length_sample =
+                                length.to_sample(sample_rate, self.state.initial_bpm());
                             let (start, end) = if loop_length_sample > 0 {
                                 let start = self.state.playhead_samples;
                                 let end = start.saturating_add(loop_length_sample);
@@ -783,6 +791,7 @@ impl Player {
                     }
                 }
                 LoopKind::Resize(resize_kind) => {
+                    let initial_bpm = self.state.initial_bpm();
                     if let Some(loop_state) = self.state.looping.as_mut() {
                         match resize_kind {
                             // TODO: Reposition playhead
@@ -800,7 +809,8 @@ impl Player {
                                     }
                                 };
 
-                                loop_state.end = loop_state.start + length.to_sample(sample_rate);
+                                loop_state.end =
+                                    loop_state.start + length.to_sample(sample_rate, initial_bpm);
                             }
                         }
                     } else {
@@ -815,7 +825,7 @@ impl Player {
                             return;
                         }
                     };
-                    let move_by_samples = move_by.to_sample(sample_rate);
+                    let move_by_samples = move_by.to_sample(sample_rate, self.state.initial_bpm());
                     if let Some(loop_state) = self.state.looping.as_mut() {
                         loop_state.start += move_by_samples;
                         loop_state.end += move_by_samples;

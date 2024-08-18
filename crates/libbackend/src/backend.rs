@@ -35,10 +35,7 @@ pub enum BeatSize {
 pub enum BackendAction {
     SelectDeck(DeckIndex),
     WaveformMode(Option<WaveformMode>),
-    BeatSize(DeckIndex, BeatSize),
     BeatSizeJump(DeckIndex, Direction),
-    BeatSizeSetLoop(DeckIndex, Direction),
-    BeatJump(DeckIndex, f32),
 }
 
 /// Start and control the backend.
@@ -164,23 +161,18 @@ impl Backend {
                     );
                     self.deck_action(deck_index, PlayerAction::Play(Some(play), None));
 
-                    let mut bpm = 0.0;
-                    if let Some(metadata) = metadata {
-                        bpm = metadata.bpm;
+                    if let Some(metadata) = &metadata {
+                        self.state.decks[deck_index].metadata = metadata.clone().into();
+                    }
+                    let bpm = metadata.map(|m| m.bpm);
+                    if let (Some(bpm), Some(sync_bpm)) = (bpm, sync_bpm) {
                         if bpm > 0.0 {
-                            if let Some(sync_bpm) = sync_bpm {
-                                let tempo = calculate_tempo_to_match_bpm(metadata.bpm, sync_bpm);
-                                self.deck_action(
-                                    deck_index,
-                                    PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)),
-                                );
-                                self.deck_action(
-                                    deck_index,
-                                    PlayerAction::SetMetadata(PlayerStateMetadata { bpm }),
-                                )
-                            }
+                            let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
+                            self.deck_action(
+                                deck_index,
+                                PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)),
+                            );
                         }
-                        self.state.decks[deck_index].metadata = metadata.into();
                     }
                     self.deck_action(
                         deck_index,
@@ -192,17 +184,13 @@ impl Backend {
 
         for i in 0..4 {
             let deck = &self.state.decks[i];
-            let bpm = deck.bpm();
-            let sample_rate = deck.initial_sample_rate();
-            let position_secs = if let Some(sample_rate) = sample_rate {
-                deck.player_state.playhead_samples as f64 / sample_rate as f64
-            } else {
-                0.0
-            };
-            self.state.beat[i].bpm = bpm as f32;
-            let cue_pos_secs = deck.cue_position_secs().unwrap_or(0.0);
+            let bpm = deck.player_state.bpm().unwrap_or(0.0);
+            let sample_rate = deck.player_state.initial_sample_rate();
+            let playhead_secs = deck.player_state.playhead_secs().unwrap_or(0.0);
+            self.state.beat[i].bpm = bpm;
+            let cue_pos_secs = deck.player_state.cue_position_secs().unwrap_or(0.0);
             self.state.positions[i] = BeatPosition {
-                position_secs,
+                position_secs: playhead_secs,
                 first_beat_secs: cue_pos_secs,
                 bpm: bpm as f64,
             }
@@ -219,15 +207,16 @@ impl Backend {
         let mut count_bpm = [(0.0, 0); 4];
 
         for i in 0..4 {
-            let is_playing = self.state.decks[i].playing();
+            let is_playing = self.state.decks[i].player_state.playing();
             if !is_playing {
                 continue;
             }
 
-            let bpm = self.state.decks[i].bpm();
-            if bpm == 0.0 {
-                continue;
-            }
+            let bpm = match self.state.decks[i].player_state.bpm() {
+                Some(bpm) => bpm,
+                None => continue,
+            };
+
             // We only want and need a precision of 2 decimal places
             let bpm = (bpm * 100.0).round();
             #[allow(clippy::needless_range_loop)]
@@ -251,8 +240,13 @@ impl Backend {
         };
 
         if main_bpm == 0.0 {
-            if let Some(first_loaded_deck) = self.state.decks.iter().find(|deck| deck.loaded()) {
-                first_loaded_deck.bpm()
+            if let Some(first_loaded_deck) = self
+                .state
+                .decks
+                .iter()
+                .find(|deck| deck.player_state.loaded())
+            {
+                first_loaded_deck.player_state.bpm().unwrap_or(0.0)
             } else {
                 0.0
             }
@@ -325,95 +319,40 @@ impl Backend {
                     None => self.state.waveform_mode.toggle(),
                 }
             }
-            BackendAction::BeatSize(deck_index, beat_size) => {
-                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
-                let bpm = deck.initial_bpm();
-                let beat = match beat_size {
-                    BeatSize::Absolute(beat_size) => beat_size,
-                    BeatSize::Double => deck.beat_size * 2.0,
-                    BeatSize::Halve => deck.beat_size * 0.5,
-                };
-                deck.beat_size = beat;
-                if deck.player_state.looping.is_some() {
-                    let resize_kind = match beat_size {
-                        BeatSize::Absolute(beat) => ResizeKind::Length(Unit::Beat { bpm, beat }),
-                        BeatSize::Double => ResizeKind::double(),
-                        BeatSize::Halve => ResizeKind::halve(),
-                    };
-                    self.deck_action(
-                        deck_index,
-                        PlayerAction::Loop(LoopKind::Resize(resize_kind)),
-                    );
-                }
-            }
             BackendAction::BeatSizeJump(deck_index, direction) => {
                 let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
-                let bpm = deck.initial_bpm();
                 let beat_size = deck.beat_size * direction.to_sign_f32();
                 if deck.player_state.looping.is_some() {
                     self.deck_action(
                         deck_index,
-                        PlayerAction::Loop(LoopKind::Move(Unit::Beat {
-                            bpm,
-                            beat: beat_size,
-                        })),
+                        PlayerAction::Loop(LoopKind::Move(Unit::Beat(beat_size))),
                     );
                 } else {
                     self.deck_action(
                         deck_index,
-                        PlayerAction::Seek(Position::Relative(Unit::Beat {
-                            bpm,
-                            beat: beat_size,
-                        })),
+                        PlayerAction::Seek(Position::Relative(Unit::Beat(beat_size))),
                     );
                 }
-            }
-            BackendAction::BeatSizeSetLoop(deck_index, direction) => {
-                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
-                let bpm = deck.initial_bpm();
-                let beat = match direction {
-                    Direction::Forward => deck.beat_size,
-                    Direction::Backward => deck.beat_size * -1.0,
-                };
-                self.deck_action(
-                    deck_index,
-                    PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
-                        length: Unit::Beat { bpm, beat },
-                        enabled: true,
-                    })),
-                );
-            }
-            BackendAction::BeatJump(deck_index, beat_size) => {
-                let deck = self.state.decks.get_mut(deck_index).ok_or(())?;
-                let bpm = deck.initial_bpm();
-                self.deck_action(
-                    deck_index,
-                    PlayerAction::Seek(Position::Relative(Unit::Beat {
-                        bpm,
-                        beat: beat_size,
-                    })),
-                );
             }
         }
         Ok(())
     }
 
     pub fn jump(&mut self, deck_index: usize, beat: f32) {
-        let bpm = self.state.decks[deck_index].initial_bpm();
-        if bpm > 0.0 {
+        let bpm = self.state.decks[deck_index].player_state.initial_bpm();
+        if bpm.is_some() {
             self.deck_action(
                 deck_index,
-                PlayerAction::Seek(Position::Relative(Unit::Beat { beat, bpm })),
+                PlayerAction::Seek(Position::Relative(Unit::Beat(beat))),
             );
         }
     }
 
     pub fn relative_loop(&mut self, deck_index: usize, beat: f32) {
-        let bpm = self.state.decks[deck_index].initial_bpm();
         self.deck_action(
             deck_index,
             PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
-                length: Unit::Beat { bpm, beat },
+                length: Unit::Beat(beat),
                 enabled: true,
             })),
         )
