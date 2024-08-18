@@ -25,9 +25,9 @@
      inkscape:document-units="mm"
      showborder="false"
      borderlayer="false"
-     inkscape:zoom="0.83189979"
-     inkscape:cx="333.57383"
-     inkscape:cy="141.24297"
+     inkscape:zoom="1.4942779"
+     inkscape:cx="298.80654"
+     inkscape:cy="554.44841"
      inkscape:window-width="1366"
      inkscape:window-height="740"
      inkscape:window-x="0"
@@ -122,12 +122,12 @@
        x="63.893845"
        y="-2.2775505" />
     <rect
-       style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.361969;stroke-linecap:round;stroke-dasharray:0.361969, 0.723939;stroke-dashoffset:0;stroke-opacity:1"
+       style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.371415;stroke-linecap:round;stroke-dasharray:0.371415, 0.742832;stroke-dashoffset:0;stroke-opacity:1"
        id="rect8"
-       width="163.6069"
-       height="158.52109"
-       x="73.098915"
-       y="12.443279"
+       width="163.60382"
+       height="166.90631"
+       x="73.100456"
+       y="11.062888"
        ry="0" />
     <rect
        style="fill:#fbc5f7;stroke-width:0.207926;stroke-linecap:round;stroke-dasharray:0.62378, 0.62378"
@@ -566,7 +566,7 @@
          id="tspan43">LibraryState</tspan></text>
     <g
        id="g49"
-       transform="translate(-27.874352,-9.304729)">
+       transform="translate(-27.874352,-5.2302183)">
       <rect
          style="fill:#84d09c;fill-opacity:1;stroke:#000000;stroke-width:0.125422;stroke-linecap:round;stroke-dasharray:0.125422, 0.376266;stroke-dashoffset:0;stroke-opacity:1"
          id="rect45"
@@ -589,14 +589,14 @@
     </g>
     <path
        style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-end:url(#ArrowWide)"
-       d="m 153.95364,150.52083 v 27.66522"
+       d="m 159.63456,150.52083 0,30.14249"
        id="path43"
        inkscape:connector-type="polyline"
        inkscape:connector-curvature="0"
        sodipodi:nodetypes="cc" />
     <path
        style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;marker-start:url(#marker8)"
-       d="m 160.31136,150.52083 v 27.66522"
+       d="m 153.27684,150.52083 v 30.14249"
        id="path44"
        inkscape:connector-type="polyline"
        inkscape:connector-curvature="0"
@@ -604,26 +604,38 @@
     <text
        xml:space="preserve"
        style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
-       x="-166.42274"
-       y="151.52835"
+       x="151.4176"
+       y="-160.85844"
        id="text44"
-       transform="rotate(-90)"><tspan
+       transform="rotate(90)"><tspan
          sodipodi:role="line"
          style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
-         x="-166.42274"
-         y="151.52835"
-         id="tspan44">State</tspan></text>
+         x="151.4176"
+         y="-160.85844"
+         id="tspan44">LibraryState</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
        x="155.68336"
-       y="-161.99783"
+       y="-148.96004"
        id="text45"
        transform="rotate(90)"><tspan
          sodipodi:role="line"
          style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
          x="155.68336"
-         y="-161.99783"
+         y="-148.96004"
          id="tspan45">Action</tspan></text>
+    <text
+       xml:space="preserve"
+       style="font-size:3.52777px;line-height:1;font-family:'DejaVu Sans Mono';-inkscape-font-specification:'DejaVu Sans Mono, Normal';letter-spacing:0.0661458px;fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.264999;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       x="151.44861"
+       y="-165.47392"
+       id="text4"
+       transform="rotate(90)"><tspan
+         sodipodi:role="line"
+         style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:0.265"
+         x="151.44861"
+         y="-165.47392"
+         id="tspan4">PlayerState</tspan></text>
   </g>
 </svg>
