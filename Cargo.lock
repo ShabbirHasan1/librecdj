@@ -2023,6 +2023,7 @@ dependencies = [
  "assert_no_alloc",
  "chrono",
  "crossbeam",
+ "libmetadata",
  "rtrb",
  "rubato",
  "symphonia",
