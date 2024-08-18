@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::{
-    audio_engine::{Command, AudioEngine}, backend::{BackendAction, BeatSize}, library::{LibraryAction, Position}, midimapping::{
+    audio_engine::{self, AudioEngine, Command}, backend::{BackendAction, BeatSize}, library::{LibraryAction, Position}, midimapping::{
         midi_mapping::SendMidi, Midi, MidiMapping
     }
 };
@@ -53,6 +53,9 @@ impl TryFrom<u8> for MidiNote {
         Self::from_u8(value).ok_or(format!("{:#x} is an unknown midi note", value))
     }
 }
+
+
+const LOOP_SIZES: [f32; 4] = [1.0, 2.0, 4.0, 16.0];
 
 pub struct LowPass {
     b: f64,
@@ -414,10 +417,10 @@ impl MidiMapping for DenonSC2000 {
             | MidiNote::HotCue7
             | MidiNote::HotCue8  if status == 0x8 => {
                 let loop_size = BeatSize::Absolute(match note {
-                    MidiNote::HotCue1 | MidiNote::HotCue5 => 1.0,
-                    MidiNote::HotCue2 | MidiNote::HotCue6 => 2.0,
-                    MidiNote::HotCue3 | MidiNote::HotCue7 => 4.0,
-                    MidiNote::HotCue4 | MidiNote::HotCue8 => 16.0,
+                    MidiNote::HotCue1 | MidiNote::HotCue5 => LOOP_SIZES[0],
+                    MidiNote::HotCue2 | MidiNote::HotCue6 => LOOP_SIZES[1],
+                    MidiNote::HotCue3 | MidiNote::HotCue7 => LOOP_SIZES[2],
+                    MidiNote::HotCue4 | MidiNote::HotCue8 => LOOP_SIZES[3],
                     _ => unreachable!()
                 });
                 audio_engine.command(BackendAction::BeatSize(self.active_deck, loop_size).into());
@@ -557,10 +560,17 @@ impl MidiMapping for DenonSC2000 {
         const LED_CUE6: u8 = 0x1B;
         const LED_CUE7: u8 = 0x1D;
         const LED_CUE8: u8 = 0x20;
-        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE1);
-        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE2);
-        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE3);
-        send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE4);
+
+        let loop_length_bpm = 
+            if let Some(loop_state) = active_deck.state.looping {
+                loop_state.len_beats(audio_engine.sample_rate(), active_deck.state.metadata.bpm)
+            } else {
+            -1.0
+        } as i32;
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[0] as i32), LED_CUE1);
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[1] as i32), LED_CUE2);
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[2] as i32), LED_CUE3);
+        send_midi_all_ch!(0xB, led_midi_note(loop_length_bpm == LOOP_SIZES[3] as i32), LED_CUE4);
         send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE5);
         send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE6);
         send_midi_all_ch!(0xB, led_midi_note(false), LED_CUE7);

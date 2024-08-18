@@ -59,7 +59,6 @@ pub enum GuiToAudioMessage {
 
 #[derive(Debug)]
 pub enum AudioEngineToGUIMessage {
-    MetadataChanged(usize, Metadata),
     PlayerStates([PlayerState; 4]),
     Waveform(usize, Waveform),
     LibraryAction(LibraryAction),

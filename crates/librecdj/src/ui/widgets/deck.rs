@@ -120,10 +120,10 @@ impl DeckWidget {
                     })
                     .collect()
             } else if let WaveformMode::Zoom = mode {
-                let bpm = if self.deck.metadata.bpm <= 0.0 {
+                let bpm = if self.deck.initial_bpm() <= 0.0 {
                     128.0
                 } else {
-                    self.deck.metadata.bpm
+                    self.deck.initial_bpm()
                 };
 
                 let summary_chunk_size: i64 = (waveform.sample_rate as f32
@@ -297,11 +297,7 @@ impl Widget for DeckWidget {
             Style::default(),
         );
 
-        let sample_rate = if let Some(file_info) = self.deck.player_state.file_info {
-            file_info.sample_rate
-        } else {
-            0
-        };
+        let sample_rate = self.deck.initial_sample_rate().unwrap_or(0);
         buf.set_string(
             area.x + 28,
             area.y + 1,

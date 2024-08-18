@@ -129,12 +129,25 @@ impl Deck {
         self.initial_bpm() * self.tempo()
     }
 
+    pub fn initial_sample_rate(&self) -> Option<usize> {
+        self.player_state
+            .file_info
+            .map(|file_info| file_info.sample_rate)
+    }
+
     pub fn initial_bpm(&self) -> f32 {
         self.player_state.metadata.bpm
     }
 
     pub fn tempo(&self) -> f32 {
         self.player_state.tempo
+    }
+
+    pub fn cue_position_secs(&self) -> Option<f64> {
+        // TODO: Why can we use initial_sample_rate here? Doesn't it need to be the actual sample rate?
+        self.initial_sample_rate().map(|initial_sample_rate| {
+            self.player_state.cue_pos as f64 / initial_sample_rate as f64
+        })
     }
 }
 

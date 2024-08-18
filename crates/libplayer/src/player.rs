@@ -947,7 +947,10 @@ impl Player {
                     _ => unreachable!(),
                 }
             }
-            PlayerAction::SetMetadata(metadata) => self.state.metadata = metadata,
+            PlayerAction::SetMetadata(metadata) => {
+                debug!("SetMetadata metadata={metadata:?}");
+                self.state.metadata = metadata;
+            }
         }
     }
 

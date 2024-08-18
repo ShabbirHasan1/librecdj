@@ -147,7 +147,6 @@ impl Library {
             let mut selected = 0;
             let mut is_playlist = false;
             let mut sections: M3USections = vec![];
-            fn load_audio_file() {}
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
