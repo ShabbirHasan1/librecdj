@@ -1,6 +1,7 @@
 use rtrb::{Consumer, Producer};
 use rubato::{
-    SincFixedOut, SincInterpolationParameters, SincInterpolationType, VecResampler, WindowFunction,
+    ResampleError, SincFixedOut, SincInterpolationParameters, SincInterpolationType, VecResampler,
+    WindowFunction,
 };
 use std::time::{Duration, SystemTime};
 
@@ -154,7 +155,7 @@ impl Resampler {
 
                 // Request new resampler in case current one doesn't fit
                 // Also returns with Err
-                if chunk_size != resampler_pack.resampler.output_frames_next() {
+                if !resampler_pack.is_fitting(sample_rate_in, sample_rate_out, chunk_size) {
                     log_error!(
                         self.send_request.push(Request {
                             sample_rate_in,
@@ -216,6 +217,9 @@ pub type ResamplerResult = Result<(usize, usize), ()>;
 /// might be unneccessary and we can just send SincFixedOut around
 pub struct ResamplerPack {
     resampler: SincFixedOut<f32>,
+    sample_rate_in: usize,
+    sample_rate_out: usize,
+    chunk_size: usize,
 }
 
 impl ResamplerPack {
@@ -229,7 +233,35 @@ impl ResamplerPack {
         )
         .unwrap();
 
-        Self { resampler }
+        Self {
+            resampler,
+            sample_rate_in,
+            sample_rate_out,
+            chunk_size,
+        }
+    }
+
+    /// Check if this ResamplerPack still can properly resample
+    pub fn is_fitting(
+        &self,
+        sample_rate_in: usize,
+        sample_rate_out: usize,
+        chunk_size: usize,
+    ) -> bool {
+        chunk_size == self.resampler.output_frames_next()
+            // TODO: Maybe it's enough if we check if sample_rate_in / sample_rate_out == resampler.resample_ratio ?
+            && sample_rate_in == self.sample_rate_in()
+            && sample_rate_out == self.sample_rate_out()
+    }
+
+    pub fn sample_rate_in(&self) -> usize {
+        self.sample_rate_in
+    }
+    pub fn sample_rate_out(&self) -> usize {
+        self.sample_rate_out
+    }
+    pub fn chunk_size(&self) -> usize {
+        self.chunk_size
     }
 }
 
