@@ -159,11 +159,12 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
         sample_rate_out: usize,
+        frame_size: usize,
     ) -> Result<(), PlayerError> {
         let _span = span!(Level::TRACE, "libplayer");
         // debug!("proceed_and_fill_buffer()");
 
-        self.frame_size = buffer_left.len();
+        self.frame_size = frame_size;
         //trace!("frame_size: {}", frame_size);
 
         let position = self.state.playhead_samples;
@@ -230,7 +231,7 @@ impl Player {
             }
         };
 
-        self.process_play(
+        self.raw_player_process(
             position,
             input_frames_next,
             sample_rate_in,
@@ -266,8 +267,9 @@ impl Player {
         self.temp_buffer_a_right.resize(new_size, 0.0);
     }
 
+    /// This produces the unresampled samples of the player. Most [`PlayerCommand`] are taking effect in in here.
     #[allow(clippy::too_many_arguments)]
-    fn process_play(
+    fn raw_player_process(
         &mut self,
         position: i64,
         input_frames_next: usize,
@@ -1065,7 +1067,7 @@ mod test {
 
         player.apply_action(PlayerAction::Play(Some(true), None));
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         println!("{:?}", buffer_left);
@@ -1083,7 +1085,7 @@ mod test {
         }
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         // Second buffer shouldn't be ramped
@@ -1123,7 +1125,7 @@ mod test {
         })));
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         println!("{:?}", buffer_left);
@@ -1141,7 +1143,7 @@ mod test {
         }
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         // Second buffer shouldn't be ramped
@@ -1158,7 +1160,7 @@ mod test {
         println!("{:?}", buffer_left);
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         // Third buffer shouldn't be ramped
@@ -1195,7 +1197,7 @@ mod test {
         // Wait for file being loaded
         while player.state.file_info.is_none() {
             player
-                .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+                .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
                 .expect("proceed failed");
             std::thread::sleep(std::time::Duration::from_secs_f64(0.5));
         }
@@ -1210,7 +1212,7 @@ mod test {
 
         println!(" ");
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
         assert_eq!(player.state.playhead_samples, 420 + (BUFFER_SIZE as i64));
 
@@ -1221,7 +1223,7 @@ mod test {
             play: Some(false),
         });
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
         assert!(!player.state.play);
         assert!(player.state.playhead_samples == 0);
