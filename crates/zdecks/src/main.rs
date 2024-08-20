@@ -60,15 +60,9 @@ pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
     use egui_extras::{Column, TableBuilder};
     TableBuilder::new(ui)
         .column(Column::auto().resizable(true))
-        .column(Column::remainder())
-        .header(20.0, |mut header| {
-            header.col(|ui| {
-                ui.heading("Artist");
-            });
-            header.col(|ui| {
-                ui.heading("Title");
-            });
-        })
+        .column(Column::auto().resizable(true))
+        .column(Column::auto())
+        .column(Column::initial(2.0))
         .body(|mut body| {
             let row_height = 18.0;
             let library_state = &backend.state.library;
@@ -81,12 +75,14 @@ pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
                     artist: &str,
                     track_title: &str,
                 ) {
+                    row.col(|ui| {});
                     row.col(|ui| {
                         ui.label(artist);
                     });
                     row.col(|ui| {
                         ui.label(track_title);
                     });
+                    row.col(|ui| {});
                 }
                 match library_item {
                     libbackend::library::LibraryItem::Dir(dir_name) => {
