@@ -71,9 +71,9 @@ path-clean = "1.0"
 # time
 chrono = "0.4.38"
 
-eframe = { version="0.27.2", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false }
-egui_plot = "0.27.2"
-egui_extras = "0.27.2"
+eframe = { version="0.28.1", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false }
+egui_plot = "0.28.1"
+egui_extras = "0.28.1"
 
 backtrace = "0.3"
 

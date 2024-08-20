@@ -16,7 +16,7 @@ fn main() {
     eframe::run_native(
         "My egui App",
         native_options,
-        Box::new(|cc| Box::new(MyEguiApp::new(cc))),
+        Box::new(|cc| Ok(Box::new(MyEguiApp::new(cc)))),
     )
     .expect("Failed starting gui");
 }
@@ -58,45 +58,70 @@ impl eframe::App for MyEguiApp {
 
 pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
     use egui_extras::{Column, TableBuilder};
-    TableBuilder::new(ui)
-        .column(Column::auto().resizable(true))
-        .column(Column::auto().resizable(true))
-        .column(Column::auto())
-        .column(Column::initial(2.0))
-        .body(|mut body| {
-            let row_height = 18.0;
-            let library_state = &backend.state.library;
-            let num_rows = library_state.items.len();
-            body.rows(row_height, num_rows, |mut row| {
-                let row_index = row.index();
-                let library_item = &library_state.items[row_index];
-                pub fn render_library_item(
-                    row: &mut egui_extras::TableRow,
-                    artist: &str,
-                    track_title: &str,
-                ) {
-                    row.col(|ui| {});
-                    row.col(|ui| {
-                        ui.label(artist);
+    ui.with_layout(
+        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+        |ui| {
+            TableBuilder::new(ui)
+                .sense(egui::Sense::click())
+                .column(Column::auto().resizable(false))
+                .column(Column::auto().at_least(70.0))
+                .column(Column::auto())
+                .column(Column::auto())
+                .striped(true)
+                .body(|mut body| {
+                    let row_height = 18.0;
+                    let library_state = &backend.state.library;
+                    let num_rows = library_state.items.len();
+                    body.rows(row_height, num_rows, |mut row| {
+                        let row_index = row.index();
+                        let library_item = &library_state.items[row_index];
+                        enum ItemType {
+                            Dir,
+                            File,
+                            Section,
+                        }
+                        pub fn render_library_item(
+                            row: &mut egui_extras::TableRow,
+                            artist: &str,
+                            track_title: &str,
+                            item_type: ItemType,
+                        ) {
+                            row.col(|ui| {
+                                match item_type {
+                                    ItemType::Dir => ui.label("D"),
+                                    ItemType::File => ui.label("F"),
+                                    ItemType::Section => ui.label("S"),
+                                };
+                            });
+                            row.col(|ui| {
+                                ui.add(egui::Label::new(artist).extend());
+                            });
+                            row.col(|ui| {
+                                ui.label(track_title);
+                            });
+                            row.col(|ui| {
+                                ui.add(egui::Label::new("xxx"));
+                            });
+                        }
+
+                        match library_item {
+                            libbackend::library::LibraryItem::Dir(dir_name) => {
+                                render_library_item(&mut row, &dir_name, "", ItemType::Dir)
+                            }
+                            libbackend::library::LibraryItem::File {
+                                name,
+                                path,
+                                metadata,
+                            } => render_library_item(&mut row, &name, "", ItemType::File),
+                            libbackend::library::LibraryItem::Section { name } => {
+                                render_library_item(&mut row, &name, "", ItemType::Section)
+                            }
+                        }
+                        if row.response().clicked() {
+                            println!("clicked on {:?}", library_item);
+                        }
                     });
-                    row.col(|ui| {
-                        ui.label(track_title);
-                    });
-                    row.col(|ui| {});
-                }
-                match library_item {
-                    libbackend::library::LibraryItem::Dir(dir_name) => {
-                        render_library_item(&mut row, &dir_name, "")
-                    }
-                    libbackend::library::LibraryItem::File {
-                        name,
-                        path,
-                        metadata,
-                    } => render_library_item(&mut row, &name, ""),
-                    libbackend::library::LibraryItem::Section { name } => {
-                        render_library_item(&mut row, &name, "")
-                    }
-                }
-            });
-        });
+                });
+        },
+    );
 }
