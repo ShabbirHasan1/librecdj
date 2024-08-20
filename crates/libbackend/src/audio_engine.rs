@@ -165,7 +165,7 @@ impl AudioEngine {
                 .for_each(|d| d.command(time, command.clone())),
             AudioEngineCommand::CloneDeck { from, to } => {
                 let (from, to) = get_two_mut_references_of_slice(&mut self.decks, from, to);
-                to.clone_from_player(from);
+                to.clone_from_player(from).expect("Clone failed");
             }
         };
     }
