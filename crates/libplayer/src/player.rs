@@ -241,13 +241,6 @@ impl Player {
             buffer_right,
         );
 
-        // Apply any ramping
-        if let Some(ramping) = self.ramping.take() {
-            debug!("Applying ramping to buffer: {:?}", ramping);
-            ramping.apply(buffer_left);
-            ramping.apply(buffer_right);
-        }
-
         self.process_cleanup();
         Ok(())
     }
@@ -436,6 +429,12 @@ impl Player {
                     self.state.playhead_samples -= count_input_samples as i64;
                 }
             }
+        }
+        // Apply any ramping
+        if let Some(ramping) = self.ramping.take() {
+            debug!("Applying ramping to buffer: {:?}", ramping);
+            ramping.apply(buffer_left);
+            ramping.apply(buffer_right);
         }
     }
 
