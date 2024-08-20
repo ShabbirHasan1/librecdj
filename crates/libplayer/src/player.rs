@@ -2,7 +2,7 @@ use thiserror::Error;
 use tracing::{span, Instrument, Level};
 
 use crate::{
-    action::{Direction, Position, TempoKind},
+    command::{Direction, Position, TempoKind},
     constants::{MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     queue::Queue,
     ramping::Ramping,
@@ -10,7 +10,7 @@ use crate::{
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
+    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerCommand, PlayerEvent, ResizeKind, SetKind,
     Unit,
 };
 
@@ -488,17 +488,17 @@ impl Player {
         self.events.pop()
     }
 
-    /// Pushed an action with it's timestamp to the internal [`TimeQueue`]
-    pub fn action(&mut self, _time: u32, action: PlayerAction) {
-        self.apply_action(action);
+    /// Pushed an command with it's timestamp to the internal [`TimeQueue`]
+    pub fn command(&mut self, _time: u32, command: PlayerCommand) {
+        self.apply_command(command);
     }
 
-    /// Apply action. This changes the internal state to reflect whatever
-    /// this action needs.
-    fn apply_action(&mut self, action: PlayerAction) {
-        debug!("Processing {:?}", action);
-        match action {
-            PlayerAction::Seek(position) => {
+    /// Apply command. This changes the internal state to reflect whatever
+    /// this command needs.
+    fn apply_command(&mut self, command: PlayerCommand) {
+        debug!("Processing {:?}", command);
+        match command {
+            PlayerCommand::Seek(position) => {
                 let sample_rate = match self.state.file_info {
                     Some(file_info) => file_info.sample_rate,
                     None => {
@@ -518,7 +518,7 @@ impl Player {
                     }
                 }
             }
-            PlayerAction::Play(play, position) => {
+            PlayerCommand::Play(play, position) => {
                 if let Some(position) = position {
                     if let Some(file_info) = self.state.file_info {
                         if let Some(true) = play {
@@ -567,10 +567,10 @@ impl Player {
                     false => self.add_after_effect(AfterEffect::SetPlay(false)),
                 };
             }
-            PlayerAction::Reverse(reverse) => {
+            PlayerCommand::Reverse(reverse) => {
                 self.state.reverse = reverse;
             }
-            PlayerAction::Tempo(tempo_kind) => {
+            PlayerCommand::Tempo(tempo_kind) => {
                 match tempo_kind {
                     TempoKind::Absolute(tempo_absolute) => {
                         self.state.tempo = tempo_absolute;
@@ -584,7 +584,7 @@ impl Player {
                 }
                 self.set_tempo(self.state.tempo + self.state.jogwheel_tempo, true);
             }
-            PlayerAction::Load { path, play } => match self.sample_loader.load(path) {
+            PlayerCommand::Load { path, play } => match self.sample_loader.load(path) {
                 Ok(()) => {
                     self.ramping = Some(Ramping::Down);
                     self.add_after_effect(AfterEffect::SetPlayposition(0));
@@ -604,7 +604,7 @@ impl Player {
                     error!("Failed loading file to sample loader: {:?}", err)
                 }
             },
-            PlayerAction::Cue(cue_kind, position) => match cue_kind {
+            PlayerCommand::Cue(cue_kind, position) => match cue_kind {
                 CueKind::Press => {
                     if self.state.cue {
                         return;
@@ -663,7 +663,7 @@ impl Player {
                 },
             },
 
-            PlayerAction::Nudge(nudge_kind) => match nudge_kind {
+            PlayerCommand::Nudge(nudge_kind) => match nudge_kind {
                 NudgeKind::Enable {
                     direction,
                     tempo_playing,
@@ -725,7 +725,7 @@ impl Player {
                     }
                 }
             },
-            PlayerAction::Loop(loop_kind) => match loop_kind {
+            PlayerCommand::Loop(loop_kind) => match loop_kind {
                 LoopKind::Set(set_kind) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
@@ -838,8 +838,8 @@ impl Player {
                     self.state.playhead_samples += move_by_samples;
                 }
             },
-            PlayerAction::Slip(_, _) => todo!(),
-            PlayerAction::JogWheel(jogwheel) => {
+            PlayerCommand::Slip(_, _) => todo!(),
+            PlayerCommand::JogWheel(jogwheel) => {
                 macro_rules! set_absolute_jog_tempo {
                     ($ramp:expr) => {
                         self.state.reverse = !jogwheel.direction_forward;
@@ -961,20 +961,20 @@ impl Player {
                     _ => unreachable!(),
                 }
             }
-            PlayerAction::SetMetadata(metadata) => {
+            PlayerCommand::SetMetadata(metadata) => {
                 debug!("SetMetadata metadata={metadata:?}");
                 self.state.metadata = metadata;
             }
-            PlayerAction::BeatSize(beat_size_kind) => match beat_size_kind {
+            PlayerCommand::BeatSize(beat_size_kind) => match beat_size_kind {
                 BeatSizeKind::Jump {
                     direction,
                     with_loop,
                 } => {
                     let jump_beats = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
                     if self.state.looping.is_some() && with_loop {
-                        self.apply_action(PlayerAction::Loop(LoopKind::Move(jump_beats)))
+                        self.apply_command(PlayerCommand::Loop(LoopKind::Move(jump_beats)))
                     } else {
-                        self.apply_action(PlayerAction::Seek(Position::Relative(jump_beats)))
+                        self.apply_command(PlayerCommand::Seek(Position::Relative(jump_beats)))
                     }
                 }
                 BeatSizeKind::Resize(resize_kind) => {
@@ -991,12 +991,12 @@ impl Player {
                     };
                     self.state.beat_size = beat_size;
                     if self.state.looping.is_some() {
-                        self.apply_action(PlayerAction::Loop(LoopKind::Resize(resize_kind)));
+                        self.apply_command(PlayerCommand::Loop(LoopKind::Resize(resize_kind)));
                     }
                 }
                 BeatSizeKind::SetLoop(direction) => {
                     let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
-                    self.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                    self.apply_command(PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
                         length,
                         enabled: true,
                     })))
@@ -1045,7 +1045,7 @@ impl Player {
 #[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
-    use crate::{LoopKind, Player, PlayerAction, Position, SetKind, Unit};
+    use crate::{LoopKind, Player, PlayerCommand, Position, SetKind, Unit};
 
     use test_log::test;
     use wavegen::{wf, PeriodicFunction};
@@ -1065,7 +1065,7 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.apply_action(PlayerAction::Play(Some(true), None));
+        player.apply_command(PlayerCommand::Play(Some(true), None));
         player
             .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
@@ -1118,8 +1118,8 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.apply_action(PlayerAction::Play(Some(true), None));
-        player.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+        player.apply_command(PlayerCommand::Play(Some(true), None));
+        player.apply_command(PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
             length: Unit::Sample((BUFFER_SIZE * 3) as i64),
             enabled: true,
         })));
@@ -1189,7 +1189,7 @@ mod test {
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
         let mut player = Player::new();
-        player.apply_action(PlayerAction::Load {
+        player.apply_command(PlayerCommand::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(true),
         });
@@ -1204,10 +1204,10 @@ mod test {
         tracing::debug!("File loaded!");
 
         tracing::debug!("Playhead: {}", player.state.playhead_samples);
-        player.apply_action(PlayerAction::Play(Some(true), None));
+        player.apply_command(PlayerCommand::Play(Some(true), None));
 
         tracing::debug!("Seek to sample 420");
-        player.apply_action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
+        player.apply_command(PlayerCommand::Seek(Position::Absolute(Unit::Sample(420))));
         assert_eq!(player.state.playhead_samples, 420);
 
         println!(" ");
@@ -1218,7 +1218,7 @@ mod test {
 
         println!(" ");
         tracing::debug!("Load file again");
-        player.apply_action(PlayerAction::Load {
+        player.apply_command(PlayerCommand::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(false),
         });
