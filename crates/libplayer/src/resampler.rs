@@ -152,6 +152,9 @@ impl Resampler {
             Some(resampler_pack) => {
                 let chunk_size = wave_out[0].len();
 
+                rubato::Resampler::set_chunk_size(&mut resampler_pack.resampler, chunk_size)
+                    .expect("Failed resizing resampler");
+
                 // Request new resampler in case current one doesn't fit
                 // Also returns with Err
                 if chunk_size != resampler_pack.resampler.output_frames_next() {

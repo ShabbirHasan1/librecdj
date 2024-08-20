@@ -2997,9 +2997,8 @@ dependencies = [
 
 [[package]]
 name = "rubato"
-version = "0.14.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6dd52e80cfc21894deadf554a5673002938ae4625f7a283e536f9cf7c17b0d5"
+version = "0.16.0"
+source = "git+https://github.com/HEnquist/rubato.git?branch=resize#58c8d0737149d2af52c828887a03a8c61e04dcdc"
 dependencies = [
  "num-complex",
  "num-integer",
