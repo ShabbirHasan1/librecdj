@@ -1,10 +1,8 @@
-use libmetadata::Metadata;
-
 use crate::state::PlayerStateMetadata;
 
 /// Different ways to modify the [`crate::Player`]
 #[derive(Debug, Clone)]
-pub enum PlayerAction {
+pub enum PlayerCommand {
     /// Move/Seek the playhead to a specific position
     Seek(Position),
 
