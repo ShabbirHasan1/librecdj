@@ -1,6 +1,6 @@
 #[macro_use]
 mod macros;
-mod action;
+mod command;
 mod constants;
 pub mod csv_writer;
 mod event;
@@ -14,7 +14,7 @@ mod time_queue;
 mod units;
 mod utils;
 
-pub use action::*;
+pub use command::*;
 pub use event::*;
 pub use player::*;
 pub use state::{FileInfo, LoopState, PlayerState, PlayerStateMetadata};
