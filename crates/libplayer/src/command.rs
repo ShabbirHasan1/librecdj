@@ -107,7 +107,7 @@ impl Position {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum CueKind {
     /// This will set cue position and cue play the track
     Press,
@@ -183,7 +183,7 @@ implement_to_sign!(to_sign_f64, f64);
 implement_to_sign!(to_sign_i32, i32);
 implement_to_sign!(to_sign_i64, i64);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum ResizeKind {
     Multiply(f64),
     Length(Unit),
@@ -227,7 +227,7 @@ pub struct JogWheelKind {
     pub direction_forward: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum BeatSizeKind {
     Jump {
         direction: Direction,

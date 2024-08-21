@@ -1,3 +1,6 @@
+use std::collections::VecDeque;
+
+use rtrb::chunks;
 use thiserror::Error;
 use tracing::{span, Instrument, Level};
 
@@ -71,7 +74,10 @@ pub struct Player {
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
 
+    // Size of frame requested by audio host
     frame_size: usize,
+    // Size of currently processed audio chunk
+    chunk_size: usize,
 
     // If set this allows to linearly ramp up or down the
     // volume of the next buffer
@@ -87,6 +93,8 @@ pub struct Player {
     // at some point and probably switch to an rtrb.
     after_effects: Queue<AfterEffect, 16>,
     events: Queue<PlayerEvent, 16>,
+
+    command_queue: VecDeque<(usize, PlayerCommand)>,
 }
 
 impl Default for Player {
@@ -112,9 +120,10 @@ impl Player {
                 ..Default::default()
             },
             sample_loader: SampleLoader::new(),
-            resampler: Resampler::new(),
+            resampler: Resampler::default(),
 
             frame_size: 0,
+            chunk_size: 0,
             temp_buffer_a_left,
             temp_buffer_a_right,
 
@@ -125,6 +134,8 @@ impl Player {
 
             after_effects: Queue::new(),
             events: Queue::new(),
+
+            command_queue: VecDeque::with_capacity(32),
         }
     }
 
@@ -142,7 +153,7 @@ impl Player {
         let sample_loader = SampleLoader::from_samples(samples);
         player.sample_loader = sample_loader;
 
-        let resampler = Resampler::new_preallocated(sample_rate_in, sample_rate_out, chunk_size);
+        let resampler = Resampler::new(sample_rate_in as f64, sample_rate_out as f64, chunk_size);
         player.resampler = resampler;
         player.state.file_info = Some(FileInfo {
             sample_rate: sample_rate_in,
@@ -169,6 +180,78 @@ impl Player {
 
         let position = self.state.playhead_samples;
 
+        let mut wrote_already = false;
+        let mut start_pos = 0;
+        let mut end_pos = frame_size;
+        macro_rules! write_audio_samples {
+            () => {{
+                let chunk_size = end_pos - start_pos;
+                self.chunk_size = chunk_size;
+
+                self.raw_player_process(
+                    position,
+                    sample_rate_out,
+                    &mut buffer_left[start_pos..end_pos],
+                    &mut buffer_right[start_pos..end_pos],
+                );
+                wrote_already = true;
+            }};
+        };
+
+        loop {
+            let (time, command) = match self.command_queue.pop_back() {
+                Some(r) => r,
+                None => {
+                    // No more commands, so write last chunk
+                    end_pos = frame_size;
+                    write_audio_samples!();
+                    break;
+                }
+            };
+
+            if time != 0 && !wrote_already {
+                // First command is not at time 0 so we first need to write a good chunk
+                start_pos = 0;
+                end_pos = time - 1;
+                write_audio_samples!();
+            } else if time > start_pos {
+                end_pos = time - 1;
+                write_audio_samples!();
+            }
+            start_pos = time;
+
+            self.apply_command(command)
+        }
+        Ok(())
+    }
+
+    // This method should always be called before process_and_fill_buffer() returns
+    fn execute_all_after_effects(&mut self) {
+        // Execute all after effects
+        // debug!("Executing after effects: {:?}", self.after_effects);
+        while let Some(after_effect) = self.after_effects.pop() {
+            self.execute_after_effect(&after_effect);
+        }
+        // trace!("{:?}", self.after_effects);
+    }
+
+    // This is not real time safe, but as we call it in situations where can anyways not do
+    // anything we accept possible click sounds
+    fn resize_temp_buffers(&mut self, new_size: usize) {
+        self.temp_buffer_a_left.resize(new_size, 0.0);
+        self.temp_buffer_a_right.resize(new_size, 0.0);
+    }
+
+    /// This produces the unresampled samples of the player. Most [`PlayerCommand`] are taking effect in in here.
+    #[allow(clippy::too_many_arguments)]
+    fn raw_player_process(
+        &mut self,
+        position: i64,
+        sample_rate_out: usize,
+        buffer_left: &mut [f32],
+        buffer_right: &mut [f32],
+    ) {
+        let chunk_size = buffer_left.len();
         // Update the sample loader if needed
         if self.sample_loader.update() {
             debug!("Updating sample loader");
@@ -191,87 +274,34 @@ impl Player {
                 buffer_left.fill(0.0);
                 buffer_right.fill(0.0);
 
-                self.process_cleanup();
+                self.execute_all_after_effects();
                 // warn!("File not loaded yet, filled buffer with zeros. Returning.");
-                return Ok(());
+                return;
             }
         };
-
-        // Update the resampler
-        self.resampler.update();
 
         // We are not playing, so fill buffer with zeros and return
         if !self.state.play {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
-
-            self.process_cleanup();
             // warn!("state.play is false, filled buffer with zeros. Returning.");
-            return Ok(());
+            return;
         }
+
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_sample_rate(sample_rate_in as f64, sample_rate_out as f64)
+            .expect("Failed updating resampling ratio");
+
+        // Update resampler to currently used chunk_size
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_chunk_size(chunk_size)
+            .expect("Failed resizing chunk_size of resampler");
 
         // Check if resampler is ready and retrieve the needed sizes for our next frames
-        let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
-            Ok(result) => result,
-            Err(()) => {
-                // TODO: In theory it would be more clean to just fill the buffer with zeros and
-                // return. But for this we would need to move the logic of requesting a new resampler
-                // to resampler.frames_next()
-                self.resampler
-                    .process_into_buffer(
-                        sample_rate_in,
-                        sample_rate_out,
-                        self.frame_size,
-                        &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
-                        &mut [buffer_left, buffer_right],
-                    )
-                    .ok();
-                self.process_cleanup();
-                return Ok(());
-            }
-        };
+        let (input_frames_next, _output_frames_next) = self.resampler.frames_next();
 
-        self.raw_player_process(
-            position,
-            input_frames_next,
-            sample_rate_in,
-            sample_rate_out,
-            self.frame_size,
-            buffer_left,
-            buffer_right,
-        );
-
-        self.process_cleanup();
-        Ok(())
-    }
-
-    // This method should always be called before process_and_fill_buffer() returns
-    fn process_cleanup(&mut self) {
-        // Execute all after effects
-        // debug!("Executing after effects: {:?}", self.after_effects);
-        while let Some(after_effect) = self.after_effects.pop() {
-            self.execute_after_effect(&after_effect);
-        }
-        // trace!("{:?}", self.after_effects);
-    }
-
-    fn resize_temp_buffers(&mut self, new_size: usize) {
-        self.temp_buffer_a_left.resize(new_size, 0.0);
-        self.temp_buffer_a_right.resize(new_size, 0.0);
-    }
-
-    /// This produces the unresampled samples of the player. Most [`PlayerCommand`] are taking effect in in here.
-    #[allow(clippy::too_many_arguments)]
-    fn raw_player_process(
-        &mut self,
-        position: i64,
-        input_frames_next: usize,
-        sample_rate_in: usize,
-        sample_rate_out: usize,
-        frame_size: usize,
-        buffer_left: &mut [f32],
-        buffer_right: &mut [f32],
-    ) {
         // Make sure the requested frame size is smaller then our temp buffers
         if input_frames_next > self.temp_buffer_a_left.len() {
             error!("Requested bigger frame then our temp buffer can hold!!");
@@ -358,9 +388,6 @@ impl Player {
 
                 if let Ok((count_input_samples, _count_output_samples)) =
                     self.resampler.process_into_buffer(
-                        sample_rate_in,
-                        sample_rate_out,
-                        frame_size,
                         &[
                             &self.temp_buffer_a_left[..input_frames_next],
                             &self.temp_buffer_a_right[..input_frames_next],
@@ -418,9 +445,6 @@ impl Player {
                 // TODO: give output buffers better names
                 if let Ok((count_input_samples, _count_output_samples)) =
                     self.resampler.process_into_buffer(
-                        sample_rate_in,
-                        sample_rate_out,
-                        frame_size,
                         &[left_buffer, right_buffer],
                         &mut [buffer_left, buffer_right],
                     )
@@ -436,6 +460,7 @@ impl Player {
             ramping.apply(buffer_left);
             ramping.apply(buffer_right);
         }
+        self.execute_all_after_effects();
     }
 
     // Add an after effect to the after effects queue
@@ -480,7 +505,7 @@ impl Player {
         let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
         self.state.tempo = tempo;
 
-        self.resampler.set_tempo(tempo, ramp);
+        self.resampler.set_tempo(tempo as f64, ramp);
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
@@ -488,8 +513,8 @@ impl Player {
     }
 
     /// Pushed an command with it's timestamp to the internal [`TimeQueue`]
-    pub fn command(&mut self, _time: u32, command: PlayerCommand) {
-        self.apply_command(command);
+    pub fn command(&mut self, time: u32, command: PlayerCommand) {
+        self.command_queue.push_back((time as usize, command))
     }
 
     /// Apply command. This changes the internal state to reflect whatever
@@ -1008,7 +1033,7 @@ impl Player {
         self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo, false);
+        self.resampler.set_tempo(self.state.tempo as f64, false);
         Ok(())
     }
 
