@@ -82,7 +82,7 @@ impl JackProcessHandler {
                     .expect("Failed sending midi");
             };
             for midi in midi_in_port.iter(ps) {
-                let midi: Midi = jack_midi_to_midi(frame_count, midi);
+                let midi: Midi = jack_midi_to_midi(midi);
                 // audio_engine.on_midi(i, midi, &mut send_midi).unwrap()
                 let midi_mapping_index = i;
                 debug!(
@@ -296,13 +296,13 @@ pub fn jack_register_midi_ports(
     (ports_midi_in, ports_midi_out)
 }
 
-pub fn jack_midi_to_midi(frame: u32, jack_midi: jack::RawMidi<'_>) -> Midi {
+pub fn jack_midi_to_midi(jack_midi: jack::RawMidi<'_>) -> Midi {
     let len = std::cmp::min(MAX_MIDI, jack_midi.bytes.len());
     let mut data = [0; MAX_MIDI];
     data[..len].copy_from_slice(&jack_midi.bytes[..len]);
     Midi {
         len,
         data,
-        time: frame + jack_midi.time,
+        time: jack_midi.time,
     }
 }
