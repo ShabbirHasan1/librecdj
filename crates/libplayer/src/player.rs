@@ -209,6 +209,13 @@ impl Player {
                 }
             };
 
+            let time = if time > frame_size {
+                warn!("Received a time bigger then frame size, aligning it to current chunk");
+                start_pos
+            } else {
+                time
+            };
+
             if time != 0 && !wrote_already {
                 // First command is not at time 0 so we first need to write a good chunk
                 start_pos = 0;
