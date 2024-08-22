@@ -38,5 +38,12 @@
 ## Supported Hardware
 - Denon SC2000
 
+## How to run
+Make sure you have pipewire/jack installed and a rust compiler. Also i recommend using kitty as a terminal (or any terminal supporting key release events).
+
+```
+- git clone the repo
+- PEWIRE_QUANTUM=256 PLAYLISTS=/path/to/playlists LIBRARY=/path/to/your/music cargo run --release
+```
 ## Architecture
 ![](https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/architecture.svg)
