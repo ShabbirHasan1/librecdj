@@ -45,5 +45,21 @@ Make sure you have pipewire/jack installed and a rust compiler. Also i recommend
 - git clone the repo
 - PIPEWIRE_QUANTUM=256 PLAYLISTS=/path/to/playlists LIBRARY=/path/to/your/music cargo run --release
 ```
+## Keybindings
+- Arrow Keys => navigate library/file browser
+- Enter => Load track to current Deck
+- F1-F4 => Switch between Deck 1-4
+- q => Cue
+- w => Play
+- a,s,d,f => Nuding
+- y,x,c,v => Adjusting Pitch
+- i,o,p,ü,+ => Set loop starting at current playhead
+- I,O,P,Ü,* => Set loop endingt at current playhead
+- n,m,\,,.,- => Jump x beats forward
+- N,M,;,:,_ => Jump x beats backwards
+- Space => Switch waveform zoom
+- F10 => Debug logs
+- End => Exit program
+
 ## Architecture
 ![](https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/architecture.svg)
