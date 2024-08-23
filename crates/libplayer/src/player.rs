@@ -1,8 +1,7 @@
 use std::collections::VecDeque;
 
-use rtrb::chunks;
 use thiserror::Error;
-use tracing::{span, Instrument, Level};
+use tracing::{span, Level};
 
 use crate::{
     command::{Direction, Position, TempoKind},
@@ -63,6 +62,8 @@ pub enum PlayerError {
     SampleLoader(#[from] SampleLoaderError),
     #[error("Task queue of SampleLoader is full")]
     SampleLoaderTaskQueueFull,
+    #[error("Error with resampler: {0:?}")]
+    Resampler(#[from] rubato::ResampleError),
 }
 
 pub struct Player {
@@ -198,6 +199,12 @@ impl Player {
             }};
         };
 
+        // We iterate over the command queue and slice the frame.
+        // Imagine we have a queue with [(128, Command::A),(128, Command::B), (251, Command:C)]
+        // This would slice the frame into following parts:
+        // - 0..128
+        // - 128..251 apply Command::A & B
+        // - 251..frame_size Command::C
         loop {
             let (time, command) = match self.command_queue.pop_back() {
                 Some(r) => r,
@@ -230,16 +237,6 @@ impl Player {
             self.apply_command(command)
         }
         Ok(())
-    }
-
-    // This method should always be called before process_and_fill_buffer() returns
-    fn execute_all_after_effects(&mut self) {
-        // Execute all after effects
-        // debug!("Executing after effects: {:?}", self.after_effects);
-        while let Some(after_effect) = self.after_effects.pop() {
-            self.execute_after_effect(&after_effect);
-        }
-        // trace!("{:?}", self.after_effects);
     }
 
     // This is not real time safe, but as we call it in situations where can anyways not do
@@ -281,7 +278,7 @@ impl Player {
                 buffer_left.fill(0.0);
                 buffer_right.fill(0.0);
 
-                self.execute_all_after_effects();
+                self.apply_all_after_effects();
                 // warn!("File not loaded yet, filled buffer with zeros. Returning.");
                 return;
             }
@@ -291,6 +288,8 @@ impl Player {
         if !self.state.play {
             buffer_left.fill(0.0);
             buffer_right.fill(0.0);
+
+            self.apply_all_after_effects();
             // warn!("state.play is false, filled buffer with zeros. Returning.");
             return;
         }
@@ -467,10 +466,10 @@ impl Player {
             ramping.apply(buffer_left);
             ramping.apply(buffer_right);
         }
-        self.execute_all_after_effects();
+        self.apply_all_after_effects();
     }
 
-    // Add an after effect to the after effects queue
+    // Add an [`AfterEffect`] to the after effects queue
     fn add_after_effect(&mut self, effect: AfterEffect) {
         if let Err(_err) = self.after_effects.push(effect) {
             error!(
@@ -480,8 +479,18 @@ impl Player {
         }
     }
 
-    /// Executes an after effect
-    fn execute_after_effect(&mut self, effect: &AfterEffect) {
+    // This method should always be called after an audio slice got written
+    fn apply_all_after_effects(&mut self) {
+        // Execute all after effects
+        // debug!("Executing after effects: {:?}", self.after_effects);
+        while let Some(after_effect) = self.after_effects.pop() {
+            self.apply_after_effect(&after_effect);
+        }
+        // trace!("{:?}", self.after_effects);
+    }
+
+    /// Applies an [`AfterEffect`]
+    fn apply_after_effect(&mut self, effect: &AfterEffect) {
         match effect {
             // Stop happens always with one full buffer delay
             // So that we can properly ramp out
@@ -512,7 +521,10 @@ impl Player {
         let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
         self.state.tempo = tempo;
 
-        self.resampler.set_tempo(tempo as f64, ramp);
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_tempo(tempo as f64, ramp)
+            .expect("Failed applying tempo");
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
@@ -1040,7 +1052,7 @@ impl Player {
         self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo as f64, false);
+        self.resampler.set_tempo(self.state.tempo as f64, false)?;
         Ok(())
     }
 
