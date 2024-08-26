@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use rtrb::chunks;
 use thiserror::Error;
 use tracing::{span, Level};
 
@@ -179,18 +180,12 @@ impl Player {
         self.frame_size = frame_size;
         //trace!("frame_size: {}", frame_size);
 
-        let position = self.state.playhead_samples;
-
         let mut wrote_already = false;
         let mut start_pos = 0;
         let mut end_pos = frame_size;
         macro_rules! write_audio_samples {
             () => {{
-                let chunk_size = end_pos - start_pos;
-                self.chunk_size = chunk_size;
-
                 self.raw_player_process(
-                    position,
                     sample_rate_out,
                     &mut buffer_left[start_pos..end_pos],
                     &mut buffer_right[start_pos..end_pos],
@@ -206,7 +201,7 @@ impl Player {
         // - 128..251 apply Command::A & B
         // - 251..frame_size Command::C
         loop {
-            let (time, command) = match self.command_queue.pop_back() {
+            let (time, command) = match self.command_queue.pop_front() {
                 Some(r) => r,
                 None => {
                     // No more commands, so write last chunk
@@ -226,10 +221,10 @@ impl Player {
             if time != 0 && !wrote_already {
                 // First command is not at time 0 so we first need to write a good chunk
                 start_pos = 0;
-                end_pos = time - 1;
+                end_pos = time;
                 write_audio_samples!();
             } else if time > start_pos {
-                end_pos = time - 1;
+                end_pos = time;
                 write_audio_samples!();
             }
             start_pos = time;
@@ -250,12 +245,16 @@ impl Player {
     #[allow(clippy::too_many_arguments)]
     fn raw_player_process(
         &mut self,
-        position: i64,
         sample_rate_out: usize,
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
     ) {
         let chunk_size = buffer_left.len();
+        self.chunk_size = chunk_size;
+        if chunk_size == 0 {
+            return;
+        }
+
         // Update the sample loader if needed
         if self.sample_loader.update() {
             debug!("Updating sample loader");
@@ -321,6 +320,7 @@ impl Player {
 
         let mut force_set_playhead: Option<i64> = None;
 
+        let position = self.state.playhead_samples;
         match self.state.reverse {
             // Play track in normal play direction
             false => {
