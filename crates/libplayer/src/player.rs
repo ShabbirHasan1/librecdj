@@ -1,15 +1,13 @@
 use std::collections::VecDeque;
 
-use rtrb::chunks;
 use thiserror::Error;
 use tracing::{span, Level};
 
 use crate::{
     command::{Direction, Position, TempoKind},
-    constants::{MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     queue::Queue,
     ramping::Ramping,
-    resampler::Resampler,
+    resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},

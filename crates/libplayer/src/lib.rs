@@ -1,7 +1,6 @@
 #[macro_use]
 mod macros;
 mod command;
-mod constants;
 pub mod csv_writer;
 mod event;
 mod player;

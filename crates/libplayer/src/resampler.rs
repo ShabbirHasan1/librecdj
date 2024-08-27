@@ -1,14 +1,7 @@
-use rtrb::{Consumer, Producer};
 use rubato::{
     ResampleResult, SincFixedOut, SincInterpolationParameters, SincInterpolationType, VecResampler,
     WindowFunction,
 };
-use std::time::{Duration, SystemTime};
-
-use crate::constants::MIN_TEMPO_RATIO;
-
-/// Time to wait to try to receive another resampler Job
-pub const RESAMPLER_REQUEST_INTERVAL: Duration = Duration::from_millis(1000 / 30);
 
 pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationParameters {
     sinc_len: 256,
@@ -17,6 +10,10 @@ pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationP
     interpolation: SincInterpolationType::Cubic,
     window: WindowFunction::Hann2,
 };
+
+pub const MAX_CHUNK_SIZE: usize = 1024;
+pub const MIN_TEMPO_RATIO: f32 = 0.1;
+pub const MAX_TEMPO_RATIO: f32 = 2.0;
 
 pub type ResamplerResult<T> = Result<T, rubato::ResampleError>;
 
@@ -31,18 +28,18 @@ pub struct Resampler {
 }
 impl Default for Resampler {
     fn default() -> Self {
-        Self::new(48_000.0, 48_000.0, 1024)
+        Self::new(48_000.0, 48_000.0, MAX_CHUNK_SIZE)
     }
 }
 
 impl Resampler {
-    pub fn new(sample_rate_in: f64, sample_rate_out: f64, chunk_size: usize) -> Self {
+    pub fn new(sample_rate_in: f64, sample_rate_out: f64, max_chunk_size: usize) -> Self {
         #[allow(clippy::expect_used)]
         let rubato = SincFixedOut::<f32>::new(
             Self::calculate_resample_ratio(sample_rate_in, sample_rate_out, 1.0),
             (1.0 / MIN_TEMPO_RATIO) as f64,
             RESAMPLER_PARAMETERS,
-            chunk_size,
+            max_chunk_size,
             2,
         )
         .expect("Failed creating SincFixedOut resampler");
@@ -51,7 +48,7 @@ impl Resampler {
             sample_rate_in,
             sample_rate_out,
             tempo: 1.0,
-            chunk_size,
+            chunk_size: max_chunk_size,
         }
     }
 
