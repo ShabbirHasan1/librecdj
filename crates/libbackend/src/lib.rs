@@ -6,5 +6,6 @@ pub mod jack;
 pub mod library;
 pub mod midimapping;
 pub mod state;
+pub mod jogwheel;
 
 pub use libplayer;

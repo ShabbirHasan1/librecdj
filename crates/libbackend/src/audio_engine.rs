@@ -73,6 +73,11 @@ pub struct AudioEngine {
     /// In case [`AudioEngine::process`] got never called, the value is -1.0
     sample_rate: f32,
 
+    /// Stores the currently used sample_rate
+    /// This equals to last len of buffer a out l passed to [`AudioEngine::process`]
+    /// In case [`AudioEngine::process`] got never called, the value is 0
+    frame_size: usize,
+
     pub to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<AudioEngineCommand>,
 
@@ -126,6 +131,7 @@ impl AudioEngine {
             recv_job_result,
 
             sample_rate: -1.0,
+            frame_size: 0,
 
             frame_count: 0,
         }
@@ -177,6 +183,9 @@ impl AudioEngine {
     pub fn sample_rate(&self) -> f32 {
         self.sample_rate
     }
+    pub fn frame_size(&self) -> usize {
+        self.frame_size
+    }
 
     pub fn process(
         &mut self,
@@ -198,19 +207,19 @@ impl AudioEngine {
             buffers_out_interleaved;
 
         {
-            let frame_size = out_deck_a_l.len();
+            self.frame_size = out_deck_a_l.len();
             let decks = &mut self.decks;
             decks[0]
-                .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out, frame_size)
+                .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[1]
-                .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out, frame_size)
+                .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[2]
-                .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out, frame_size)
+                .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[3]
-                .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out, frame_size)
+                .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out, self.frame_size)
                 .expect("failed");
         }
 
