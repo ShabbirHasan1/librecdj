@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::{Bpm, HHMMSS};
+use crate::{Beats, Bpm, SampleRate, Samples, Seconds, HHMMSS};
 
 #[derive(Clone, Debug, Default, Copy)]
 pub struct FileInfo {
@@ -8,6 +8,16 @@ pub struct FileInfo {
     pub sample_rate: usize,
     /// Total count of samples
     pub count_samples: usize,
+}
+
+impl FileInfo {
+    pub fn sample_rate(&self) -> SampleRate {
+        SampleRate(self.sample_rate)
+    }
+
+    pub fn total_samples(&self) -> Samples {
+        Samples(self.count_samples as f32)
+    }
 }
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -21,24 +31,14 @@ pub struct LoopState {
 }
 
 impl LoopState {
-    pub fn duration_samples(&self) -> i64 {
-        self.end - self.start
-    }
-
-    /// Calculate the length of this loop in seconds
-    /// Attention: You need to pass the initial sample rate (aka file sample rate) to this method.
-    /// Start & End position are always at file sample rate
-    pub fn duration_secs(&self, initial_sample_rate: f32) -> f32 {
-        self.duration_samples() as f32 / initial_sample_rate
+    /// Return the length of this loop in [`Samples`]
+    /// Loops are always at File Sample Rate
+    pub fn duration(&self) -> Samples {
+        Samples((self.end - self.start) as f32)
     }
 
     pub fn is_playhead_in_loop(&self, playhead_samples: i64) -> bool {
         playhead_samples >= self.start && playhead_samples <= self.end
-    }
-
-    pub fn len_beats(&self, sample_rate: f32, bpm: f32) -> f32 {
-        let bpm = Bpm(bpm);
-        bpm.calculate_beat_length_from_duration(self.duration_secs(sample_rate))
     }
 }
 
@@ -122,12 +122,16 @@ impl PlayerState {
         Position::new_failed()
     }
 
-    pub fn initial_bpm(&self) -> Option<f32> {
-        self.metadata.bpm
+    pub fn initial_bpm(&self) -> Option<Bpm> {
+        self.metadata.bpm.map(Bpm)
     }
 
-    pub fn bpm(&self) -> Option<f32> {
-        Some(self.initial_bpm()? * self.tempo())
+    pub fn bpm(&self) -> Option<Bpm> {
+        Some(Bpm(self.initial_bpm()? * self.tempo()))
+    }
+
+    pub fn sample_rate(&self) -> Option<SampleRate> {
+        SampleRate(self.file_info?.sample_rate)
     }
 
     pub fn playing(&self) -> bool {
@@ -149,26 +153,33 @@ impl PlayerState {
         }
     }
 
-    pub fn loop_length_beat(&self) -> Option<f32> {
+    pub fn loop_length_beats(&self) -> Option<Beats> {
         let loop_state = self.looping?;
 
         let initial_sample_rate = self.initial_sample_rate()? as f32;
         let initial_bpm = self.initial_bpm()?;
-        Some(loop_state.len_beats(initial_sample_rate, initial_bpm))
+        Some(
+            loop_state
+                .duration()
+                .to_seconds(SampleRate(initial_sample_rate))
+                .to_beats(Bpm(initial_bpm)),
+        )
     }
 
-    pub fn initial_sample_rate(&self) -> Option<usize> {
-        self.file_info.map(|file_info| file_info.sample_rate)
+    pub fn initial_sample_rate(&self) -> Option<SampleRate> {
+        self.file_info
+            .map(|file_info| SampleRate(file_info.sample_rate as f32))
     }
 
     pub fn tempo(&self) -> f32 {
         self.tempo
     }
 
-    pub fn cue_position_secs(&self) -> Option<f64> {
-        // TODO: Why can we use initial_sample_rate here? Doesn't it need to be the actual sample rate?
+    pub fn cue_position_secs(&self) -> Option<Seconds> {
+        // Cue position is always at file_sample_rate
+        // Therefore we can easily convert it
         self.initial_sample_rate()
-            .map(|initial_sample_rate| self.cue_pos as f64 / initial_sample_rate as f64)
+            .map(|initial_sample_rate| Samples(self.cue_pos as f32).to_seconds(initial_sample_rate))
     }
 }
 

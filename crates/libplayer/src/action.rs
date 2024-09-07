@@ -1,6 +1,9 @@
 use libmetadata::Metadata;
 
-use crate::state::PlayerStateMetadata;
+use crate::{
+    state::PlayerStateMetadata,
+    units::{Position, Unit},
+};
 
 /// Different ways to modify the [`crate::Player`]
 #[derive(Debug, Clone)]
@@ -41,72 +44,6 @@ pub enum PlayerAction {
     Loop(LoopKind),
     JogWheel(JogWheelKind),
     SetMetadata(PlayerStateMetadata),
-}
-
-/// A generic time unit container.
-// TODO: Maybe TimeUnit is a better name?
-#[derive(Debug, Copy, Clone)]
-pub enum Unit {
-    /// Time unit in beats.
-    /// As [`libplayer`] doesn't hold information about the bpm of the currently
-    /// loaded song, you need to pass it with this unit.
-    Beat(f32),
-    /// Time unit in samples.
-    // TODO: Is this in relation to the original sample rate of the
-    /// loaded song? Or to the resampled?
-    Sample(i64),
-    /// Time unit in seconds
-    // TODO: Maybe Seconds is a better name?
-    Time(f32),
-}
-
-impl Unit {
-    pub fn to_sample(&self, sample_rate: usize, bpm: Option<f32>) -> i64 {
-        match self {
-            Unit::Beat(beat) => {
-                let one_beat_in_samples = sample_rate as f32 * 60.0 / bpm.unwrap_or(1.0);
-                (*beat * one_beat_in_samples) as i64
-            }
-            Unit::Sample(sample) => *sample,
-            Unit::Time(time) => (*time * sample_rate as f32) as i64,
-        }
-    }
-
-    pub fn to_beats(&self, sample_rate: usize, bpm: Option<f32>) -> f32 {
-        match self {
-            Unit::Beat(beat) => *beat,
-            Unit::Sample(sample) => {
-                let one_beat_in_samples = sample_rate as f32 * 60.0 / bpm.unwrap_or(1.0);
-                *sample as f32 / one_beat_in_samples
-            }
-            Unit::Time(time) => {
-                let beats_per_second = bpm.unwrap_or(1.0) / 60.0;
-                time * beats_per_second
-            }
-        }
-    }
-}
-
-/// Generic container to specificy an absolute or relative Position.
-#[derive(Debug, Copy, Clone)]
-pub enum Position {
-    Absolute(Unit),
-    Relative(Unit),
-}
-
-impl Position {
-    pub fn from_absolute_beats(beat: f32) -> Self {
-        Self::Absolute(Unit::Beat(beat))
-    }
-    pub fn from_relative_beats(beat: f32) -> Self {
-        Self::Relative(Unit::Beat(beat))
-    }
-    pub fn from_absolute_sample(sample: i64) -> Self {
-        Self::Absolute(Unit::Sample(sample))
-    }
-    pub fn from_relative_sample(sample: i64) -> Self {
-        Self::Relative(Unit::Sample(sample))
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -223,10 +160,14 @@ pub enum LoopKind {
 }
 
 #[derive(Debug, Clone)]
-pub struct JogWheelKind {
-    pub is_scratching: bool,
-    pub interval: f64,
-    pub direction_forward: bool,
+pub enum JogWheelKind {
+    Scratching(bool),
+    Tick {
+        tick: i64,
+        intervals_per_rev: i64,
+        ticks_per_second: f32,
+        rpm: f32,
+    },
 }
 
 #[derive(Debug, Clone)]
