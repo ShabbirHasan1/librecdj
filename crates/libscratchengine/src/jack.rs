@@ -135,7 +135,12 @@ impl JackBackend {
             out_a_r,
             midi_in,
             producer,
-            scratch_engine: ScratchEngine::new(0.8, jack_client.sample_rate()),
+            scratch_engine: ScratchEngine::new(
+                2000,
+                33.0 + 1.0 / 3.0,
+                jack_client.sample_rate() as f32,
+                1024,
+            ),
         };
 
         let async_client = jack_client.activate_async((), process_handler).unwrap();
