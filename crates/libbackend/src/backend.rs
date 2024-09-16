@@ -1,5 +1,6 @@
 use libplayer::{
-    BeatPosition, LoopKind, PlayerCommand, PlayerStateMetadata, Position, SetKind, TempoKind, Unit,
+    BeatPosition, LoopKind, PlayerCommand, PlayerStateMetadata, Position, SetKind, Tempo,
+    TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
 use std::{
@@ -167,7 +168,9 @@ impl Backend {
                             let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
                             self.deck_action(
                                 deck_index,
-                                PlayerCommand::Tempo(libplayer::TempoKind::Absolute(tempo)),
+                                PlayerCommand::Tempo(libplayer::TempoKind::Absolute(
+                                    tempo as Tempo,
+                                )),
                             );
                         }
                     }
@@ -277,7 +280,7 @@ impl Backend {
                 .send(AudioEngineCommand::Deck {
                     index,
                     time: 0,
-                    command: PlayerCommand::Tempo(TempoKind::Relative(value)),
+                    command: PlayerCommand::Tempo(TempoKind::Relative(value as Tempo)),
                 })
                 .expect("GUI to audio channel full!");
         } else {
@@ -285,7 +288,7 @@ impl Backend {
                 .send(AudioEngineCommand::AllDecks {
                     time: 0,
 
-                    command: PlayerCommand::Tempo(TempoKind::Percent(value)),
+                    command: PlayerCommand::Tempo(TempoKind::Percent(value as Tempo)),
                 })
                 .expect("GUI to audio channel full!");
         }

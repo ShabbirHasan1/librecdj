@@ -300,6 +300,12 @@ impl Library {
         });
     }
 
+    /// # Parameters
+    /// - selecetd_item - ...
+    /// - load - Option of the deck_index to load the audio to and if the song should immediatly start playing
+    /// load_audio_file(&library_item, Option::Some((12, true)), )
+    /// use ..::LibraryItem::Dir;
+    /// load_audio(&LibraryItem::Dir("test"), )
     fn load_audio_file(
         selected_item: &LibraryItem,
         load: Option<(usize, bool)>,

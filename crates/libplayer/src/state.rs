@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::{Bpm, HHMMSS};
+use crate::{Bpm, Tempo, HHMMSS};
 
 #[derive(Clone, Debug, Default, Copy)]
 pub struct FileInfo {
@@ -63,10 +63,10 @@ pub struct PlayerState {
     pub playhead_samples: i64,
 
     /// Tempo
-    pub tempo: f32,
+    pub tempo: f64,
 
     /// JogWheel tempo
-    pub jogwheel_tempo: f32,
+    pub jogwheel_tempo: f64,
 
     /// Direction
     pub reverse: bool,
@@ -127,7 +127,7 @@ impl PlayerState {
     }
 
     pub fn bpm(&self) -> Option<f32> {
-        Some(self.initial_bpm()? * self.tempo())
+        Some(self.initial_bpm()? * self.tempo() as f32)
     }
 
     pub fn playing(&self) -> bool {
@@ -161,7 +161,7 @@ impl PlayerState {
         self.file_info.map(|file_info| file_info.sample_rate)
     }
 
-    pub fn tempo(&self) -> f32 {
+    pub fn tempo(&self) -> Tempo {
         self.tempo
     }
 

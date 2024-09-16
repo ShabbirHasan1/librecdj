@@ -1,4 +1,4 @@
-use crate::state::PlayerStateMetadata;
+use crate::{jogwheel::calculate_time_advance_secs, state::PlayerStateMetadata};
 
 /// Different ways to modify the [`crate::Player`]
 #[derive(Debug, Clone)]
@@ -127,7 +127,7 @@ pub enum TempoKind {
     Percent(Tempo),
 }
 
-pub type Tempo = f32;
+pub type Tempo = f64;
 
 #[derive(Debug, Clone)]
 pub enum NudgeKind {
@@ -221,10 +221,19 @@ pub enum LoopKind {
 }
 
 #[derive(Debug, Clone)]
-pub struct JogWheelKind {
-    pub is_scratching: bool,
-    pub interval: f64,
-    pub direction_forward: bool,
+pub enum JogWheelKind {
+    /// This will speed up the deck so that it advances by x seconds over the defined chunk size
+    Advance { secs: f32 },
+    /// Is the jogwheel platter touched
+    Touch(bool),
+}
+
+impl JogWheelKind {
+    pub fn from_tick(tick: f32, ticks_per_round: u32, rpm: f32) -> Self {
+        Self::Advance {
+            secs: calculate_time_advance_secs(tick, ticks_per_round, rpm),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

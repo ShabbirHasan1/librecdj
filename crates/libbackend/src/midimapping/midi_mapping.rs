@@ -10,7 +10,9 @@ pub trait MidiMapping {
         audio_engine: &mut AudioEngine,
         send_midi: SendMidi<'_>,
         midi_in: Midi,
-    ) -> Result<(), String>;
-    fn before_process(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>);
-    fn after_process(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>);
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    fn before_process(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>) {}
+    fn after_process(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>) {}
 }

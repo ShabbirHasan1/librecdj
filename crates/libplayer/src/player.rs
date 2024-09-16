@@ -5,19 +5,20 @@ use tracing::{span, Level};
 
 use crate::{
     command::{Direction, Position, TempoKind},
+    jogwheel::{calculate_target_tempo, calculate_tempo_for_chunk_to_advance_secs},
     queue::Queue,
     ramping::Ramping,
     resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerCommand, PlayerEvent, ResizeKind, SetKind,
-    Unit,
+    BeatSizeKind, CueKind, JogWheelKind, LoopKind, NudgeKind, PlayerCommand, PlayerEvent,
+    ResizeKind, SetKind, Unit,
 };
 
 #[derive(Clone, Copy, Debug)]
 struct Nudging {
-    backup_tempo: f32,
+    backup_tempo: f64,
     backup_play: bool,
     backup_reverse: bool,
 }
@@ -25,7 +26,7 @@ struct Nudging {
 #[derive(Clone, Copy, Debug)]
 struct JogwheelState {
     pub is_scratch: bool,
-    pub backup_tempo: f32,
+    pub backup_tempo: f64,
     pub backup_play: bool,
     pub backup_reverse: bool,
 }
@@ -50,7 +51,7 @@ enum AfterEffect {
     SetCue(bool),
     SetLoopState(Option<LoopState>),
     SetIsNudging(Option<Nudging>),
-    SetTempo(f32),
+    SetTempo(f64),
     SetReverse(bool),
     UnsetJogwheelIsPlay(),
 }
@@ -513,20 +514,31 @@ impl Player {
         }
     }
 
-    /// Update the tempo in state and resampler
-    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
-        if tempo > MAX_TEMPO_RATIO {
-            warn!("Setting tempo greater then MAX_TEMPO_RATIO");
-        }
-        if tempo < MIN_TEMPO_RATIO {
-            warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
-        }
+    /// Update the tempo in [`Player::state`] and [`Player::resampler`]
+    pub fn set_tempo(&mut self, tempo: f64, ramp: bool) {
         let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
         self.state.tempo = tempo;
+        self.apply_resampler_tempo(ramp);
+    }
 
+    /// Update the tempo in [`Player::state`] and [`Player::resampler`]
+    pub fn set_jogwheel_tempo(&mut self, jogwheel_tempo: f64, ramp: bool) {
+        let jogwheel_tempo = jogwheel_tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
+        self.state.jogwheel_tempo = jogwheel_tempo;
+        self.apply_resampler_tempo(ramp);
+    }
+
+    pub fn apply_resampler_tempo(&mut self, ramp: bool) {
+        let total_tempo = self.state.tempo + self.state.jogwheel_tempo;
+        if total_tempo > MAX_TEMPO_RATIO {
+            warn!("Setting tempo greater then MAX_TEMPO_RATIO");
+        }
+        if total_tempo < MIN_TEMPO_RATIO {
+            warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
+        }
         #[allow(clippy::expect_used)]
         self.resampler
-            .set_tempo(tempo as f64, ramp)
+            .set_tempo(total_tempo, ramp)
             .expect("Failed applying tempo");
     }
 
@@ -890,128 +902,18 @@ impl Player {
                 }
             },
             PlayerCommand::Slip(_, _) => todo!(),
-            PlayerCommand::JogWheel(jogwheel) => {
-                macro_rules! set_absolute_jog_tempo {
-                    ($ramp:expr) => {
-                        self.state.reverse = !jogwheel.direction_forward;
-                        self.set_tempo(0.1 + jogwheel.interval.abs() as f32 * 128.0, $ramp)
-                    };
-                    () => {
-                        set_absolute_jog_tempo!(true)
-                    };
+            PlayerCommand::JogWheel(jogwheel_kind) => match jogwheel_kind {
+                JogWheelKind::Advance { secs } => {
+                    let current_jogwheel_tempo = self.state.jogwheel_tempo;
+                    let jogwheel_tempo = calculate_tempo_for_chunk_to_advance_secs(
+                        self.chunk_size as u32,
+                        current_jogwheel_tempo,
+                        secs,
+                    );
+                    self.set_jogwheel_tempo(jogwheel_tempo, true);
                 }
-                macro_rules! set_relative_jog_tempo {
-                    ($ramp:expr) => {
-                        let original_tempo = match self.is_jogwheel_play {
-                            Some(jogwheel) => jogwheel.backup_tempo,
-                            None => self.state.tempo,
-                        };
-                        self.set_tempo(original_tempo + jogwheel.interval as f32 * 16.0, $ramp)
-                    };
-                    () => {
-                        set_relative_jog_tempo!(true)
-                    };
-                }
-                match self.is_jogwheel_play {
-                    Some(_jogwheel_state) if jogwheel.interval == 0.0 && jogwheel.is_scratching => {
-                        debug!("Stop platter");
-                        self.ramping = Some(Ramping::Down);
-                        self.add_after_effect(AfterEffect::SetPlay(false));
-                    }
-                    Some(jogwheel_state) if jogwheel.interval == 0.0 && !jogwheel.is_scratching => {
-                        // Jogwheel stopped
-                        debug!("Stop platter2");
-                        if !jogwheel_state.backup_play {
-                            self.add_after_effect(AfterEffect::SetPlay(false));
-                            self.ramping = Some(Ramping::Down);
-                        } else if !self.state.play {
-                            self.ramping = Some(Ramping::Up);
-                            self.state.play = true;
-                        }
-                        self.state.reverse = jogwheel_state.backup_reverse;
-
-                        self.is_jogwheel_play = None;
-                        debug!("Joghweel stoopppiiit");
-
-                        self.add_after_effect(AfterEffect::SetTempo(jogwheel_state.backup_tempo));
-                    }
-                    Some(JogwheelState {
-                        ref mut is_scratch, ..
-                    }) if jogwheel.is_scratching => {
-                        debug!("Still scratching or just start scratching");
-                        *is_scratch = jogwheel.is_scratching;
-                        if !self.state.play {
-                            self.ramping = Some(Ramping::Up);
-                        }
-                        self.state.play = true;
-                        set_absolute_jog_tempo!(true);
-                    }
-                    Some(JogwheelState {
-                        is_scratch: true, ..
-                    }) if !jogwheel.is_scratching => {
-                        debug!("We are still scratching but scratching stopped. We just stay in scratch mode");
-                        set_absolute_jog_tempo!();
-                    }
-                    Some(JogwheelState {
-                        is_scratch: false,
-                        backup_play: false,
-                        ..
-                    }) => {
-                        // TODO: What exactly is the case we handling here?
-                        debug!("Just apply tempo");
-                        set_absolute_jog_tempo!(true);
-                    }
-                    Some(JogwheelState {
-                        is_scratch: false, ..
-                    }) if !jogwheel.is_scratching => {
-                        debug!("Just apply tempo2");
-                        set_relative_jog_tempo!(true);
-                    }
-                    None if self.state.play => {
-                        debug!("We are playing and now we get the first jog event");
-                        if jogwheel.is_scratching {
-                            // We are scratching so change the tempo to the absolute value
-                            self.is_jogwheel_play = Some(JogwheelState {
-                                is_scratch: true,
-                                backup_tempo: self.state.tempo,
-                                backup_play: self.state.play,
-                                backup_reverse: self.state.reverse,
-                            });
-                            // Also change the direction in case we have to
-                            if jogwheel.interval != 0.0 {
-                                set_absolute_jog_tempo!();
-                            } else {
-                                self.ramping = Some(Ramping::Down);
-                                self.add_after_effect(AfterEffect::SetPlay(false));
-                            }
-                        } else {
-                            // No scratching so just modulate the tempo
-                            self.is_jogwheel_play = Some(JogwheelState {
-                                is_scratch: false,
-                                backup_tempo: self.state.tempo,
-                                backup_play: self.state.play,
-                                backup_reverse: self.state.reverse,
-                            });
-                            set_relative_jog_tempo!(true);
-                        }
-                    }
-                    None if !self.state.play => {
-                        debug!("We are not playing and this is the first jog event");
-                        self.is_jogwheel_play = Some(JogwheelState {
-                            is_scratch: jogwheel.is_scratching,
-                            backup_tempo: self.state.tempo,
-                            backup_play: self.state.play,
-                            backup_reverse: self.state.reverse,
-                        });
-                        if jogwheel.interval != 0.0 {
-                            self.state.play = true;
-                            self.ramping = Some(Ramping::Up);
-                            set_absolute_jog_tempo!(false);
-                        }
-                    }
-                    _ => unreachable!(),
-                }
-            }
+                JogWheelKind::Touch(_) => todo!(),
+            },
             PlayerCommand::SetMetadata(metadata) => {
                 debug!("SetMetadata metadata={metadata:?}");
                 self.state.metadata = metadata;

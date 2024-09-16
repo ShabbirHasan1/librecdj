@@ -12,8 +12,8 @@ pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationP
 };
 
 pub const MAX_CHUNK_SIZE: usize = 1024;
-pub const MIN_TEMPO_RATIO: f32 = 0.1;
-pub const MAX_TEMPO_RATIO: f32 = 2.0;
+pub const MIN_TEMPO_RATIO: f64 = 0.1;
+pub const MAX_TEMPO_RATIO: f64 = 2.0;
 
 pub type ResamplerResult<T> = Result<T, rubato::ResampleError>;
 
