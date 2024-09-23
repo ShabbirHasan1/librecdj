@@ -1,11 +1,12 @@
 use std::time::Instant;
 
 use crate::{
-    audio_engine::{self, AudioEngine, Command}, backend::{BackendAction, BeatSize}, library::{LibraryAction, Position}, midimapping::{
+    audio_engine::{self, AudioEngine, AudioEngineCommand}, backend::{BackendCommand, BeatSize}, library::{LibraryAction, Position}, midimapping::{
         midi_mapping::SendMidi, Midi, MidiMapping
-    }
+    },
+    jogwheel::Jogwheel
 };
-use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerAction, Position::Relative, ResizeKind, SetKind, Unit};
+use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, SetKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -57,117 +58,12 @@ impl TryFrom<u8> for MidiNote {
 
 const LOOP_SIZES: [f32; 4] = [1.0, 2.0, 4.0, 16.0];
 
-pub struct LowPass {
-    b: f64,
-    y: f64,
-}
-impl LowPass {
-    pub fn new(decay: f64) -> Self {
-        Self {
-            b: 1.0 - decay,
-            y: 0.0,
-        }
-    }
-    pub fn reset(&mut self) {
-        self.y = 0.0;
-    }
 
-    pub fn insert(&mut self, x: f64) -> f64 {
-        self.y += self.b * (x - self.y);
-        self.y
-    }
-
-    pub fn value(&self) -> f64 {
-        self.y
-    }
-}
-pub struct ScratchEngine {
-    intervals_per_rev: i32,
-    rpm: f32,
-    filter: LowPass,
-    ramp: bool,
-
-    dx: f32,
-    ramp_factor: f32,
-
-    received_tick: bool,
-    direction_forward: bool,
-    is_scratching: bool,
-    last_tempo: f32,
-
-    
-
-    interval_collector: f64,
-}
-
-impl ScratchEngine {
-    pub fn new(intervals_per_rev: i32, rpm: f32, alpha: f32, beta: f32, ramp: bool) -> Self {
-        let intervals_per_second = (rpm * intervals_per_rev as f32) / 60.0;
-        let dx = 1.0 / intervals_per_second;
-        let ramp_factor = 0.001;
-
-        Self {
-            intervals_per_rev,
-            rpm,
-            filter: LowPass::new(0.2),
-            ramp,
-
-            dx,
-            ramp_factor,
-
-            received_tick: false,
-            direction_forward: true,
-            is_scratching: false,
-            last_tempo: 0.0,
-            interval_collector: 0.0,
-
-        }
-    }
-
-    pub fn set_scratching(&mut self, is_scratching: bool) {
-        self.is_scratching = is_scratching;
-        self.received_tick = true;
-    }
-
-    pub fn scratching(&self) -> bool {
-        self.is_scratching
-    }
-
-    pub fn tick(&mut self, _time: u32, interval: i32) {
-        let interval = interval as f64 / self.intervals_per_rev as f64;
-        self.direction_forward = interval >= 0.0;
-        self.interval_collector += self.filter.insert(interval);
-        self.received_tick = true;
-    }
-
-    /// Return the relative tempo change
-    pub fn process(&mut self) -> Option<(bool, f32)> {
-        self.interval_collector = 0.0;
-        if self.received_tick {
-            let relative_tempo_change = self.filter.value() as f32;
-            self.last_tempo = relative_tempo_change;
-
-            debug!("relative_tempo_change={relative_tempo_change}");
-            self.received_tick = false;
-            Some((self.direction_forward, self.last_tempo))
-        } else if self.last_tempo != 0.0 {
-            if self.filter.insert(self.last_tempo as f64 / 4.0_f64) < 0.0001 {
-                self.filter.reset();
-            }
-            let relative_tempo_change = self.filter.value() as f32;
-            self.last_tempo = relative_tempo_change;
-            self.direction_forward = true;
-            Some((self.direction_forward, self.last_tempo))
-        } else {
-            None
-        }
-    }
-}
 
 pub struct DenonSC2000 {
     last_db_led_update: Instant,
     max_db: [f32; 11],
-    scratch_engine: ScratchEngine,
+    jogwheel: Jogwheel,
     active_deck: usize,
 
     shift_pressed: bool,
@@ -184,12 +80,9 @@ impl DenonSC2000 {
         Self {
             last_db_led_update: Instant::now(),
             max_db: [-70.0; 11],
-            scratch_engine: ScratchEngine::new(
+            jogwheel: Jogwheel::new(
                 2048,
                 33.333,
-                1.0 / 512.0,
-                (1.0 / 512.0) / 1024.0,
-                true,
             ),
             active_deck: 0,
             shift_pressed: false,
@@ -238,18 +131,18 @@ impl MidiMapping for DenonSC2000 {
                 if let Some(last_tempo) = self.last_tempo {
                     let tempo_delta = last_tempo - value;
                     debug!("tempo delta = {tempo_delta}");
-                    let player_action =
-                        PlayerAction::Tempo(libplayer::TempoKind::Percent(tempo_delta));
+                    let player_command =
+                        PlayerCommand::Tempo(libplayer::TempoKind::Percent(tempo_delta));
                     if self.key_lock_pressed {
-                        audio_engine.command(Command::Player {
-                            deck_index: self.active_deck,
+                        audio_engine.command(AudioEngineCommand::Deck {
+                            index: self.active_deck,
                             time,
-                            player_action,
+                            command: player_command,
                         })
                     } else {
-                        audio_engine.command(Command::AllPlayer {
+                        audio_engine.command(AudioEngineCommand::AllDecks {
                             time,
-                            player_action,
+                            command: player_command,
                         });
                     }
                 }
@@ -267,10 +160,10 @@ impl MidiMapping for DenonSC2000 {
                 self.key_lock_pressed = value == 0x40;
             }
             MidiNote::Cue => {
-                audio_engine.command(Command::Player {
-                    deck_index: self.active_deck,
+                audio_engine.command(AudioEngineCommand::Deck {
+                    index: self.active_deck,
                     time,
-                    player_action: PlayerAction::Cue(
+                    command: PlayerCommand::Cue(
                         match is_press {
                             true => CueKind::Press,
                             false => CueKind::Release,
@@ -281,10 +174,10 @@ impl MidiMapping for DenonSC2000 {
                 self.force_led_update = true;
             }
             MidiNote::Play if is_press => {
-                audio_engine.command(Command::Player {
-                    deck_index: self.active_deck,
+                audio_engine.command(AudioEngineCommand::Deck {
+                    index: self.active_deck,
                     time,
-                    player_action: PlayerAction::Play(None, None),
+                    command: PlayerCommand::Play(None, None),
                 });
                 self.force_led_update = true;
             }
@@ -296,23 +189,23 @@ impl MidiMapping for DenonSC2000 {
                 if self.jog_search_accum.abs() < INTENSITY{
                     return Ok(());
                 }
-                audio_engine.command(Command::Player {
-                    deck_index: self.active_deck,
+                audio_engine.command(AudioEngineCommand::Deck {
+                    index: self.active_deck,
                     time,
-                    player_action: PlayerAction::Seek(Relative(Unit::Beat((self.jog_search_accum / INTENSITY) as f32)))});
+                    command: PlayerCommand::Seek(Relative(Unit::Beat((self.jog_search_accum / INTENSITY) as f32)))});
                 self.jog_search_accum = 0;
             }
             // Jogwheel tick
             MidiNote::JogWheel if !self.shift_pressed && status == 0xB => {
                 let interval = (value as i32) - 64;
-                self.scratch_engine.tick(time, interval);
+                self.jogwheel.tick(time, interval);
             }
             // Joghweel touch
             MidiNote::JogWheel if status == 0x8 => {
-                self.scratch_engine.set_scratching(false);
+                self.jogwheel.set_scratching(false);
             }
             MidiNote::JogWheel if !self.shift_pressed && status == 0x9 => {
-                self.scratch_engine.set_scratching(true);
+                self.jogwheel.set_scratching(true);
             }
             MidiNote::DeckChange => {
                 debug!("Changing active_deck to {channel}");
@@ -324,7 +217,7 @@ impl MidiMapping for DenonSC2000 {
                     _ => channel
                     
                 };
-                audio_engine.command(Command::Backend(BackendAction::SelectDeck(self.active_deck)));
+                audio_engine.command(AudioEngineCommand::Backend(BackendCommand::SelectDeck(self.active_deck)));
                 self.force_led_update = true;
             }
             MidiNote::SwitchDeck1
@@ -344,7 +237,7 @@ impl MidiMapping for DenonSC2000 {
                     MidiNote::SwitchDeck4 | MidiNote::TrackBrowse => 3,
                     _ => unreachable!(),
                 };
-                audio_engine.command(Command::Backend(BackendAction::SelectDeck(self.active_deck)));
+                audio_engine.command(AudioEngineCommand::Backend(BackendCommand::SelectDeck(self.active_deck)));
                 self.force_led_update = true;
             }
             MidiNote::TrackBrowse if status == 0xB => {
@@ -359,39 +252,39 @@ impl MidiMapping for DenonSC2000 {
             }.into()),
             MidiNote::Previous if status == 0x8 => audio_engine.command(LibraryAction::Back.into()),
             MidiNote::Browser if status == 0x8 => {
-                audio_engine.command(Command::Backend(BackendAction::WaveformMode(None)))
+                audio_engine.command(AudioEngineCommand::Backend(BackendCommand::WaveformMode(None)))
             }
             MidiNote::ToggleLoop if status == 0x8 => {
-                audio_engine.command(Command::Player {
-                    deck_index: self.active_deck,
+                audio_engine.command(AudioEngineCommand::Deck {
+                    index: self.active_deck,
                     time,
-                    player_action: PlayerAction::Loop(LoopKind::Enable(None)),
+                    command: PlayerCommand::Loop(LoopKind::Enable(None)),
                 });
                 self.force_led_update = true;
             },
-            MidiNote::BeatSizeDouble if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::BeatSize(BeatSizeKind::Resize(ResizeKind::double())) }),
-            MidiNote::BeatSizeHalve if status == 0x8  => audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: PlayerAction::BeatSize(BeatSizeKind::Resize(ResizeKind::halve())) }),
+            MidiNote::BeatSizeDouble if status == 0x8  => audio_engine.command(AudioEngineCommand::Deck { index: self.active_deck, time, command: PlayerCommand::BeatSize(BeatSizeKind::Resize(ResizeKind::double())) }),
+            MidiNote::BeatSizeHalve if status == 0x8  => audio_engine.command(AudioEngineCommand::Deck { index: self.active_deck, time, command: PlayerCommand::BeatSize(BeatSizeKind::Resize(ResizeKind::halve())) }),
             MidiNote::BeatJump => {
                 let direction = Direction::from_bool(value == 0x00);
                 if self.shift_pressed {
-                    audio_engine.command(Command::Player {
-                        deck_index: self.active_deck,
+                    audio_engine.command(AudioEngineCommand::Deck {
+                        index: self.active_deck,
                         time,
-                        player_action: PlayerAction::Seek(Relative(Unit::Beat(direction.to_single_beat_f32())))});
+                        command: PlayerCommand::Seek(Relative(Unit::Beat(direction.to_single_beat_f32())))});
                 } else {
-                    audio_engine.command(Command::Player {
-                        deck_index: self.active_deck,
+                    audio_engine.command(AudioEngineCommand::Deck {
+                        index: self.active_deck,
                         time,
-                        player_action: PlayerAction::BeatSize(Jump { direction, with_loop: true })});
+                        command: PlayerCommand::BeatSize(Jump { direction, with_loop: true })});
                 }
             },
 
             MidiNote::SetLoop if value == 0x40 => {
-                    audio_engine.command(Command::Player {
-                        deck_index: self.active_deck,
+                    audio_engine.command(AudioEngineCommand::Deck {
+                        index: self.active_deck,
                         time,
-                        player_action: 
-                            PlayerAction::BeatSize(SetLoop(Direction::from_bool(!self.shift_pressed)))
+                        command: 
+                            PlayerCommand::BeatSize(SetLoop(Direction::from_bool(!self.shift_pressed)))
                     });
                 self.force_led_update = true;
             }
@@ -432,11 +325,11 @@ impl MidiMapping for DenonSC2000 {
                     _ => unreachable!()
                 };
                 let loop_size = Unit::Beat(loop_size * Direction::from_bool(!self.shift_pressed).to_sign_f32());
-                audio_engine.command(Command::Player {
-                    deck_index: self.active_deck,
+                audio_engine.command(AudioEngineCommand::Deck {
+                    index: self.active_deck,
                     time,
-                    player_action: 
-                        PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                    command: 
+                        PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
                             length: loop_size,
                             enabled: true,
                         }))
@@ -447,8 +340,8 @@ impl MidiMapping for DenonSC2000 {
             MidiNote::PitchBendPlus | MidiNote::PitchBendMinus => {
                 self.force_led_update = true;
                 if status == 0x8 {
-                    audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: 
-                        PlayerAction::Nudge(NudgeKind::Disable),
+                    audio_engine.command(AudioEngineCommand::Deck { index: self.active_deck, time, command: 
+                        PlayerCommand::Nudge(NudgeKind::Disable),
                     });
                     return Ok(());                    
                 }
@@ -465,8 +358,8 @@ impl MidiMapping for DenonSC2000 {
                     } else {
                         0.2
                     };
-                audio_engine.command(Command::Player { deck_index: self.active_deck, time, player_action: 
-                    PlayerAction::Nudge(NudgeKind::Enable {
+                audio_engine.command(AudioEngineCommand::Deck { index: self.active_deck, time, command: 
+                    PlayerCommand::Nudge(NudgeKind::Enable {
                         direction,
                         tempo_playing,
                         tempo_paused,
@@ -484,12 +377,12 @@ impl MidiMapping for DenonSC2000 {
         audio_engine: &mut AudioEngine,
         _send_midi: SendMidi<'_>,
     ) {
-        if let Some((direction_forward, relative_tempo_change)) = self.scratch_engine.process() {
-            audio_engine.command(Command::Player {
-                deck_index: self.active_deck,
+        if let Some((direction_forward, relative_tempo_change)) = self.jogwheel.process(audio_engine.sample_rate(), audio_engine.frame_size()) {
+            audio_engine.command(AudioEngineCommand::Deck {
+                index: self.active_deck,
                 time: 0,
-                player_action: PlayerAction::JogWheel(JogWheelKind {
-                    is_scratching: self.scratch_engine.is_scratching,
+                command: PlayerCommand::JogWheel(JogWheelKind {
+                    is_scratching: self.jogwheel.scratching(),
                     interval: relative_tempo_change as f64,
                     direction_forward,
                 }),

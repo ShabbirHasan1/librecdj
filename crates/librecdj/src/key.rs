@@ -2,8 +2,8 @@ use std::{collections::HashMap, io, path::Path, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libbackend::{
-    backend::BackendAction,
-    libplayer::{CueKind, Direction, LoopKind, NudgeKind, PlayerAction},
+    backend::BackendCommand,
+    libplayer::{CueKind, Direction, LoopKind, NudgeKind, PlayerCommand},
     library::{add_to_m3u, LibraryAction, LibraryItem, Position},
     state::{
         AddToPlaylistState, DeletePlaylistItemState, JumpToSectionState, MainMenuState,
@@ -210,13 +210,13 @@ impl App {
             if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
                 self.backend.deck_action(
                     self.backend.selected_deck(),
-                    PlayerAction::Cue(CueKind::Reset, None),
+                    PlayerCommand::Cue(CueKind::Reset, None),
                 );
                 cont!();
             } else if key.code == KeyCode::Char('q') {
                 self.backend.deck_action(
                     self.backend.selected_deck(),
-                    PlayerAction::Cue(
+                    PlayerCommand::Cue(
                         if key.kind == KeyEventKind::Press {
                             CueKind::Press
                         } else {
@@ -234,7 +234,7 @@ impl App {
                 if key.kind == KeyEventKind::Release {
                     self.backend.deck_action(
                         self.backend.selected_deck(),
-                        PlayerAction::Nudge(NudgeKind::Disable),
+                        PlayerCommand::Nudge(NudgeKind::Disable),
                     );
                     cont!();
                 }
@@ -258,7 +258,7 @@ impl App {
                     };
                 self.backend.deck_action(
                     self.backend.selected_deck(),
-                    PlayerAction::Nudge(NudgeKind::Enable {
+                    PlayerCommand::Nudge(NudgeKind::Enable {
                         direction,
                         tempo_playing,
                         tempo_paused,
@@ -444,8 +444,10 @@ impl App {
                 }
                 KeyCode::Char('b') => self.backend.state.popup = PopupState::open_add_to_playlist(),
                 KeyCode::Char('w') => {
-                    self.backend
-                        .deck_action(self.backend.selected_deck(), PlayerAction::Play(None, None));
+                    self.backend.deck_action(
+                        self.backend.selected_deck(),
+                        PlayerCommand::Play(None, None),
+                    );
                 }
                 KeyCode::Char('u') => {
                     debug!("U: {:?}", key.state);
@@ -489,7 +491,7 @@ impl App {
                     .relative_loop(self.backend.selected_deck(), -16.0),
                 KeyCode::Char('´') => self.backend.deck_action(
                     self.backend.selected_deck(),
-                    PlayerAction::Loop(LoopKind::Enable(None)),
+                    PlayerCommand::Loop(LoopKind::Enable(None)),
                 ),
                 KeyCode::Char('m') => self.backend.jump(self.backend.selected_deck(), 1.0),
                 KeyCode::Char('M') => self.backend.jump(self.backend.selected_deck(), -1.0),
@@ -513,7 +515,7 @@ impl App {
                 }
                 KeyCode::Char(' ') => {
                     self.backend
-                        .backend_action(BackendAction::WaveformMode(None))
+                        .backend_action(BackendCommand::WaveformMode(None))
                         .expect("Error while changing waveform mode");
                 }
                 KeyCode::Char('g') => {

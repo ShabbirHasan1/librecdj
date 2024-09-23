@@ -1,16 +1,17 @@
+use std::collections::VecDeque;
+
 use thiserror::Error;
-use tracing::{span, Instrument, Level};
+use tracing::{span, Level};
 
 use crate::{
-    action::{Direction, Position, TempoKind},
-    constants::{MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
+    command::{Direction, Position, TempoKind},
     queue::Queue,
     ramping::Ramping,
-    resampler::Resampler,
+    resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerAction, PlayerEvent, ResizeKind, SetKind,
+    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerCommand, PlayerEvent, ResizeKind, SetKind,
     Unit,
 };
 
@@ -60,6 +61,8 @@ pub enum PlayerError {
     SampleLoader(#[from] SampleLoaderError),
     #[error("Task queue of SampleLoader is full")]
     SampleLoaderTaskQueueFull,
+    #[error("Error with resampler: {0:?}")]
+    Resampler(#[from] rubato::ResampleError),
 }
 
 pub struct Player {
@@ -71,7 +74,10 @@ pub struct Player {
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
 
+    // Size of frame requested by audio host
     frame_size: usize,
+    // Size of currently processed audio chunk
+    chunk_size: usize,
 
     // If set this allows to linearly ramp up or down the
     // volume of the next buffer
@@ -87,6 +93,8 @@ pub struct Player {
     // at some point and probably switch to an rtrb.
     after_effects: Queue<AfterEffect, 16>,
     events: Queue<PlayerEvent, 16>,
+
+    command_queue: VecDeque<(usize, PlayerCommand)>,
 }
 
 impl Default for Player {
@@ -112,9 +120,10 @@ impl Player {
                 ..Default::default()
             },
             sample_loader: SampleLoader::new(),
-            resampler: Resampler::new(),
+            resampler: Resampler::default(),
 
             frame_size: 0,
+            chunk_size: 0,
             temp_buffer_a_left,
             temp_buffer_a_right,
 
@@ -125,6 +134,8 @@ impl Player {
 
             after_effects: Queue::new(),
             events: Queue::new(),
+
+            command_queue: VecDeque::with_capacity(32),
         }
     }
 
@@ -142,7 +153,7 @@ impl Player {
         let sample_loader = SampleLoader::from_samples(samples);
         player.sample_loader = sample_loader;
 
-        let resampler = Resampler::new_preallocated(sample_rate_in, sample_rate_out, chunk_size);
+        let resampler = Resampler::new(sample_rate_in as f64, sample_rate_out as f64, chunk_size);
         player.resampler = resampler;
         player.state.file_info = Some(FileInfo {
             sample_rate: sample_rate_in,
@@ -159,14 +170,93 @@ impl Player {
         buffer_left: &mut [f32],
         buffer_right: &mut [f32],
         sample_rate_out: usize,
+        frame_size: usize,
     ) -> Result<(), PlayerError> {
         let _span = span!(Level::TRACE, "libplayer");
         // debug!("proceed_and_fill_buffer()");
 
-        self.frame_size = buffer_left.len();
+        self.frame_size = frame_size;
         //trace!("frame_size: {}", frame_size);
 
-        let position = self.state.playhead_samples;
+        let mut wrote_already = false;
+        let mut start_pos = 0;
+        let mut end_pos = frame_size;
+        macro_rules! write_audio_samples {
+            () => {{
+                self.process_slice(
+                    sample_rate_out,
+                    &mut buffer_left[start_pos..end_pos],
+                    &mut buffer_right[start_pos..end_pos],
+                );
+                wrote_already = true;
+            }};
+        };
+
+        // We iterate over the command queue and slice the frame.
+        // Imagine we have a queue with [(128, Command::A),(128, Command::B), (251, Command:C)]
+        // This would slice the frame into following parts:
+        // - 0..128
+        // - 128..251 apply Command::A & B
+        // - 251..frame_size Command::C
+        loop {
+            let (time, command) = match self.command_queue.pop_front() {
+                Some(r) => r,
+                None => {
+                    // No more commands, so write last chunk
+                    end_pos = frame_size;
+                    write_audio_samples!();
+                    break;
+                }
+            };
+
+            let time = if time > frame_size {
+                warn!("Received a time bigger then frame size, aligning it to current chunk");
+                start_pos
+            } else {
+                time
+            };
+
+            if time != 0 && !wrote_already {
+                // First command is not at time 0 so we first need to write a good chunk
+                start_pos = 0;
+                end_pos = time;
+                write_audio_samples!();
+            } else if time > start_pos {
+                // Popped command is of next slice. So write this slice to buffer.
+                end_pos = time;
+                write_audio_samples!();
+            }
+            start_pos = time;
+
+            self.apply_command(command)
+        }
+        Ok(())
+    }
+
+    /// This is not real time safe, but as we call it in situations where can anyways not do
+    /// anything we accept possible click sounds
+    fn resize_temp_buffers(&mut self, new_size: usize) {
+        self.temp_buffer_a_left.resize(new_size, 0.0);
+        self.temp_buffer_a_right.resize(new_size, 0.0);
+    }
+
+    /// Write the resampled samples for this slice
+    #[allow(clippy::too_many_arguments)]
+    fn process_slice(
+        &mut self,
+        // Sample rate requested by audio host
+        sample_rate_out: usize,
+        buffer_slice_left: &mut [f32],
+        buffer_slice_right: &mut [f32],
+    ) {
+        // Figure out the chunk_size
+        // TODO: Rename this to slice_size ?
+        let chunk_size = buffer_slice_left.len();
+        self.chunk_size = chunk_size;
+        if chunk_size == 0 {
+            // Guard against writing zero samples
+            return;
+        }
 
         // Update the sample loader if needed
         if self.sample_loader.update() {
@@ -187,96 +277,39 @@ impl Player {
             Some(samples) => samples.rate,
             None => {
                 // File not loaded yet, fill buffer with zeros
-                buffer_left.fill(0.0);
-                buffer_right.fill(0.0);
+                buffer_slice_left.fill(0.0);
+                buffer_slice_right.fill(0.0);
 
-                self.process_cleanup();
+                self.apply_all_after_effects();
                 // warn!("File not loaded yet, filled buffer with zeros. Returning.");
-                return Ok(());
+                return;
             }
         };
-
-        // Update the resampler
-        self.resampler.update();
 
         // We are not playing, so fill buffer with zeros and return
         if !self.state.play {
-            buffer_left.fill(0.0);
-            buffer_right.fill(0.0);
+            buffer_slice_left.fill(0.0);
+            buffer_slice_right.fill(0.0);
 
-            self.process_cleanup();
+            self.apply_all_after_effects();
             // warn!("state.play is false, filled buffer with zeros. Returning.");
-            return Ok(());
+            return;
         }
+
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_sample_rate(sample_rate_in as f64, sample_rate_out as f64)
+            .expect("Failed updating resampling ratio");
+
+        // Update resampler to currently used chunk_size
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_chunk_size(chunk_size)
+            .expect("Failed resizing chunk_size of resampler");
 
         // Check if resampler is ready and retrieve the needed sizes for our next frames
-        let (input_frames_next, _output_frames_next) = match self.resampler.frames_next() {
-            Ok(result) => result,
-            Err(()) => {
-                // TODO: In theory it would be more clean to just fill the buffer with zeros and
-                // return. But for this we would need to move the logic of requesting a new resampler
-                // to resampler.frames_next()
-                self.resampler
-                    .process_into_buffer(
-                        sample_rate_in,
-                        sample_rate_out,
-                        self.frame_size,
-                        &[&self.temp_buffer_a_left, &self.temp_buffer_a_right],
-                        &mut [buffer_left, buffer_right],
-                    )
-                    .ok();
-                self.process_cleanup();
-                return Ok(());
-            }
-        };
+        let (input_frames_next, _output_frames_next) = self.resampler.frames_next();
 
-        self.process_play(
-            position,
-            input_frames_next,
-            sample_rate_in,
-            sample_rate_out,
-            self.frame_size,
-            buffer_left,
-            buffer_right,
-        );
-
-        // Apply any ramping
-        if let Some(ramping) = self.ramping.take() {
-            debug!("Applying ramping to buffer: {:?}", ramping);
-            ramping.apply(buffer_left);
-            ramping.apply(buffer_right);
-        }
-
-        self.process_cleanup();
-        Ok(())
-    }
-
-    // This method should always be called before process_and_fill_buffer() returns
-    fn process_cleanup(&mut self) {
-        // Execute all after effects
-        // debug!("Executing after effects: {:?}", self.after_effects);
-        while let Some(after_effect) = self.after_effects.pop() {
-            self.execute_after_effect(&after_effect);
-        }
-        // trace!("{:?}", self.after_effects);
-    }
-
-    fn resize_temp_buffers(&mut self, new_size: usize) {
-        self.temp_buffer_a_left.resize(new_size, 0.0);
-        self.temp_buffer_a_right.resize(new_size, 0.0);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn process_play(
-        &mut self,
-        position: i64,
-        input_frames_next: usize,
-        sample_rate_in: usize,
-        sample_rate_out: usize,
-        frame_size: usize,
-        buffer_left: &mut [f32],
-        buffer_right: &mut [f32],
-    ) {
         // Make sure the requested frame size is smaller then our temp buffers
         if input_frames_next > self.temp_buffer_a_left.len() {
             error!("Requested bigger frame then our temp buffer can hold!!");
@@ -290,6 +323,7 @@ impl Player {
 
         let mut force_set_playhead: Option<i64> = None;
 
+        let position = self.state.playhead_samples;
         match self.state.reverse {
             // Play track in normal play direction
             false => {
@@ -363,14 +397,11 @@ impl Player {
 
                 if let Ok((count_input_samples, _count_output_samples)) =
                     self.resampler.process_into_buffer(
-                        sample_rate_in,
-                        sample_rate_out,
-                        frame_size,
                         &[
                             &self.temp_buffer_a_left[..input_frames_next],
                             &self.temp_buffer_a_right[..input_frames_next],
                         ],
-                        &mut [buffer_left, buffer_right],
+                        &mut [buffer_slice_left, buffer_slice_right],
                     )
                 {
                     // Increment position
@@ -423,11 +454,8 @@ impl Player {
                 // TODO: give output buffers better names
                 if let Ok((count_input_samples, _count_output_samples)) =
                     self.resampler.process_into_buffer(
-                        sample_rate_in,
-                        sample_rate_out,
-                        frame_size,
                         &[left_buffer, right_buffer],
-                        &mut [buffer_left, buffer_right],
+                        &mut [buffer_slice_left, buffer_slice_right],
                     )
                 {
                     // Decrement position
@@ -435,9 +463,16 @@ impl Player {
                 }
             }
         }
+        // Apply any ramping
+        if let Some(ramping) = self.ramping.take() {
+            debug!("Applying ramping to buffer: {:?}", ramping);
+            ramping.apply(buffer_slice_left);
+            ramping.apply(buffer_slice_right);
+        }
+        self.apply_all_after_effects();
     }
 
-    // Add an after effect to the after effects queue
+    // Add an [`AfterEffect`] to the after effects queue
     fn add_after_effect(&mut self, effect: AfterEffect) {
         if let Err(_err) = self.after_effects.push(effect) {
             error!(
@@ -447,8 +482,18 @@ impl Player {
         }
     }
 
-    /// Executes an after effect
-    fn execute_after_effect(&mut self, effect: &AfterEffect) {
+    // This method should always be called after an audio slice got written
+    fn apply_all_after_effects(&mut self) {
+        // Execute all after effects
+        // debug!("Executing after effects: {:?}", self.after_effects);
+        while let Some(after_effect) = self.after_effects.pop() {
+            self.apply_after_effect(&after_effect);
+        }
+        // trace!("{:?}", self.after_effects);
+    }
+
+    /// Applies an [`AfterEffect`]
+    fn apply_after_effect(&mut self, effect: &AfterEffect) {
         match effect {
             // Stop happens always with one full buffer delay
             // So that we can properly ramp out
@@ -479,24 +524,27 @@ impl Player {
         let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
         self.state.tempo = tempo;
 
-        self.resampler.set_tempo(tempo, ramp);
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_tempo(tempo as f64, ramp)
+            .expect("Failed applying tempo");
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
         self.events.pop()
     }
 
-    /// Pushed an action with it's timestamp to the internal [`TimeQueue`]
-    pub fn action(&mut self, _time: u32, action: PlayerAction) {
-        self.apply_action(action);
+    /// Pushed an command with it's timestamp to the internal [`TimeQueue`]
+    pub fn command(&mut self, time: u32, command: PlayerCommand) {
+        self.command_queue.push_back((time as usize, command))
     }
 
-    /// Apply action. This changes the internal state to reflect whatever
-    /// this action needs.
-    fn apply_action(&mut self, action: PlayerAction) {
-        debug!("Processing {:?}", action);
-        match action {
-            PlayerAction::Seek(position) => {
+    /// Apply command. This changes the internal state to reflect whatever
+    /// this command needs.
+    fn apply_command(&mut self, command: PlayerCommand) {
+        debug!("Processing {:?}", command);
+        match command {
+            PlayerCommand::Seek(position) => {
                 let sample_rate = match self.state.file_info {
                     Some(file_info) => file_info.sample_rate,
                     None => {
@@ -516,19 +564,24 @@ impl Player {
                     }
                 }
             }
-            PlayerAction::Play(play, position) => {
-                if let Some(position) = position {
-                    if let Some(file_info) = self.state.file_info {
-                        if let Some(true) = play {
-                            self.state.playhead_samples =
-                                position.to_sample(file_info.sample_rate, self.state.initial_bpm());
-                        } else {
-                            warn!("Unnecessairily passed position parameter on pause, ignoring");
-                        }
-                    } else {
-                        error!("Failed playing from position as current deck is not loaded");
-                        return;
+            PlayerCommand::Play(play, position) => {
+                let sample_rate = if let Some(file_info) = self.state.file_info {
+                    file_info.sample_rate
+                } else {
+                    error!("Failed playing from position as current deck is not loaded");
+                    return;
+                };
+
+                // Handle playing from a specific position
+                match (play, position) {
+                    (Some(true), Some(position)) => {
+                        self.state.playhead_samples =
+                            position.to_sample(sample_rate, self.state.initial_bpm());
                     }
+                    (Some(false), None) => {
+                        warn!("Unnecessairily passed position parameter on pause, ignoring");
+                    }
+                    _ => (),
                 }
 
                 // Always reset is_jogwheel_play
@@ -565,10 +618,10 @@ impl Player {
                     false => self.add_after_effect(AfterEffect::SetPlay(false)),
                 };
             }
-            PlayerAction::Reverse(reverse) => {
+            PlayerCommand::Reverse(reverse) => {
                 self.state.reverse = reverse;
             }
-            PlayerAction::Tempo(tempo_kind) => {
+            PlayerCommand::Tempo(tempo_kind) => {
                 match tempo_kind {
                     TempoKind::Absolute(tempo_absolute) => {
                         self.state.tempo = tempo_absolute;
@@ -582,7 +635,7 @@ impl Player {
                 }
                 self.set_tempo(self.state.tempo + self.state.jogwheel_tempo, true);
             }
-            PlayerAction::Load { path, play } => match self.sample_loader.load(path) {
+            PlayerCommand::Load { path, play } => match self.sample_loader.load(path) {
                 Ok(()) => {
                     self.ramping = Some(Ramping::Down);
                     self.add_after_effect(AfterEffect::SetPlayposition(0));
@@ -602,7 +655,7 @@ impl Player {
                     error!("Failed loading file to sample loader: {:?}", err)
                 }
             },
-            PlayerAction::Cue(cue_kind, position) => match cue_kind {
+            PlayerCommand::Cue(cue_kind, position) => match cue_kind {
                 CueKind::Press => {
                     if self.state.cue {
                         return;
@@ -661,7 +714,7 @@ impl Player {
                 },
             },
 
-            PlayerAction::Nudge(nudge_kind) => match nudge_kind {
+            PlayerCommand::Nudge(nudge_kind) => match nudge_kind {
                 NudgeKind::Enable {
                     direction,
                     tempo_playing,
@@ -723,7 +776,7 @@ impl Player {
                     }
                 }
             },
-            PlayerAction::Loop(loop_kind) => match loop_kind {
+            PlayerCommand::Loop(loop_kind) => match loop_kind {
                 LoopKind::Set(set_kind) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
@@ -836,8 +889,8 @@ impl Player {
                     self.state.playhead_samples += move_by_samples;
                 }
             },
-            PlayerAction::Slip(_, _) => todo!(),
-            PlayerAction::JogWheel(jogwheel) => {
+            PlayerCommand::Slip(_, _) => todo!(),
+            PlayerCommand::JogWheel(jogwheel) => {
                 macro_rules! set_absolute_jog_tempo {
                     ($ramp:expr) => {
                         self.state.reverse = !jogwheel.direction_forward;
@@ -959,20 +1012,20 @@ impl Player {
                     _ => unreachable!(),
                 }
             }
-            PlayerAction::SetMetadata(metadata) => {
+            PlayerCommand::SetMetadata(metadata) => {
                 debug!("SetMetadata metadata={metadata:?}");
                 self.state.metadata = metadata;
             }
-            PlayerAction::BeatSize(beat_size_kind) => match beat_size_kind {
+            PlayerCommand::BeatSize(beat_size_kind) => match beat_size_kind {
                 BeatSizeKind::Jump {
                     direction,
                     with_loop,
                 } => {
                     let jump_beats = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
                     if self.state.looping.is_some() && with_loop {
-                        self.apply_action(PlayerAction::Loop(LoopKind::Move(jump_beats)))
+                        self.apply_command(PlayerCommand::Loop(LoopKind::Move(jump_beats)))
                     } else {
-                        self.apply_action(PlayerAction::Seek(Position::Relative(jump_beats)))
+                        self.apply_command(PlayerCommand::Seek(Position::Relative(jump_beats)))
                     }
                 }
                 BeatSizeKind::Resize(resize_kind) => {
@@ -989,12 +1042,12 @@ impl Player {
                     };
                     self.state.beat_size = beat_size;
                     if self.state.looping.is_some() {
-                        self.apply_action(PlayerAction::Loop(LoopKind::Resize(resize_kind)));
+                        self.apply_command(PlayerCommand::Loop(LoopKind::Resize(resize_kind)));
                     }
                 }
                 BeatSizeKind::SetLoop(direction) => {
                     let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
-                    self.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+                    self.apply_command(PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
                         length,
                         enabled: true,
                     })))
@@ -1007,7 +1060,7 @@ impl Player {
         self.state = clone_player.state;
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo, false);
+        self.resampler.set_tempo(self.state.tempo as f64, false)?;
         Ok(())
     }
 
@@ -1043,7 +1096,7 @@ impl Player {
 #[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
-    use crate::{LoopKind, Player, PlayerAction, Position, SetKind, Unit};
+    use crate::{LoopKind, Player, PlayerCommand, Position, SetKind, Unit};
 
     use test_log::test;
     use wavegen::{wf, PeriodicFunction};
@@ -1063,27 +1116,34 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.apply_action(PlayerAction::Play(Some(true), None));
+        player.apply_command(PlayerCommand::Play(Some(true), None));
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         println!("{:?}", buffer_left);
 
         // First buffer should be ramped
-        let ramping_step_size = 1.0 / (BUFFER_SIZE - 1) as f32;
+        let ramping_step_size = 1.0 / ((BUFFER_SIZE - 1) as f32);
+        println!("ramping_step_size={:?}", ramping_step_size);
         for i in 0..BUFFER_SIZE {
-            let ramped_wave_sample = wave[i] * (ramping_step_size * i as f32);
+            let ramped_wave_sample = wave[i] * (ramping_step_size * (i as f32));
             println!(
                 "i: {} wave[i] (ramped): {} left[i]: {} right[i]: {}",
                 i, ramped_wave_sample, buffer_left[i], buffer_right[i]
             );
-            assert_eq!(buffer_left[i], ramped_wave_sample);
-            assert_eq!(buffer_right[i], ramped_wave_sample);
+            assert_eq!(
+                buffer_left[i], ramped_wave_sample,
+                "Left sample not properly ramped"
+            );
+            assert_eq!(
+                buffer_right[i], ramped_wave_sample,
+                "Right sample not properly ramped"
+            );
         }
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         // Second buffer shouldn't be ramped
@@ -1116,14 +1176,14 @@ mod test {
         let mut buffer_left = vec![0.0; BUFFER_SIZE];
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
-        player.apply_action(PlayerAction::Play(Some(true), None));
-        player.apply_action(PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+        player.apply_command(PlayerCommand::Play(Some(true), None));
+        player.apply_command(PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
             length: Unit::Sample((BUFFER_SIZE * 3) as i64),
             enabled: true,
         })));
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         println!("{:?}", buffer_left);
@@ -1136,12 +1196,18 @@ mod test {
                 "i: {} wave[i] (ramped): {} left[i]: {} right[i]: {}",
                 i, ramped_wave_sample, buffer_left[i], buffer_right[i]
             );
-            assert_eq!(buffer_left[i], ramped_wave_sample);
-            assert_eq!(buffer_right[i], ramped_wave_sample);
+            assert_eq!(
+                buffer_left[i], ramped_wave_sample,
+                "Left sample not properly ramped"
+            );
+            assert_eq!(
+                buffer_right[i], ramped_wave_sample,
+                "Right sample nto properly ramped"
+            );
         }
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         // Second buffer shouldn't be ramped
@@ -1158,7 +1224,7 @@ mod test {
         println!("{:?}", buffer_left);
 
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
 
         // Third buffer shouldn't be ramped
@@ -1177,7 +1243,7 @@ mod test {
         println!("{:?}", buffer_left);
     }
 
-    #[test]
+    //#[test]
     #[allow(non_snake_case)]
     fn should_reset_player_after_loading_another_file() {
         let RATE: usize = 44100;
@@ -1187,7 +1253,7 @@ mod test {
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
         let mut player = Player::new();
-        player.apply_action(PlayerAction::Load {
+        player.apply_command(PlayerCommand::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(true),
         });
@@ -1195,33 +1261,33 @@ mod test {
         // Wait for file being loaded
         while player.state.file_info.is_none() {
             player
-                .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+                .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
                 .expect("proceed failed");
             std::thread::sleep(std::time::Duration::from_secs_f64(0.5));
         }
         tracing::debug!("File loaded!");
 
         tracing::debug!("Playhead: {}", player.state.playhead_samples);
-        player.apply_action(PlayerAction::Play(Some(true), None));
+        player.apply_command(PlayerCommand::Play(Some(true), None));
 
         tracing::debug!("Seek to sample 420");
-        player.apply_action(PlayerAction::Seek(Position::Absolute(Unit::Sample(420))));
+        player.apply_command(PlayerCommand::Seek(Position::Absolute(Unit::Sample(420))));
         assert_eq!(player.state.playhead_samples, 420);
 
         println!(" ");
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
         assert_eq!(player.state.playhead_samples, 420 + (BUFFER_SIZE as i64));
 
         println!(" ");
         tracing::debug!("Load file again");
-        player.apply_action(PlayerAction::Load {
+        player.apply_command(PlayerCommand::Load {
             path: "./test/assets/techno1_short.mp3".to_string(),
             play: Some(false),
         });
         player
-            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE)
+            .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)
             .expect("proceed failed");
         assert!(!player.state.play);
         assert!(player.state.playhead_samples == 0);

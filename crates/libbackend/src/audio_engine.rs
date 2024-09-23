@@ -1,5 +1,5 @@
 use libmetadata::Metadata;
-use libplayer::{Player, PlayerAction, PlayerState};
+use libplayer::{Player, PlayerCommand, PlayerState};
 use thiserror::Error;
 use waveform::{calculate_waveform, Waveform};
 
@@ -9,60 +9,51 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{arch::x86_64::_MM_SET_FLUSH_ZERO_MODE, backtrace::BacktraceStatus};
 
-use crate::{backend::BackendAction, library::LibraryAction};
+use crate::{backend::BackendCommand, library::LibraryAction};
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
 #[derive(Debug)]
-pub enum Command {
-    Player {
-        deck_index: usize,
-        time: u32,
-        player_action: PlayerAction,
-    },
-    AllPlayer {
-        time: u32,
-        player_action: PlayerAction,
-    },
-    Library(LibraryAction),
-    Backend(BackendAction),
-}
-
-impl From<BackendAction> for Command {
-    fn from(value: BackendAction) -> Self {
-        Command::Backend(value)
-    }
-}
-
-impl From<LibraryAction> for Command {
-    fn from(value: LibraryAction) -> Self {
-        Command::Library(value)
-    }
-}
-
-#[derive(Debug)]
-pub enum GuiToAudioMessage {
+pub enum AudioEngineCommand {
     Deck {
-        deck_index: usize,
+        index: usize,
         time: u32,
-        player_action: PlayerAction,
+        command: PlayerCommand,
     },
     AllDecks {
         time: u32,
-        player_action: PlayerAction,
+        command: PlayerCommand,
     },
     CloneDeck {
         from: usize,
         to: usize,
     },
+    Library(LibraryAction),
+    Backend(BackendCommand),
 }
+
+impl From<BackendCommand> for AudioEngineCommand {
+    fn from(value: BackendCommand) -> Self {
+        AudioEngineCommand::Backend(value)
+    }
+}
+
+impl From<LibraryAction> for AudioEngineCommand {
+    fn from(value: LibraryAction) -> Self {
+        AudioEngineCommand::Library(value)
+    }
+}
+
+/// TODO: Could this not just be [`Command`] ?
+#[derive(Debug)]
+pub enum GuiToAudioEngineMessage {}
 
 #[derive(Debug)]
 pub enum AudioEngineToGUIMessage {
     PlayerStates([PlayerState; 4]),
     Waveform(usize, Waveform),
-    LibraryAction(LibraryAction),
-    BackendAction(BackendAction),
+    LibraryCommand(LibraryAction),
+    BackendCommand(BackendCommand),
 }
 
 #[derive(Error, Debug)]
@@ -82,8 +73,13 @@ pub struct AudioEngine {
     /// In case [`AudioEngine::process`] got never called, the value is -1.0
     sample_rate: f32,
 
+    /// Stores the currently used sample_rate
+    /// This equals to last len of buffer a out l passed to [`AudioEngine::process`]
+    /// In case [`AudioEngine::process`] got never called, the value is 0
+    frame_size: usize,
+
     pub to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
-    from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+    from_gui_rx: rtrb::Consumer<AudioEngineCommand>,
 
     send_job: rtrb::Producer<Job>,
     recv_job_result: rtrb::Consumer<JobResult>,
@@ -95,7 +91,7 @@ pub struct AudioEngine {
 impl AudioEngine {
     pub fn new(
         to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
-        from_gui_rx: rtrb::Consumer<GuiToAudioMessage>,
+        from_gui_rx: rtrb::Consumer<AudioEngineCommand>,
     ) -> AudioEngine {
         let decks = [Player::new(), Player::new(), Player::new(), Player::new()];
 
@@ -135,6 +131,7 @@ impl AudioEngine {
             recv_job_result,
 
             sample_rate: -1.0,
+            frame_size: 0,
 
             frame_count: 0,
         }
@@ -148,32 +145,34 @@ impl AudioEngine {
         self.frame_count
     }
 
-    pub fn command(&mut self, action: Command) {
+    pub fn command(&mut self, action: AudioEngineCommand) {
         debug!("send_action action={action:?}");
         match action {
-            Command::Player {
-                deck_index,
+            AudioEngineCommand::Deck {
+                index: deck_index,
                 time,
-                player_action,
+                command,
             } => match self.decks.get_mut(deck_index) {
-                Some(deck) => deck.action(time, player_action),
+                Some(deck) => deck.command(time, command),
                 None => error!("Invalid deck index: {deck_index}"),
             },
-            Command::Library(library_action) => self
+
+            AudioEngineCommand::Library(library_action) => self
                 .to_gui_tx
-                .push(AudioEngineToGUIMessage::LibraryAction(library_action))
+                .push(AudioEngineToGUIMessage::LibraryCommand(library_action))
                 .expect("channel full"),
-            Command::Backend(backend_action) => self
+            AudioEngineCommand::Backend(backend_action) => self
                 .to_gui_tx
-                .push(AudioEngineToGUIMessage::BackendAction(backend_action))
+                .push(AudioEngineToGUIMessage::BackendCommand(backend_action))
                 .expect("channel full"),
-            Command::AllPlayer {
-                time,
-                player_action,
-            } => self
+            AudioEngineCommand::AllDecks { time, command } => self
                 .decks
                 .iter_mut()
-                .for_each(|d| d.action(time, player_action.clone())),
+                .for_each(|d| d.command(time, command.clone())),
+            AudioEngineCommand::CloneDeck { from, to } => {
+                let (from, to) = get_two_mut_references_of_slice(&mut self.decks, from, to);
+                to.clone_from_player(from);
+            }
         };
     }
 
@@ -183,6 +182,9 @@ impl AudioEngine {
 
     pub fn sample_rate(&self) -> f32 {
         self.sample_rate
+    }
+    pub fn frame_size(&self) -> usize {
+        self.frame_size
     }
 
     pub fn process(
@@ -205,18 +207,19 @@ impl AudioEngine {
             buffers_out_interleaved;
 
         {
+            self.frame_size = out_deck_a_l.len();
             let decks = &mut self.decks;
             decks[0]
-                .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out)
+                .proceed_and_fill_buffer(out_deck_a_l, out_deck_a_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[1]
-                .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out)
+                .proceed_and_fill_buffer(out_deck_b_l, out_deck_b_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[2]
-                .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out)
+                .proceed_and_fill_buffer(out_deck_c_l, out_deck_c_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[3]
-                .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out)
+                .proceed_and_fill_buffer(out_deck_d_l, out_deck_d_r, sample_rate_out, self.frame_size)
                 .expect("failed");
         }
 
@@ -273,29 +276,8 @@ impl AudioEngine {
 
     fn process_gui_messages(&mut self) {
         while self.from_gui_rx.slots() > 0 {
-            match self.from_gui_rx.pop().unwrap() {
-                GuiToAudioMessage::Deck {
-                    deck_index,
-                    player_action,
-                    time,
-                } => {
-                    self.decks
-                        .get_mut(deck_index)
-                        .expect("Tried to move a clip on a deck that does not exist.")
-                        .action(time, player_action);
-                }
-                GuiToAudioMessage::AllDecks {
-                    time,
-                    player_action,
-                } => self
-                    .decks
-                    .iter_mut()
-                    .for_each(|deck| deck.action(time, player_action.clone())),
-                GuiToAudioMessage::CloneDeck { from, to } => {
-                    let (from, to) = get_two_mut_references_of_slice(&mut self.decks, from, to);
-                    from.clone_from_player(to).expect("Failed cloning deck");
-                }
-            }
+            let command = self.from_gui_rx.pop().unwrap();
+            self.command(command);
         }
     }
 }

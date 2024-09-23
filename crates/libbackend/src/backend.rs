@@ -1,6 +1,5 @@
 use libplayer::{
-    BeatPosition, Direction, LoopKind, PlayerAction, PlayerStateMetadata, Position, ResizeKind,
-    SetKind, TempoKind, Unit,
+    BeatPosition, LoopKind, PlayerCommand, PlayerStateMetadata, Position, SetKind, TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
 use std::{
@@ -12,10 +11,9 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use symphonia::core::conv::IntoSample;
 
 use crate::{
-    audio_engine::{AudioEngineToGUIMessage, GuiToAudioMessage},
+    audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     library::{Library, LibraryAction, LibraryEvent},
     state::{State, WaveformMode},
 };
@@ -32,7 +30,7 @@ pub enum BeatSize {
 }
 
 #[derive(Debug)]
-pub enum BackendAction {
+pub enum BackendCommand {
     SelectDeck(DeckIndex),
     WaveformMode(Option<WaveformMode>),
 }
@@ -43,7 +41,7 @@ pub struct Backend {
     stop: Arc<AtomicBool>,
     to_audio_dispatcher_thread: JoinHandle<()>,
     from_audio_dispatcher_thread: JoinHandle<()>,
-    pub to_audio_mpsc_tx: crossbeam::channel::Sender<GuiToAudioMessage>,
+    pub to_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineCommand>,
     from_audio_mpsc_rx: crossbeam::channel::Receiver<AudioEngineToGUIMessage>,
     #[allow(dead_code)]
     from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
@@ -54,7 +52,7 @@ pub struct Backend {
 impl Backend {
     pub fn new(
         mut from_audio_rx: Consumer<AudioEngineToGUIMessage>,
-        mut to_audio_tx: Producer<GuiToAudioMessage>,
+        mut to_audio_tx: Producer<AudioEngineCommand>,
     ) -> Self {
         let (to_audio_mpsc_tx, to_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
         let (from_audio_mpsc_tx, from_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
@@ -119,10 +117,10 @@ impl Backend {
                     debug!("Received waveform for deck {}", deck_index);
                     self.state.decks[deck_index].waveform = Some(waveform);
                 }
-                AudioEngineToGUIMessage::LibraryAction(library_action) => {
+                AudioEngineToGUIMessage::LibraryCommand(library_action) => {
                     self.library_action(library_action)
                 }
-                AudioEngineToGUIMessage::BackendAction(backend_action) => {
+                AudioEngineToGUIMessage::BackendCommand(backend_action) => {
                     if let Err(err) = self.backend_action(backend_action) {
                         error!("Failed execting backend action: {err:?}");
                         break;
@@ -153,12 +151,12 @@ impl Backend {
                     self.state.decks[deck_index].waveform.take();
                     self.deck_action(
                         deck_index,
-                        PlayerAction::Load {
+                        PlayerCommand::Load {
                             path: path.clone(),
                             play: Some(play),
                         },
                     );
-                    self.deck_action(deck_index, PlayerAction::Play(Some(play), None));
+                    self.deck_action(deck_index, PlayerCommand::Play(Some(play), None));
 
                     if let Some(metadata) = &metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();
@@ -169,13 +167,13 @@ impl Backend {
                             let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
                             self.deck_action(
                                 deck_index,
-                                PlayerAction::Tempo(libplayer::TempoKind::Absolute(tempo)),
+                                PlayerCommand::Tempo(libplayer::TempoKind::Absolute(tempo)),
                             );
                         }
                     }
                     self.deck_action(
                         deck_index,
-                        PlayerAction::SetMetadata(PlayerStateMetadata { bpm }),
+                        PlayerCommand::SetMetadata(PlayerStateMetadata { bpm }),
                     );
                 }
             }
@@ -256,48 +254,48 @@ impl Backend {
 
     pub fn play_pause(&mut self, deck_index: usize) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck {
-                deck_index,
+            .send(AudioEngineCommand::Deck {
+                index: deck_index,
                 time: 0,
-                player_action: PlayerAction::Play(None, None),
+                command: PlayerCommand::Play(None, None),
             })
             .expect("GUI to audio channel full!");
     }
 
     pub fn seek(&mut self, deck_index: usize, diff_seconds: f32) {
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::Deck {
-                deck_index,
+            .send(AudioEngineCommand::Deck {
+                index: deck_index,
                 time: 0,
-                player_action: PlayerAction::Seek(Position::Relative(Unit::Time(diff_seconds))),
+                command: PlayerCommand::Seek(Position::Relative(Unit::Time(diff_seconds))),
             })
             .expect("GUI to audio channel full!");
     }
     pub fn tempo(&mut self, deck_index: Option<usize>, value: f32) {
-        if let Some(deck_index) = deck_index {
+        if let Some(index) = deck_index {
             self.to_audio_mpsc_tx
-                .send(GuiToAudioMessage::Deck {
-                    deck_index,
+                .send(AudioEngineCommand::Deck {
+                    index,
                     time: 0,
-                    player_action: PlayerAction::Tempo(TempoKind::Relative(value)),
+                    command: PlayerCommand::Tempo(TempoKind::Relative(value)),
                 })
                 .expect("GUI to audio channel full!");
         } else {
             self.to_audio_mpsc_tx
-                .send(GuiToAudioMessage::AllDecks {
+                .send(AudioEngineCommand::AllDecks {
                     time: 0,
 
-                    player_action: PlayerAction::Tempo(TempoKind::Percent(value)),
+                    command: PlayerCommand::Tempo(TempoKind::Percent(value)),
                 })
                 .expect("GUI to audio channel full!");
         }
     }
 
-    pub fn deck_action(&mut self, deck_index: usize, player_action: PlayerAction) {
-        if let Err(_err) = self.to_audio_mpsc_tx.send(GuiToAudioMessage::Deck {
-            deck_index,
+    pub fn deck_action(&mut self, deck_index: usize, command: PlayerCommand) {
+        if let Err(_err) = self.to_audio_mpsc_tx.send(AudioEngineCommand::Deck {
+            index: deck_index,
             time: 0,
-            player_action,
+            command,
         }) {
             error!("GUI to audio channel full!");
         }
@@ -309,10 +307,11 @@ impl Backend {
         }
     }
 
-    pub fn backend_action(&mut self, action: BackendAction) -> Result<(), ()> {
+    /// TODO: Move into AudioEngineCommand
+    pub fn backend_action(&mut self, action: BackendCommand) -> Result<(), ()> {
         match action {
-            BackendAction::SelectDeck(deck) => self.set_selected_deck(deck)?,
-            BackendAction::WaveformMode(waveform_mode) => {
+            BackendCommand::SelectDeck(deck) => self.set_selected_deck(deck)?,
+            BackendCommand::WaveformMode(waveform_mode) => {
                 self.state.waveform_mode = match waveform_mode {
                     Some(waveform_mode) => waveform_mode,
                     None => self.state.waveform_mode.toggle(),
@@ -327,7 +326,7 @@ impl Backend {
         if bpm.is_some() {
             self.deck_action(
                 deck_index,
-                PlayerAction::Seek(Position::Relative(Unit::Beat(beat))),
+                PlayerCommand::Seek(Position::Relative(Unit::Beat(beat))),
             );
         }
     }
@@ -335,7 +334,7 @@ impl Backend {
     pub fn relative_loop(&mut self, deck_index: usize, beat: f32) {
         self.deck_action(
             deck_index,
-            PlayerAction::Loop(LoopKind::Set(SetKind::Relative {
+            PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
                 length: Unit::Beat(beat),
                 enabled: true,
             })),
@@ -356,7 +355,7 @@ impl Backend {
             return;
         }
         self.to_audio_mpsc_tx
-            .send(GuiToAudioMessage::CloneDeck { from, to })
+            .send(AudioEngineCommand::CloneDeck { from, to })
             .expect("Gui to audio channel full!");
         self.set_selected_deck(to).expect("Failed selecting deck");
     }
