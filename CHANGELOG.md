@@ -2,20 +2,23 @@
 
 ## Unreleased
 
+## v0.2.0 -- 27.09.2024
+
+### General
 - Update nix files to support package building
+- a lot of bug fixes left and right
 
 ### libmetadata
 - Upgrade lofty
+
 ### libbackend
 - Create libbackend crate which holds the backend
 - implement support for midi controllers
   - add support for Denon SC2000 midi controller
+
 ### tui
 - Restructure tui widgets
 - Move out backend code
-### other
-- a lot of bug fixes left and right
-
 
 
 ## v0.1.0 -- 15-02-2024
