@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update nix files to support package building
+
 ### libmetadata
 - Upgrade lofty
 ### libbackend
