@@ -1,4 +1,5 @@
 use libmetadata::{read_metadata, Metadata};
+use serde::{Deserialize, Serialize};
 use std::{
     env,
     fs::{File, OpenOptions},
@@ -72,7 +73,7 @@ impl LibraryState {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum Position {
     Relative(i32),
     StartOfSection(usize),
@@ -81,7 +82,7 @@ pub enum Position {
     End,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum LibraryAction {
     Select {
         load: Option<(usize, bool)>,

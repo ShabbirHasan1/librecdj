@@ -2,11 +2,12 @@ use std::{env, path::Path, time::SystemTime};
 
 use libmetadata::Metadata;
 use libplayer::{BeatPosition, LoopKind, PlayerState};
+use serde::{Deserialize, Serialize};
 use waveform::Waveform;
 
 use crate::library::{LibraryItem, LibraryState, M3USections};
 
-#[derive(PartialEq, Default, Debug, Copy, Clone)]
+#[derive(PartialEq, Default, Debug, Copy, Clone, Deserialize, Serialize)]
 pub enum WaveformMode {
     #[default]
     Zoom,

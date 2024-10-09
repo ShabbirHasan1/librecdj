@@ -23,6 +23,7 @@ rubato.workspace =true
 chrono.workspace = true
 thiserror.workspace = true
 libmetadata.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 test-log.workspace = true

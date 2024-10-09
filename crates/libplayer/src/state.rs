@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{Bpm, HHMMSS};
 
 #[derive(Clone, Debug, Default, Copy)]
@@ -51,7 +53,7 @@ pub enum PitchBendRange {
     ThreePercent,
 }
 
-#[derive(Clone, Debug, Default, Copy)]
+#[derive(Clone, Debug, Default, Copy, Deserialize, Serialize, PartialEq)]
 pub struct PlayerStateMetadata {
     pub bpm: Option<f32>,
 }

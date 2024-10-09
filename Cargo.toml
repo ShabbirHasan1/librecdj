@@ -10,7 +10,7 @@ members = [
 	"crates/libbackend",
 	"crates/libscratchengine",
 	"crates/zdecks"
-]
+, "crates/libkeyboardmapping"]
 
 [profile.dev]
 opt-level = 2
@@ -19,15 +19,19 @@ opt-level = 2
 lto = "thin"
 
 [workspace.dependencies]
+
+#Project crates
 libplayer.path="crates/libplayer"
+# TODO: rename to libwaveform
 waveform.path="crates/waveform"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
+libkeyboardmapping.path="crates/libkeyboardmapping"
+libkeynotation = "0.1"
 
+# Number utilities
 num-derive = "0.4.2"
 num-traits = "0.2.19"
-
-libkeynotation = "0.1"
 
 # Audio file decoding
 symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
@@ -71,9 +75,15 @@ path-clean = "1.0"
 # time
 chrono = "0.4.38"
 
+# gui
 eframe = { version="0.27.2", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false }
 egui_plot = "0.27.2"
 egui_extras = "0.27.2"
+
+# parsing
+ron = "0.8.1"
+serde = { version = "1", features = ["derive"] }
+
 
 backtrace = "0.3"
 

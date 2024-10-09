@@ -2,6 +2,7 @@ use libplayer::{
     BeatPosition, LoopKind, PlayerCommand, PlayerStateMetadata, Position, SetKind, TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
+use serde::{Deserialize, Serialize};
 use std::{
     any::Any,
     sync::{
@@ -29,10 +30,11 @@ pub enum BeatSize {
     Halve,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum BackendCommand {
     SelectDeck(DeckIndex),
     WaveformMode(Option<WaveformMode>),
+    Test,
 }
 
 /// Start and control the backend.
@@ -317,6 +319,7 @@ impl Backend {
                     None => self.state.waveform_mode.toggle(),
                 }
             }
+            BackendCommand::Test => todo!(),
         }
         Ok(())
     }
