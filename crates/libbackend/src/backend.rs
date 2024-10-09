@@ -294,13 +294,11 @@ impl Backend {
     }
 
     pub fn deck_action(&mut self, deck_index: usize, command: PlayerCommand) {
-        if let Err(_err) = self.to_audio_mpsc_tx.send(AudioEngineCommand::Deck {
+        self.audio_engine_command(AudioEngineCommand::Deck {
             index: deck_index,
             time: 0,
             command,
-        }) {
-            error!("GUI to audio channel full!");
-        }
+        })
     }
 
     pub fn library_action(&mut self, action: LibraryAction) {
@@ -322,6 +320,12 @@ impl Backend {
             BackendCommand::Test => todo!(),
         }
         Ok(())
+    }
+
+    pub fn audio_engine_command(&mut self, audio_engine_command: AudioEngineCommand) {
+        if let Err(_err) = self.to_audio_mpsc_tx.send(audio_engine_command) {
+            error!("GUI to audio channel full!");
+        };
     }
 
     pub fn jump(&mut self, deck_index: usize, beat: f32) {

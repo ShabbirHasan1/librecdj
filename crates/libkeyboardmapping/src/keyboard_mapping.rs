@@ -1,52 +1,65 @@
-use crate::key_combination::KeyCombination;
+use crate::{key_code::KeyCode, key_combination::KeyCombination, KeyEventKind};
 use libbackend::{
     audio_engine::AudioEngineCommand, backend::BackendCommand, libplayer::PlayerCommand,
     library::LibraryAction,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{cell::LazyCell, collections::HashMap};
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct KeyboardMapping {
-    actions: HashMap<KeyCombination, Expr>,
+    actions: HashMap<KeyCombination, Vec<Expr>>,
 }
 
 impl KeyboardMapping {
     pub fn on_key_combination(
         &self,
         key_combination: KeyCombination,
-        is_pressed: bool,
+        event_kind: KeyEventKind,
     ) -> Option<Vec<KeyboardMappingCommand>> {
-        self.actions
-            .get(&key_combination)
-            .map(|expr| expr.eval(is_pressed))
+        self.actions.get(&key_combination).map(|expressions| {
+            expressions
+                .iter()
+                .flat_map(|e| e.eval(event_kind))
+                .collect::<Vec<KeyboardMappingCommand>>()
+        })
+    }
+
+    pub fn from_str(input: &str) -> Result<Self, ron::de::SpannedError> {
+        let kbdm: Self = ron::from_str(input)?;
+
+        Ok(kbdm)
     }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Expr {
-    Combine(Vec<Expr>),
     Command(KeyboardMappingCommand),
-    OnPress(Box<Expr>),
-    OnRelease(Box<Expr>),
+    IfPress(Box<Expr>),
+    IfRepeat(Box<Expr>),
+    IfPressOrRepeat(Box<Expr>),
+    IfRelease(Box<Expr>),
 }
 
 impl Expr {
-    pub fn eval(&self, is_pressed: bool) -> Vec<KeyboardMappingCommand> {
+    pub fn eval(&self, event_kind: KeyEventKind) -> Vec<KeyboardMappingCommand> {
         match self {
-            Expr::Combine(expressions) => expressions
-                .iter()
-                .flat_map(|e| e.eval(is_pressed))
-                .collect::<Vec<KeyboardMappingCommand>>(),
             Expr::Command(cmd) => vec![cmd.clone()],
-            Expr::OnPress(expr) if is_pressed => expr.eval(is_pressed),
-            Expr::OnRelease(expr) if !is_pressed => expr.eval(is_pressed),
+            Expr::IfPress(expr) if event_kind == KeyEventKind::Press => expr.eval(event_kind),
+            Expr::IfRepeat(expr) if event_kind == KeyEventKind::Repeat => expr.eval(event_kind),
+            Expr::IfPressOrRepeat(expr)
+                if event_kind == KeyEventKind::Press || event_kind == KeyEventKind::Repeat =>
+            {
+                expr.eval(event_kind)
+            }
+            Expr::IfRelease(expr) if event_kind == KeyEventKind::Release => expr.eval(event_kind),
             _ => vec![],
         }
     }
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
-enum KeyboardMappingCommand {
+pub enum KeyboardMappingCommand {
     Deck(usize, PlayerCommand),
     AllDecksPlayerCommand(PlayerCommand),
     SelectedDeck(PlayerCommand),
@@ -56,7 +69,7 @@ enum KeyboardMappingCommand {
 }
 
 impl KeyboardMappingCommand {
-    fn into_audio_engine_command(self, selected_deck: usize) -> AudioEngineCommand {
+    pub fn into_audio_engine_command(self, selected_deck: usize) -> AudioEngineCommand {
         let time = 0;
         match self {
             KeyboardMappingCommand::Deck(index, command) => AudioEngineCommand::Deck {
@@ -95,13 +108,13 @@ mod tests {
 
     #[test]
     pub fn check_basic_keyboard_mapping() {
-        let kbd: KeyboardMapping = ron::from_str(
+        let kbd = KeyboardMapping::from_str(
             r#"
         (
             actions: {
                "q": Combine([
-                   OnPress(Command(SelectedDeck(Cue(Press, None)))),
-                   OnRelease(Command(SelectedDeck(Cue(Release, None))))
+                   IfPress(Command(SelectedDeck(Cue(Press, None)))),
+                   IfRelease(Command(SelectedDeck(Cue(Release, None))))
                 ]),
             }
         )
@@ -110,25 +123,29 @@ mod tests {
         .expect("Failed parsing keyboard mapping");
 
         let test_case = |key_combination: KeyCombination,
-                         is_pressed: bool,
+                         event_kind: KeyEventKind,
                          expect: Option<Vec<KeyboardMappingCommand>>| {
-            assert_eq!(kbd.on_key_combination(key_combination, is_pressed), expect);
+            assert_eq!(kbd.on_key_combination(key_combination, event_kind), expect);
         };
 
         test_case(
             KeyCombination::Single(KeyCode::Char('q')),
-            true,
+            KeyEventKind::Press,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Press, None),
             )]),
         );
         test_case(
             KeyCombination::Single(KeyCode::Char('q')),
-            false,
+            KeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
-        test_case(KeyCombination::Single(KeyCode::Char('x')), false, None);
+        test_case(
+            KeyCombination::Single(KeyCode::Char('x')),
+            KeyEventKind::Press,
+            None,
+        );
     }
 }

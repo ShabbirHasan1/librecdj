@@ -1,3 +1,5 @@
+/// Copyright belongs to crossterm.
+/// Shamelessly copied
 use serde::{Deserialize, Serialize};
 
 /// Represents a key.
@@ -57,4 +59,12 @@ pub enum KeyCode {
     Menu,
     /// The "Begin" key (often mapped to the 5 key when Num Lock is turned on).
     KeypadBegin,
+}
+
+/// Represents a keyboard event kind.
+#[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
+pub enum KeyEventKind {
+    Press,
+    Repeat,
+    Release,
 }

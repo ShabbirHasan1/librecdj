@@ -1,4 +1,5 @@
 use crossterm::event::{self, KeyCode};
+use libkeyboardmapping::KeyboardMapping;
 use std::{
     collections::HashMap,
     io,
@@ -24,6 +25,7 @@ pub struct App {
     pub backend: Backend,
     pub jack_backend: JackBackend,
     pub tui_widget_state: TuiWidgetState,
+    pub keyboard_mapping: Option<libkeyboardmapping::KeyboardMapping>,
 }
 
 impl Default for App {
@@ -34,10 +36,20 @@ impl Default for App {
         let jack_backend = JackBackend::new(audio_engine);
         let backend = Backend::new(from_audio_rx, to_audio_tx);
 
+        let keyboard_mapping = if let Some(config_dir) = dirs::config_dir() {
+            match std::fs::read_to_string(config_dir.join("librecdj/keyboard_mapping.ron")) {
+                Ok(input) => Some(KeyboardMapping::from_str(&input).unwrap()),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+
         App {
             backend,
             jack_backend,
             tui_widget_state: Default::default(),
+            keyboard_mapping,
         }
     }
 }
