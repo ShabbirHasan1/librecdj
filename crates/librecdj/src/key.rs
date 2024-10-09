@@ -3,7 +3,7 @@ use std::{collections::HashMap, io, path::Path, time::Duration};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libbackend::{
     backend::BackendCommand,
-    libplayer::{CueKind, Direction, LoopKind, NudgeKind, PlayerCommand},
+    libplayer::{Conditional, CueKind, Direction, LoopKind, NudgeKind, PlayerCommand},
     library::{add_to_m3u, LibraryAction, LibraryItem, Position},
     state::{
         AddToPlaylistState, DeletePlaylistItemState, JumpToSectionState, MainMenuState,
@@ -210,110 +210,78 @@ impl App {
                 cont!();
             }
 
-            // Handle keyboard mapping
-            if let Some(keyboard_mapping) = &self.keyboard_mapping {
-                let key_code =
-                    match convert_crossterm_key_code_to_keyboard_mapping_key_code(key.code) {
-                        Some(key_code) => key_code,
-                        None => cont!(),
-                    };
-                let key_combination = if key.modifiers.is_empty() {
-                    libkeyboardmapping::KeyCombination::Single(key_code)
-                } else if key.modifiers == KeyModifiers::SHIFT {
-                    libkeyboardmapping::KeyCombination::Shift(key_code)
-                } else if key.modifiers == KeyModifiers::CONTROL {
-                    libkeyboardmapping::KeyCombination::Ctrl(key_code)
-                } else if key.modifiers == KeyModifiers::ALT {
-                    libkeyboardmapping::KeyCombination::Alt(key_code)
-                } else if key.modifiers == KeyModifiers::SHIFT ^ KeyModifiers::CONTROL {
-                    libkeyboardmapping::KeyCombination::CtrlShift(key_code)
-                } else if key.modifiers == KeyModifiers::CONTROL ^ KeyModifiers::ALT {
-                    libkeyboardmapping::KeyCombination::CtrlAlt(key_code)
-                } else if key.modifiers
-                    == KeyModifiers::CONTROL ^ KeyModifiers::SHIFT ^ KeyModifiers::ALT
-                {
-                    libkeyboardmapping::KeyCombination::CtrlShiftAlt(key_code)
-                } else {
-                    cont!();
-                };
-                let event_kind =
-                    convert_crossterm_key_event_kind_to_keyboard_mapping_key_event_kind(key.kind);
-                let selected_deck = self.backend.selected_deck();
-
-                let commands = keyboard_mapping
-                    .on_key_combination(key_combination, event_kind)
-                    .map(|kcmds| {
-                        kcmds
-                            .into_iter()
-                            .map(|kcmd| kcmd.into_audio_engine_command(selected_deck))
-                    });
-                if let Some(commands) = commands {
-                    for command in commands.into_iter() {
-                        self.backend.audio_engine_command(command)
+            // Some basic keys that we prioritize over the keybindings
+            // for now
+            if key.kind == KeyEventKind::Press {
+                match key.code {
+                    KeyCode::End => {
+                        self.backend.state.screen = match self.backend.state.screen {
+                            Screen::Exit => return Ok(HandleKeyEvent::Break),
+                            _ => Screen::Exit,
+                        }
                     }
-                    cont!();
-                }
-            }
-
-            if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
-                self.backend.deck_action(
-                    self.backend.selected_deck(),
-                    PlayerCommand::Cue(CueKind::Reset, None),
-                );
-                cont!();
-            } else if key.code == KeyCode::Char('q') {
-                self.backend.deck_action(
-                    self.backend.selected_deck(),
-                    PlayerCommand::Cue(
-                        if key.kind == KeyEventKind::Press {
-                            CueKind::Press
+                    KeyCode::Delete => {
+                        if let Some((
+                            selected,
+                            LibraryItem::File {
+                                name,
+                                path: _,
+                                metadata: _,
+                            },
+                        )) = self.backend.state.library.selected()
+                        {
+                            self.backend.state.popup =
+                                Some(PopupState::DeletePlaylistItem(DeletePlaylistItemState {
+                                    selected,
+                                    filename: name.clone(),
+                                }));
+                        }
+                    }
+                    KeyCode::F(1..=4) => {
+                        let deck = if let KeyCode::F(num) = key.code {
+                            num - 1
                         } else {
-                            CueKind::Release
-                        },
-                        None,
-                    ),
-                );
-                cont!();
-            } else if key.code == KeyCode::Char('a')
-                || key.code == KeyCode::Char('s')
-                || key.code == KeyCode::Char('d')
-                || key.code == KeyCode::Char('f')
-            {
-                if key.kind == KeyEventKind::Release {
-                    self.backend.deck_action(
-                        self.backend.selected_deck(),
-                        PlayerCommand::Nudge(NudgeKind::Disable),
-                    );
-                    cont!();
+                            unreachable!();
+                        } as usize;
+                        if key.modifiers == KeyModifiers::CONTROL {
+                            let from = self.backend.selected_deck();
+                            let to = deck;
+                            self.backend.clone_deck(from, to);
+                        } else {
+                            self.backend
+                                .set_selected_deck(deck)
+                                .expect("Failed setting selected deck");
+                        }
+                    }
+                    KeyCode::F(10) => {
+                        self.backend.state.screen = match self.backend.state.screen {
+                            Screen::Log => Screen::Main,
+                            _ => Screen::Log,
+                        }
+                    }
+                    KeyCode::Esc => {
+                        if self.backend.state.popup.is_none() {
+                            self.backend.state.popup =
+                                Some(PopupState::MainMenu(MainMenuState::default()));
+                        } else {
+                            self.backend.state.popup = None;
+                        }
+                    }
+                    KeyCode::Enter => {
+                        if self.backend.state.screen == Screen::Log {
+                            debug!("Enter! {:?}", key.kind);
+                            self.tui_widget_state
+                                .transition(&tui_logger::TuiWidgetEvent::FocusKey);
+                        } else {
+                            self.backend.library_action(LibraryAction::Move {
+                                load: Some((self.backend.selected_deck(), false)),
+                                position: Position::Relative(0),
+                            });
+                        }
+                    }
+                    _ => (),
                 }
-                let direction = if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('s')
-                {
-                    Direction::Backward
-                } else {
-                    Direction::Forward
-                };
-                let tempo_playing =
-                    if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
-                        0.2
-                    } else {
-                        0.1
-                    };
-                let tempo_paused =
-                    if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
-                        0.2
-                    } else {
-                        0.4
-                    };
-                self.backend.deck_action(
-                    self.backend.selected_deck(),
-                    PlayerCommand::Nudge(NudgeKind::Enable {
-                        direction,
-                        tempo_playing,
-                        tempo_paused,
-                    }),
-                );
             }
-
             if let KeyEvent {
                 code:
                     KeyCode::Up
@@ -407,6 +375,115 @@ impl App {
                 cont!();
             }
 
+            // Handle keyboard mapping
+            if let Some(keyboard_mapping) = &self.keyboard_mapping {
+                let key_code =
+                    match convert_crossterm_key_code_to_keyboard_mapping_key_code(key.code) {
+                        Some(key_code) => key_code,
+                        None => cont!(),
+                    };
+                let key_combination = if key.modifiers.is_empty() {
+                    libkeyboardmapping::KeyCombination::Single(key_code)
+                } else if key.modifiers == KeyModifiers::SHIFT {
+                    libkeyboardmapping::KeyCombination::Shift(key_code)
+                } else if key.modifiers == KeyModifiers::CONTROL {
+                    libkeyboardmapping::KeyCombination::Ctrl(key_code)
+                } else if key.modifiers == KeyModifiers::ALT {
+                    libkeyboardmapping::KeyCombination::Alt(key_code)
+                } else if key.modifiers == KeyModifiers::SHIFT ^ KeyModifiers::CONTROL {
+                    libkeyboardmapping::KeyCombination::CtrlShift(key_code)
+                } else if key.modifiers == KeyModifiers::CONTROL ^ KeyModifiers::ALT {
+                    libkeyboardmapping::KeyCombination::CtrlAlt(key_code)
+                } else if key.modifiers
+                    == KeyModifiers::CONTROL ^ KeyModifiers::SHIFT ^ KeyModifiers::ALT
+                {
+                    libkeyboardmapping::KeyCombination::CtrlAltShift(key_code)
+                } else {
+                    cont!();
+                };
+                let event_kind =
+                    convert_crossterm_key_event_kind_to_keyboard_mapping_key_event_kind(key.kind);
+                let selected_deck = self.backend.selected_deck();
+
+                debug!("on_key_combination combination={key_combination:?} kind={event_kind:?}");
+                let commands = keyboard_mapping
+                    .on_key_combination(key_combination, event_kind)
+                    .map(|kcmds| {
+                        kcmds
+                            .into_iter()
+                            .map(|kcmd| kcmd.into_audio_engine_command(selected_deck))
+                    });
+                if let Some(commands) = commands {
+                    for command in commands.into_iter() {
+                        self.backend.audio_engine_command(command)
+                    }
+                    cont!();
+                }
+
+                if !keyboard_mapping.inherit {
+                    cont!();
+                }
+            }
+
+            if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
+                self.backend.deck_action(
+                    self.backend.selected_deck(),
+                    PlayerCommand::Cue(CueKind::Reset, None),
+                );
+                cont!();
+            } else if key.code == KeyCode::Char('q') {
+                self.backend.deck_action(
+                    self.backend.selected_deck(),
+                    PlayerCommand::Cue(
+                        if key.kind == KeyEventKind::Press {
+                            CueKind::Press
+                        } else {
+                            CueKind::Release
+                        },
+                        None,
+                    ),
+                );
+                cont!();
+            } else if key.code == KeyCode::Char('a')
+                || key.code == KeyCode::Char('s')
+                || key.code == KeyCode::Char('d')
+                || key.code == KeyCode::Char('f')
+            {
+                if key.kind == KeyEventKind::Release {
+                    self.backend.deck_action(
+                        self.backend.selected_deck(),
+                        PlayerCommand::Nudge(NudgeKind::Disable),
+                    );
+                    cont!();
+                }
+                let direction = if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('s')
+                {
+                    Direction::Backward
+                } else {
+                    Direction::Forward
+                };
+                let tempo_playing =
+                    if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
+                        0.2
+                    } else {
+                        0.1
+                    };
+                let tempo_paused =
+                    if key.code == KeyCode::Char('a') || key.code == KeyCode::Char('f') {
+                        0.2
+                    } else {
+                        0.4
+                    };
+                self.backend.deck_action(
+                    self.backend.selected_deck(),
+                    PlayerCommand::Nudge(NudgeKind::Enable {
+                        direction,
+                        tempo_playing,
+                        tempo_paused,
+                    }),
+                );
+            }
+
             match key.code {
                 KeyCode::Char('y')
                 | KeyCode::Char('x')
@@ -436,60 +513,8 @@ impl App {
             if key.kind != KeyEventKind::Press {
                 cont!();
             }
+
             match key.code {
-                KeyCode::End => {
-                    self.backend.state.screen = match self.backend.state.screen {
-                        Screen::Exit => return Ok(HandleKeyEvent::Break),
-                        _ => Screen::Exit,
-                    }
-                }
-                KeyCode::Delete => {
-                    if let Some((
-                        selected,
-                        LibraryItem::File {
-                            name,
-                            path: _,
-                            metadata: _,
-                        },
-                    )) = self.backend.state.library.selected()
-                    {
-                        self.backend.state.popup =
-                            Some(PopupState::DeletePlaylistItem(DeletePlaylistItemState {
-                                selected,
-                                filename: name.clone(),
-                            }));
-                    }
-                }
-                KeyCode::F(1..=4) => {
-                    let deck = if let KeyCode::F(num) = key.code {
-                        num - 1
-                    } else {
-                        unreachable!();
-                    } as usize;
-                    if key.modifiers == KeyModifiers::CONTROL {
-                        let from = self.backend.selected_deck();
-                        let to = deck;
-                        self.backend.clone_deck(from, to);
-                    } else {
-                        self.backend
-                            .set_selected_deck(deck)
-                            .expect("Failed setting selected deck");
-                    }
-                }
-                KeyCode::F(10) => {
-                    self.backend.state.screen = match self.backend.state.screen {
-                        Screen::Log => Screen::Main,
-                        _ => Screen::Log,
-                    }
-                }
-                KeyCode::Esc => {
-                    if self.backend.state.popup.is_none() {
-                        self.backend.state.popup =
-                            Some(PopupState::MainMenu(MainMenuState::default()));
-                    } else {
-                        self.backend.state.popup = None;
-                    }
-                }
                 KeyCode::Char('b') => self.backend.state.popup = PopupState::open_add_to_playlist(),
                 KeyCode::Char('w') => {
                     self.backend.deck_action(
@@ -539,7 +564,7 @@ impl App {
                     .relative_loop(self.backend.selected_deck(), -16.0),
                 KeyCode::Char('´') => self.backend.deck_action(
                     self.backend.selected_deck(),
-                    PlayerCommand::Loop(LoopKind::Enable(None)),
+                    PlayerCommand::Loop(LoopKind::Enabled(Conditional::Toggle)),
                 ),
                 KeyCode::Char('m') => self.backend.jump(self.backend.selected_deck(), 1.0),
                 KeyCode::Char('M') => self.backend.jump(self.backend.selected_deck(), -1.0),
@@ -549,18 +574,6 @@ impl App {
                 KeyCode::Char(':') => self.backend.jump(self.backend.selected_deck(), -16.0),
                 KeyCode::Char('-') => self.backend.jump(self.backend.selected_deck(), 32.0),
                 KeyCode::Char('_') => self.backend.jump(self.backend.selected_deck(), -32.0),
-                KeyCode::Enter => {
-                    if self.backend.state.screen == Screen::Log {
-                        debug!("Enter! {:?}", key.kind);
-                        self.tui_widget_state
-                            .transition(&tui_logger::TuiWidgetEvent::FocusKey);
-                    } else {
-                        self.backend.library_action(LibraryAction::Move {
-                            load: Some((self.backend.selected_deck(), false)),
-                            position: Position::Relative(0),
-                        });
-                    }
-                }
                 KeyCode::Char(' ') => {
                     self.backend
                         .backend_action(BackendCommand::WaveformMode(None))

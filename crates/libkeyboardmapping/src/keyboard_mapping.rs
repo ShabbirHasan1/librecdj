@@ -6,8 +6,14 @@ use libbackend::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+pub const fn default_bool<const V: bool>() -> bool {
+    V
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct KeyboardMapping {
+    #[serde(default = "default_bool::<true>")]
+    pub inherit: bool,
     key_bindings: HashMap<KeyCombination, Vec<Expr>>,
 }
 

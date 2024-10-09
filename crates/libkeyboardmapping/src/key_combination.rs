@@ -7,11 +7,12 @@ use crate::key_code::KeyCode;
 pub enum KeyCombination {
     Single(KeyCode),
     Alt(KeyCode),
+    AltShift(KeyCode),
     Ctrl(KeyCode),
     Shift(KeyCode),
     CtrlShift(KeyCode),
     CtrlAlt(KeyCode),
-    CtrlShiftAlt(KeyCode),
+    CtrlAltShift(KeyCode),
     Any(Vec<KeyCombination>),
 }
 
@@ -21,6 +22,7 @@ impl std::fmt::Display for KeyCombination {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct KeyFromStrError;
 
 impl TryFrom<String> for KeyCombination {
@@ -28,36 +30,36 @@ impl TryFrom<String> for KeyCombination {
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         fn parse_key_combination(value: &str) -> Result<KeyCombination, KeyFromStrError> {
-            Ok(if value.len() == 1 {
-                KeyCombination::Single(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().first().unwrap(),
-                ))
-            } else if value.starts_with("C-") && value.len() == 3 {
-                KeyCombination::Ctrl(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().last().unwrap(),
-                ))
-            } else if value.starts_with("S-") && value.len() == 3 {
-                KeyCombination::Shift(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().last().unwrap(),
-                ))
-            } else if value.starts_with("A-") && value.len() == 3 {
-                KeyCombination::Alt(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().last().unwrap(),
-                ))
-            } else if value.starts_with("CS-") && value.len() == 4 {
-                KeyCombination::CtrlShift(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().last().unwrap(),
-                ))
-            } else if value.starts_with("CA-") && value.len() == 4 {
-                KeyCombination::CtrlAlt(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().last().unwrap(),
-                ))
-            } else if value.starts_with("CSA-") && value.len() == 4 {
-                KeyCombination::CtrlShiftAlt(KeyCode::Char(
-                    *value.chars().collect::<Vec<char>>().last().unwrap(),
-                ))
+            Ok(if value.starts_with("C-") {
+                KeyCombination::Ctrl(KeyCode::try_from(
+                    value.chars().skip(2).collect::<String>(),
+                )?)
+            } else if value.starts_with("S-") {
+                KeyCombination::Shift(KeyCode::try_from(
+                    value.chars().skip(2).collect::<String>(),
+                )?)
+            } else if value.starts_with("A-") {
+                KeyCombination::Alt(KeyCode::try_from(
+                    value.chars().skip(2).collect::<String>(),
+                )?)
+            } else if value.starts_with("AS-") {
+                KeyCombination::AltShift(KeyCode::try_from(
+                    value.chars().skip(3).collect::<String>(),
+                )?)
+            } else if value.starts_with("CS-") {
+                KeyCombination::CtrlShift(KeyCode::try_from(
+                    value.chars().skip(3).collect::<String>(),
+                )?)
+            } else if value.starts_with("CA-") {
+                KeyCombination::CtrlAlt(KeyCode::try_from(
+                    value.chars().skip(3).collect::<String>(),
+                )?)
+            } else if value.starts_with("CAS-") {
+                KeyCombination::CtrlAltShift(KeyCode::try_from(
+                    value.chars().skip(4).collect::<String>(),
+                )?)
             } else {
-                return Err(KeyFromStrError);
+                KeyCombination::Single(KeyCode::try_from(value.to_string())?)
             })
         }
 
@@ -79,5 +81,33 @@ impl TryFrom<String> for KeyCombination {
 impl std::fmt::Display for KeyFromStrError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("KeyFromStrError")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn check_key_combination_from_string() {
+        macro_rules! test_case {
+            ($s: tt, $expect: expr) => {
+                assert_eq!(KeyCombination::try_from($s.to_string()), Ok($expect));
+            };
+        }
+
+        test_case!("C-S", KeyCombination::Ctrl(KeyCode::Char('S')));
+        test_case!("A-S", KeyCombination::Alt(KeyCode::Char('S')));
+        test_case!("CA-S", KeyCombination::CtrlAlt(KeyCode::Char('S')));
+        test_case!("AS-S", KeyCombination::AltShift(KeyCode::Char('S')));
+        test_case!("CS-S", KeyCombination::CtrlShift(KeyCode::Char('S')));
+        test_case!("CAS-S", KeyCombination::CtrlAltShift(KeyCode::Char('S')));
+        test_case!("CAS-Up", KeyCombination::CtrlAltShift(KeyCode::Up));
+        test_case!(
+            "q o",
+            KeyCombination::Any(vec![
+                KeyCombination::Single(KeyCode::Char('q')),
+                KeyCombination::Single(KeyCode::Char('o')),
+            ])
+        );
     }
 }

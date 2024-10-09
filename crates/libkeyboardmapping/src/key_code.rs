@@ -2,6 +2,8 @@
 /// Shamelessly copied
 use serde::{Deserialize, Serialize};
 
+use crate::key_combination::KeyFromStrError;
+
 /// Represents a key.
 #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
 pub enum KeyCode {
@@ -59,6 +61,54 @@ pub enum KeyCode {
     Menu,
     /// The "Begin" key (often mapped to the 5 key when Num Lock is turned on).
     KeypadBegin,
+}
+
+impl TryFrom<String> for KeyCode {
+    type Error = KeyFromStrError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Ok(if value.len() == 1 {
+            KeyCode::Char(value.chars().nth(0).unwrap())
+        } else if value.starts_with('F') && value.len() == 2 {
+            let num = value.chars().nth(1).ok_or(KeyFromStrError)?;
+            let num = u8::try_from(num).map_err(|_| KeyFromStrError)?;
+            KeyCode::F(num)
+        } else if value == "Up" {
+            KeyCode::Up
+        } else if value == "Down" {
+            KeyCode::Down
+        } else if value == "Left" {
+            KeyCode::Left
+        } else if value == "Right" {
+            KeyCode::Right
+        } else if value == "Esc" {
+            KeyCode::Esc
+        } else if value == "Enter" {
+            KeyCode::Enter
+        } else if value == "PageUp" {
+            KeyCode::PageUp
+        } else if value == "PageDown" {
+            KeyCode::PageDown
+        } else if value == "PrintScreen" {
+            KeyCode::PrintScreen
+        } else if value == "Insert" {
+            KeyCode::Insert
+        } else if value == "Backspace" {
+            KeyCode::Backspace
+        } else if value == "Tab" {
+            KeyCode::Tab
+        } else if value == "Home" {
+            KeyCode::Home
+        } else if value == "End" {
+            KeyCode::End
+        } else if value == "Delete" {
+            KeyCode::Delete
+        } else if value == "Spacebar" {
+            KeyCode::Char(' ')
+        } else {
+            return Err(KeyFromStrError);
+        })
+    }
 }
 
 /// Represents a keyboard event kind.

@@ -1,12 +1,12 @@
 use std::time::Instant;
 
 use crate::{
-    audio_engine::{self, AudioEngine, AudioEngineCommand}, backend::{BackendCommand, BeatSize}, library::{LibraryAction, Position}, midimapping::{
+    audio_engine::{AudioEngine, AudioEngineCommand}, backend::BackendCommand, library::{LibraryAction, Position}, midimapping::{
         midi_mapping::SendMidi, Midi, MidiMapping
     },
     jogwheel::Jogwheel
 };
-use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, SetKind, Unit};
+use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, Conditional, JogWheelKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -258,7 +258,7 @@ impl MidiMapping for DenonSC2000 {
                 audio_engine.command(AudioEngineCommand::Deck {
                     index: self.active_deck,
                     time,
-                    command: PlayerCommand::Loop(LoopKind::Enable(None)),
+                    command: PlayerCommand::Loop(LoopKind::Enabled(Conditional::Toggle)),
                 });
                 self.force_led_update = true;
             },
@@ -329,10 +329,7 @@ impl MidiMapping for DenonSC2000 {
                     index: self.active_deck,
                     time,
                     command: 
-                        PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
-                            length: loop_size,
-                            enabled: true,
-                        }))
+                        PlayerCommand::Loop(LoopKind::Set(Conditional::Enable, LoopSize::Relative(loop_size)))
                 });
                 self.force_led_update = true;
             }

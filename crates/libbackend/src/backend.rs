@@ -1,5 +1,6 @@
 use libplayer::{
-    BeatPosition, LoopKind, PlayerCommand, PlayerStateMetadata, Position, SetKind, TempoKind, Unit,
+    BeatPosition, Conditional, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata, Position,
+    TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
@@ -341,10 +342,10 @@ impl Backend {
     pub fn relative_loop(&mut self, deck_index: usize, beat: f32) {
         self.deck_action(
             deck_index,
-            PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
-                length: Unit::Beat(beat),
-                enabled: true,
-            })),
+            PlayerCommand::Loop(LoopKind::Set(
+                Conditional::Enable,
+                LoopSize::Relative(Unit::Beat(beat)),
+            )),
         )
     }
 

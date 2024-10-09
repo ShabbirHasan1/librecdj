@@ -199,26 +199,35 @@ impl ResizeKind {
     }
 }
 
-// TODO: Rename to LoopSetKind
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub enum SetKind {
-    Absolute {
-        position: Unit,
-        length: Unit,
-        enabled: bool,
-    },
-    Relative {
-        length: Unit,
-        enabled: bool,
-    },
-    Remove,
+pub enum Conditional {
+    Enable,
+    Disable,
+    Toggle,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum LoopSize {
+    Absolute { position: Unit, length: Unit },
+    Relative(Unit),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum LoopKind {
-    Set(SetKind),
+    /// Set a new loop
+    /// With conditional this can be immediatly enabled/disabled
+    Set(Conditional, LoopSize),
+
+    /// Resize an existing Loop
     Resize(ResizeKind),
-    Enable(Option<bool>),
+
+    /// Enable/Disable/Toggle the current loop
+    Enabled(Conditional),
+
+    /// Remove the current loop
+    Remove,
+
+    /// Move the loop around
     Move(Unit),
 }
 
