@@ -1,14 +1,14 @@
-use crate::{key_code::KeyCode, key_combination::KeyCombination, KeyEventKind};
+use crate::{key_combination::KeyCombination, KeyEventKind};
 use libbackend::{
     audio_engine::AudioEngineCommand, backend::BackendCommand, libplayer::PlayerCommand,
     library::LibraryAction,
 };
 use serde::{Deserialize, Serialize};
-use std::{cell::LazyCell, collections::HashMap};
+use std::collections::HashMap;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct KeyboardMapping {
-    actions: HashMap<KeyCombination, Vec<Expr>>,
+    key_bindings: HashMap<KeyCombination, Vec<Expr>>,
 }
 
 impl KeyboardMapping {
@@ -17,7 +17,7 @@ impl KeyboardMapping {
         key_combination: KeyCombination,
         event_kind: KeyEventKind,
     ) -> Option<Vec<KeyboardMappingCommand>> {
-        self.actions.get(&key_combination).map(|expressions| {
+        self.key_bindings.get(&key_combination).map(|expressions| {
             expressions
                 .iter()
                 .flat_map(|e| e.eval(event_kind))
@@ -25,14 +25,39 @@ impl KeyboardMapping {
         })
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(input: &str) -> Result<Self, ron::de::SpannedError> {
-        let kbdm: Self = ron::from_str(input)?;
+        let mut kbdm: Self = ron::from_str(input)?;
+
+        // Little hack to unroll KeyCombination::Any into seperate key/value pairs.
+        // This makes the lookup easier
+        let any_keys = kbdm
+            .key_bindings
+            .keys()
+            .filter_map(|kc| {
+                if let KeyCombination::Any(kcs) = kc {
+                    Some(kcs.clone())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<Vec<KeyCombination>>>();
+
+        for any_key in any_keys.into_iter() {
+            let expression = kbdm
+                .key_bindings
+                .remove(&KeyCombination::Any(any_key.clone()))
+                .unwrap();
+            for key in any_key {
+                kbdm.key_bindings.insert(key, expression.clone());
+            }
+        }
 
         Ok(kbdm)
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 pub enum Expr {
     Command(KeyboardMappingCommand),
     IfPress(Box<Expr>),
@@ -111,11 +136,12 @@ mod tests {
         let kbd = KeyboardMapping::from_str(
             r#"
         (
-            actions: {
-               "q": Combine([
+            key_bindings: {
+               // Map `q` and `q` to this action
+               "q o": [
                    IfPress(Command(SelectedDeck(Cue(Press, None)))),
                    IfRelease(Command(SelectedDeck(Cue(Release, None))))
-                ]),
+                ],
             }
         )
     "#,
@@ -137,6 +163,13 @@ mod tests {
         );
         test_case(
             KeyCombination::Single(KeyCode::Char('q')),
+            KeyEventKind::Release,
+            Some(vec![KeyboardMappingCommand::SelectedDeck(
+                PlayerCommand::Cue(CueKind::Release, None),
+            )]),
+        );
+        test_case(
+            KeyCombination::Single(KeyCode::Char('o')),
             KeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
