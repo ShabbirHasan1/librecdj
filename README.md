@@ -11,8 +11,8 @@
 
 <img height="500px" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-1.png" alt="Screenshot of the gui"/>
   <br>
-Current screen design for future gui version:
-<img height="500px" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-1.png" alt="Screenshot of the gui"/>
+Current screen design for future gui version:<br>
+<img height="500px" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screen-design.svg" alt="Screenshot of the gui"/>
   <br>
 </div>
 
