@@ -1,4 +1,4 @@
-use crate::{key_combination::KeyCombination, KeyEventKind};
+use crate::{action::Action, key_combination::KeyCombination, KeyEventKind};
 use libbackend::{
     audio_engine::AudioEngineCommand, backend::BackendCommand, libplayer::PlayerCommand,
     library::LibraryAction,
@@ -10,29 +10,27 @@ pub const fn default_bool<const V: bool>() -> bool {
     V
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-pub struct KeyboardMapping {
-    #[serde(default = "default_bool::<true>")]
-    pub inherit: bool,
-    key_bindings: HashMap<KeyCombination, Vec<Expr>>,
+#[derive(Debug, Deserialize, Serialize, Clone)]
+enum ActionOrVecExpr {
+    Selected(Action),
+    All(Action),
+    Deck(Deck, Action),
+    Expr(Vec<Expr>),
 }
 
-impl KeyboardMapping {
-    pub fn on_key_combination(
-        &self,
-        key_combination: KeyCombination,
-        event_kind: KeyEventKind,
-    ) -> Option<Vec<KeyboardMappingCommand>> {
-        self.key_bindings.get(&key_combination).map(|expressions| {
-            expressions
-                .iter()
-                .flat_map(|e| e.eval(event_kind))
-                .collect::<Vec<KeyboardMappingCommand>>()
-        })
-    }
+/// Parsing the KeyboardMapping is divided into
+/// 2 Stages.
+/// In the first we hold the raw dsl types and then simplify them
+/// for evaluation.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct PreKeyboardMapping {
+    #[serde(default = "default_bool::<true>")]
+    pub inherit: bool,
+    key_bindings: HashMap<KeyCombination, ActionOrVecExpr>,
+}
 
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_str(input: &str) -> Result<Self, ron::de::SpannedError> {
+impl PreKeyboardMapping {
+    pub fn load_from_str(input: &str) -> Result<KeyboardMapping, ron::de::SpannedError> {
         let mut kbdm: Self = ron::from_str(input)?;
 
         // Little hack to unroll KeyCombination::Any into seperate key/value pairs.
@@ -59,7 +57,53 @@ impl KeyboardMapping {
             }
         }
 
-        Ok(kbdm)
+        let inherit = kbdm.inherit;
+        // Unroll all Actions into Vec<Expr>
+        let key_bindings: HashMap<KeyCombination, Vec<Expr>> = kbdm
+            .key_bindings
+            .into_iter()
+            .map(|(key, action_or_expr)| {
+                let expr = match action_or_expr {
+                    ActionOrVecExpr::Selected(a) => a.into_expr(Deck::Selected),
+                    ActionOrVecExpr::All(a) => a.into_expr(Deck::All),
+                    ActionOrVecExpr::Deck(deck, a) => a.into_expr(deck),
+                    ActionOrVecExpr::Expr(e) => e,
+                };
+                (key, expr)
+            })
+            .collect();
+
+        Ok(KeyboardMapping {
+            inherit,
+            key_bindings,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct KeyboardMapping {
+    #[serde(default = "default_bool::<true>")]
+    pub inherit: bool,
+    key_bindings: HashMap<KeyCombination, Vec<Expr>>,
+}
+
+impl KeyboardMapping {
+    pub fn on_key_combination(
+        &self,
+        key_combination: KeyCombination,
+        event_kind: KeyEventKind,
+    ) -> Option<Vec<KeyboardMappingCommand>> {
+        self.key_bindings.get(&key_combination).map(|expressions| {
+            expressions
+                .iter()
+                .flat_map(|e| e.eval(event_kind))
+                .collect::<Vec<KeyboardMappingCommand>>()
+        })
+    }
+
+    #[allow(clippy::should_implement_trait)]
+    pub fn load_from_str(input: &str) -> Result<Self, ron::de::SpannedError> {
+        PreKeyboardMapping::load_from_str(input)
     }
 }
 
@@ -70,6 +114,7 @@ pub enum Expr {
     IfRepeat(Box<Expr>),
     IfPressOrRepeat(Box<Expr>),
     IfRelease(Box<Expr>),
+    Combine(Vec<Expr>),
 }
 
 impl Expr {
@@ -92,11 +137,21 @@ impl Expr {
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
 pub enum KeyboardMappingCommand {
     Deck(usize, PlayerCommand),
-    AllDecksPlayerCommand(PlayerCommand),
+    AllDecks(PlayerCommand),
     SelectedDeck(PlayerCommand),
     CloneDeck(usize, usize),
     Library(LibraryAction),
     Backend(BackendCommand),
+}
+
+#[derive(Debug, Deserialize, Serialize, Copy, Clone, PartialEq)]
+pub(crate) enum Deck {
+    One,
+    Two,
+    Three,
+    Four,
+    All,
+    Selected,
 }
 
 impl KeyboardMappingCommand {
@@ -108,7 +163,7 @@ impl KeyboardMappingCommand {
                 time,
                 command,
             },
-            KeyboardMappingCommand::AllDecksPlayerCommand(command) => {
+            KeyboardMappingCommand::AllDecks(command) => {
                 AudioEngineCommand::AllDecks { time, command }
             }
             KeyboardMappingCommand::CloneDeck(from, to) => {
@@ -129,6 +184,40 @@ impl KeyboardMappingCommand {
     }
 }
 
+pub(crate) trait WithDeck {
+    fn with_deck(self, deck: Deck) -> KeyboardMappingCommand;
+}
+
+impl WithDeck for PlayerCommand {
+    fn with_deck(self, deck: Deck) -> KeyboardMappingCommand {
+        match deck {
+            Deck::One => KeyboardMappingCommand::Deck(0, self),
+            Deck::Two => KeyboardMappingCommand::Deck(1, self),
+            Deck::Three => KeyboardMappingCommand::Deck(2, self),
+            Deck::Four => KeyboardMappingCommand::Deck(3, self),
+            Deck::All => KeyboardMappingCommand::AllDecks(self),
+            Deck::Selected => KeyboardMappingCommand::SelectedDeck(self),
+        }
+    }
+}
+
+impl From<KeyboardMappingCommand> for Expr {
+    fn from(value: KeyboardMappingCommand) -> Self {
+        Expr::Command(value)
+    }
+}
+impl From<KeyboardMappingCommand> for Box<Expr> {
+    fn from(value: KeyboardMappingCommand) -> Self {
+        std::convert::Into::<Expr>::into(value).into()
+    }
+}
+
+impl From<BackendCommand> for KeyboardMappingCommand {
+    fn from(value: BackendCommand) -> Self {
+        KeyboardMappingCommand::Backend(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use libbackend::libplayer::CueKind;
@@ -139,15 +228,16 @@ mod tests {
 
     #[test]
     pub fn check_basic_keyboard_mapping() {
-        let kbd = KeyboardMapping::from_str(
+        let kbd = KeyboardMapping::load_from_str(
             r#"
         (
             key_bindings: {
                // Map `q` and `q` to this action
-               "q o": [
+               "q o": Expr([
                    IfPress(Command(SelectedDeck(Cue(Press, None)))),
                    IfRelease(Command(SelectedDeck(Cue(Release, None))))
-                ],
+                ]),
+                "z S-z": Selected(Cue),
             }
         )
     "#,
@@ -185,6 +275,17 @@ mod tests {
             KeyCombination::Single(KeyCode::Char('x')),
             KeyEventKind::Press,
             None,
+        );
+        test_case(
+            KeyCombination::Single(KeyCode::Char('z')),
+            KeyEventKind::Press,
+            Some(
+                Action::Cue
+                    .into_expr(Deck::Selected)
+                    .into_iter()
+                    .flat_map(|e| e.eval(KeyEventKind::Press))
+                    .collect(),
+            ),
         );
     }
 }

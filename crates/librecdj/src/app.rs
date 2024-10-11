@@ -38,7 +38,7 @@ impl Default for App {
 
         let keyboard_mapping = if let Some(config_dir) = dirs::config_dir() {
             match std::fs::read_to_string(config_dir.join("librecdj/keyboard_mapping.ron")) {
-                Ok(input) => Some(KeyboardMapping::from_str(&input).unwrap()),
+                Ok(input) => Some(KeyboardMapping::load_from_str(&input).unwrap()),
                 Err(_) => None,
             }
         } else {

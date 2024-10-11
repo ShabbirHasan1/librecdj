@@ -1,3 +1,4 @@
+mod action;
 mod key_code;
 mod key_combination;
 mod keyboard_mapping;
