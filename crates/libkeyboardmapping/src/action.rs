@@ -32,7 +32,7 @@ pub enum RelativeOrAbsolute {
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
-pub enum Action {
+pub enum DeckAction {
     Cue,
     CueReset,
     Play,
@@ -44,16 +44,16 @@ pub enum Action {
     ToggleWaveformZoom,
 }
 
-impl Action {
+impl DeckAction {
     pub fn into_expr(self, deck: Deck) -> Vec<Expr> {
         match self {
-            Action::Cue => vec![
+            DeckAction::Cue => vec![
                 IfPress(Cue(CueKind::Press, None).with_deck(deck).into()),
                 IfRelease(Cue(CueKind::Release, None).with_deck(deck).into()),
             ],
-            Action::CueReset => vec![IfPress(Cue(CueKind::Reset, None).with_deck(deck).into())],
-            Action::Play => vec![IfPress(Play(None, None).with_deck(deck).into())],
-            Action::Nudge(direction, size) => vec![
+            DeckAction::CueReset => vec![IfPress(Cue(CueKind::Reset, None).with_deck(deck).into())],
+            DeckAction::Play => vec![IfPress(Play(None, None).with_deck(deck).into())],
+            DeckAction::Nudge(direction, size) => vec![
                 IfPress(
                     Nudge(NudgeKind::Enable {
                         direction,
@@ -71,25 +71,49 @@ impl Action {
                 ),
                 IfRelease(Nudge(NudgeKind::Disable).with_deck(deck).into()),
             ],
-            Action::Tempo(tempo_kind) => {
+            DeckAction::Tempo(tempo_kind) => {
                 vec![IfPressOrRepeat(Tempo(tempo_kind).with_deck(deck).into())]
             }
 
-            Action::BeatLoop(size) => vec![IfPress(
+            DeckAction::BeatLoop(size) => vec![IfPress(
                 Loop(Set(Enable, LoopSize::Relative(Beat(size))))
                     .with_deck(deck)
                     .into(),
             )],
-            Action::ToggleLoop => vec![IfPress(Loop(Enabled(Toggle)).with_deck(deck).into())],
-            Action::BeatJump(size) => {
+            DeckAction::ToggleLoop => vec![IfPress(Loop(Enabled(Toggle)).with_deck(deck).into())],
+            DeckAction::BeatJump(size) => {
                 vec![IfPress(Seek(Relative(Beat(size))).with_deck(deck).into())]
             }
+            DeckAction::ToggleWaveformZoom => vec![IfPress(
+                Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
+                    BackendCommand::WaveformMode(None),
+                ))
+                .into(),
+            )],
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub enum Action {
+    Selected(DeckAction),
+    All(DeckAction),
+    Deck(Deck, DeckAction),
+    ToggleWaveformZoom,
+}
+
+impl Action {
+    pub fn into_expr(self) -> Vec<Expr> {
+        match self {
             Action::ToggleWaveformZoom => vec![IfPress(
                 Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
                     BackendCommand::WaveformMode(None),
                 ))
                 .into(),
             )],
+            Action::Selected(a) => a.into_expr(Deck::Selected),
+            Action::All(a) => a.into_expr(Deck::All),
+            Action::Deck(deck, a) => a.into_expr(deck),
         }
     }
 }

@@ -1,4 +1,8 @@
-use crate::{action::Action, key_combination::KeyCombination, KeyEventKind};
+use crate::{
+    action::Action,
+    key_combination::{KeyCombination, MultipleKeyCombinations},
+    KeyEventKind,
+};
 use libbackend::{
     audio_engine::AudioEngineCommand, backend::BackendCommand, libplayer::PlayerCommand,
     library::LibraryAction,
@@ -6,16 +10,23 @@ use libbackend::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const fn default_bool<const V: bool>() -> bool {
-    V
-}
-
 #[derive(Debug, Deserialize, Serialize, Clone)]
 enum ActionOrVecExpr {
-    Selected(Action),
-    All(Action),
-    Deck(Deck, Action),
+    Action(Action),
     Expr(Vec<Expr>),
+}
+
+impl ActionOrVecExpr {
+    fn into_vec_expr(self) -> Vec<Expr> {
+        match self {
+            ActionOrVecExpr::Expr(e) => e,
+            ActionOrVecExpr::Action(a) => a.into_expr(),
+        }
+    }
+}
+
+pub const fn default_bool<const V: bool>() -> bool {
+    V
 }
 
 /// Parsing the KeyboardMapping is divided into
@@ -26,50 +37,25 @@ enum ActionOrVecExpr {
 pub struct PreKeyboardMapping {
     #[serde(default = "default_bool::<true>")]
     pub inherit: bool,
-    key_bindings: HashMap<KeyCombination, ActionOrVecExpr>,
+    key_bindings: HashMap<MultipleKeyCombinations, ActionOrVecExpr>,
 }
 
 impl PreKeyboardMapping {
     pub fn load_from_str(input: &str) -> Result<KeyboardMapping, ron::de::SpannedError> {
-        let mut kbdm: Self = ron::from_str(input)?;
-
-        // Little hack to unroll KeyCombination::Any into seperate key/value pairs.
-        // This makes the lookup easier
-        let any_keys = kbdm
-            .key_bindings
-            .keys()
-            .filter_map(|kc| {
-                if let KeyCombination::Any(kcs) = kc {
-                    Some(kcs.clone())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<Vec<KeyCombination>>>();
-
-        for any_key in any_keys.into_iter() {
-            let expression = kbdm
-                .key_bindings
-                .remove(&KeyCombination::Any(any_key.clone()))
-                .unwrap();
-            for key in any_key {
-                kbdm.key_bindings.insert(key, expression.clone());
-            }
-        }
-
+        let kbdm: Self = ron::from_str(input)?;
         let inherit = kbdm.inherit;
-        // Unroll all Actions into Vec<Expr>
+
+        // Flatten MultipleKeyCombination into Single KeyCombination to
+        // ease the lookup. Also turn any Action into Vec<Expr>.
         let key_bindings: HashMap<KeyCombination, Vec<Expr>> = kbdm
             .key_bindings
             .into_iter()
-            .map(|(key, action_or_expr)| {
-                let expr = match action_or_expr {
-                    ActionOrVecExpr::Selected(a) => a.into_expr(Deck::Selected),
-                    ActionOrVecExpr::All(a) => a.into_expr(Deck::All),
-                    ActionOrVecExpr::Deck(deck, a) => a.into_expr(deck),
-                    ActionOrVecExpr::Expr(e) => e,
-                };
-                (key, expr)
+            .flat_map(|(kcs, aove)| {
+                let expressions = aove.into_vec_expr();
+                kcs.into_inner()
+                    .into_iter()
+                    .map(|kc| (kc, expressions.clone()))
+                    .collect::<Vec<(KeyCombination, Vec<Expr>)>>()
             })
             .collect();
 
@@ -222,7 +208,7 @@ impl From<BackendCommand> for KeyboardMappingCommand {
 mod tests {
     use libbackend::libplayer::CueKind;
 
-    use crate::key_code::KeyCode;
+    use crate::{action::DeckAction, key_code::KeyCode};
 
     use super::*;
 
@@ -237,7 +223,7 @@ mod tests {
                    IfPress(Command(SelectedDeck(Cue(Press, None)))),
                    IfRelease(Command(SelectedDeck(Cue(Release, None))))
                 ]),
-                "z S-z": Selected(Cue),
+                "z S-z": Action(Selected(Cue)),
             }
         )
     "#,
@@ -280,7 +266,7 @@ mod tests {
             KeyCombination::Single(KeyCode::Char('z')),
             KeyEventKind::Press,
             Some(
-                Action::Cue
+                DeckAction::Cue
                     .into_expr(Deck::Selected)
                     .into_iter()
                     .flat_map(|e| e.eval(KeyEventKind::Press))
