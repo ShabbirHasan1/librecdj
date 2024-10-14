@@ -71,7 +71,11 @@ impl TryFrom<String> for KeyCode {
             KeyCode::Char(value.chars().nth(0).unwrap())
         } else if value.starts_with('F') && value.len() == 2 {
             let num = value.chars().nth(1).ok_or(KeyFromStrError)?;
-            let num = u8::try_from(num).map_err(|_| KeyFromStrError)?;
+            let num = num
+                .to_string()
+                .as_str()
+                .parse::<u8>()
+                .map_err(|_| KeyFromStrError)?;
             KeyCode::F(num)
         } else if value == "Up" {
             KeyCode::Up

@@ -4,8 +4,8 @@ use crate::{
     KeyEventKind,
 };
 use libbackend::{
-    audio_engine::AudioEngineCommand, backend::BackendCommand, libplayer::PlayerCommand,
-    library::LibraryAction,
+    audio_engine::AudioEngineCommand, backend::BackendCommand, command::Command,
+    libplayer::PlayerCommand, library::LibraryCommand,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -29,10 +29,10 @@ pub const fn default_bool<const V: bool>() -> bool {
     V
 }
 
-/// Parsing the KeyboardMapping is divided into
-/// 2 Stages.
-/// In the first we hold the raw dsl types and then simplify them
-/// for evaluation.
+/// Parsing the KeyboardMapping needs a pre stage on which
+/// we then optimize. This is done to have convenience on
+/// human writing config side and performant lookups on
+/// the evaluation side.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct PreKeyboardMapping {
     #[serde(default = "default_bool::<true>")]
@@ -125,8 +125,8 @@ pub enum KeyboardMappingCommand {
     Deck(usize, PlayerCommand),
     AllDecks(PlayerCommand),
     SelectedDeck(PlayerCommand),
-    CloneDeck(usize, usize),
-    Library(LibraryAction),
+    Library(LibraryCommand),
+    CloneDeck(Deck, Deck),
     Backend(BackendCommand),
 }
 
@@ -140,32 +140,54 @@ pub(crate) enum Deck {
     Selected,
 }
 
+impl Deck {
+    pub fn as_usize(&self) -> usize {
+        match self {
+            Deck::One => 0,
+            Deck::Two => 1,
+            Deck::Three => 2,
+            Deck::Four => 3,
+            _ => panic!("Not supported"),
+        }
+    }
+    pub fn to_index(&self, selected: usize) -> usize {
+        match self {
+            Deck::One | Deck::Two | Deck::Three | Deck::Four => self.as_usize(),
+            Deck::All => panic!("Not supported"),
+            Deck::Selected => selected,
+        }
+    }
+}
+
 impl KeyboardMappingCommand {
-    pub fn into_audio_engine_command(self, selected_deck: usize) -> AudioEngineCommand {
+    pub fn into_command(self, selected_deck: usize) -> Command {
         let time = 0;
         match self {
             KeyboardMappingCommand::Deck(index, command) => AudioEngineCommand::Deck {
                 index,
                 time,
                 command,
-            },
-            KeyboardMappingCommand::AllDecks(command) => {
-                AudioEngineCommand::AllDecks { time, command }
             }
-            KeyboardMappingCommand::CloneDeck(from, to) => {
-                AudioEngineCommand::CloneDeck { from, to }
+            .into(),
+            KeyboardMappingCommand::AllDecks(command) => {
+                AudioEngineCommand::AllDecks { time, command }.into()
             }
             KeyboardMappingCommand::Library(library_command) => {
-                AudioEngineCommand::Library(library_command)
+                AudioEngineCommand::Library(library_command).into()
             }
             KeyboardMappingCommand::Backend(backend_command) => {
-                AudioEngineCommand::Backend(backend_command)
+                AudioEngineCommand::Backend(backend_command).into()
             }
             KeyboardMappingCommand::SelectedDeck(command) => AudioEngineCommand::Deck {
                 index: selected_deck,
                 time,
                 command,
-            },
+            }
+            .into(),
+            KeyboardMappingCommand::CloneDeck(from, to) => {
+                BackendCommand::CloneDeck(from.to_index(selected_deck), to.to_index(selected_deck))
+                    .into()
+            }
         }
     }
 }
@@ -216,19 +238,23 @@ mod tests {
     pub fn check_basic_keyboard_mapping() {
         let kbd = KeyboardMapping::load_from_str(
             r#"
-        (
-            key_bindings: {
-               // Map `q` and `q` to this action
-               "q o": Expr([
-                   IfPress(Command(SelectedDeck(Cue(Press, None)))),
-                   IfRelease(Command(SelectedDeck(Cue(Release, None))))
-                ]),
-                "z S-z": Action(Selected(Cue)),
-            }
-        )
-    "#,
+                (
+                    key_bindings: {
+                       // Map `q` and `q` to this action
+                       "q o": Expr([
+                           IfPress(Command(SelectedDeck(Cue(Press, None)))),
+                           IfRelease(Command(SelectedDeck(Cue(Release, None))))
+                        ]),
+                        "z S-z": Action(Selected(Cue)),
+                        "F1": Action(Deck(One,   Select)),
+
+                    }
+                )
+            "#,
         )
         .expect("Failed parsing keyboard mapping");
+
+        println!("{:#?}", kbd.key_bindings);
 
         let test_case = |key_combination: KeyCombination,
                          event_kind: KeyEventKind,
@@ -268,6 +294,17 @@ mod tests {
             Some(
                 DeckAction::Cue
                     .into_expr(Deck::Selected)
+                    .into_iter()
+                    .flat_map(|e| e.eval(KeyEventKind::Press))
+                    .collect(),
+            ),
+        );
+        test_case(
+            KeyCombination::Single(KeyCode::F(1)),
+            KeyEventKind::Press,
+            Some(
+                DeckAction::Select
+                    .into_expr(Deck::One)
                     .into_iter()
                     .flat_map(|e| e.eval(KeyEventKind::Press))
                     .collect(),

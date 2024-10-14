@@ -1,7 +1,6 @@
 use crate::keyboard_mapping::{
     Deck,
     Expr::{self, Command, IfPress, IfPressOrRepeat, IfRelease},
-    KeyboardMappingCommand::SelectedDeck,
     WithDeck,
 };
 use serde::{Deserialize, Serialize};
@@ -9,16 +8,40 @@ use serde::{Deserialize, Serialize};
 use libbackend::{
     backend::BackendCommand,
     libplayer::{
-        Conditional::*,
-        CueKind, Direction,
-        LoopKind::{self, *},
-        LoopSize, NudgeKind,
-        PlayerCommand::{self, *},
-        Position::*,
-        TempoKind,
-        Unit::*,
+        Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
+        Position::*, TempoKind, Unit::*,
     },
 };
+
+/// Actions are a little bit like a Shortcut or a macro.
+/// They can expand into [`Vec<Expr>`].
+/// The reason we have them is to have easy to use and understand
+/// blocks for the config language, hiding the expressiveness
+/// of the Command System for the generic use case.
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub enum Action {
+    Selected(DeckAction),
+    All(DeckAction),
+    Deck(Deck, DeckAction),
+    ToggleWaveformZoom,
+}
+
+impl Action {
+    pub fn into_expr(self) -> Vec<Expr> {
+        match self {
+            Action::ToggleWaveformZoom => vec![IfPress(
+                Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
+                    BackendCommand::WaveformMode(None),
+                ))
+                .into(),
+            )],
+            Action::Selected(a) => a.into_expr(Deck::Selected),
+            Action::All(a) => a.into_expr(Deck::All),
+            Action::Deck(deck, a) => a.into_expr(deck),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub enum NudgeSize {
     Small,
@@ -42,6 +65,8 @@ pub enum DeckAction {
     ToggleLoop,
     BeatJump(f32),
     ToggleWaveformZoom,
+    Select,
+    CloneTo(Deck),
 }
 
 impl DeckAction {
@@ -90,30 +115,18 @@ impl DeckAction {
                 ))
                 .into(),
             )],
-        }
-    }
-}
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub enum Action {
-    Selected(DeckAction),
-    All(DeckAction),
-    Deck(Deck, DeckAction),
-    ToggleWaveformZoom,
-}
-
-impl Action {
-    pub fn into_expr(self) -> Vec<Expr> {
-        match self {
-            Action::ToggleWaveformZoom => vec![IfPress(
+            DeckAction::Select => vec![IfPress(
                 Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
-                    BackendCommand::WaveformMode(None),
+                    BackendCommand::SelectDeck(deck as usize),
                 ))
                 .into(),
             )],
-            Action::Selected(a) => a.into_expr(Deck::Selected),
-            Action::All(a) => a.into_expr(Deck::All),
-            Action::Deck(deck, a) => a.into_expr(deck),
+            DeckAction::CloneTo(to) => vec![IfPress(
+                Command(crate::keyboard_mapping::KeyboardMappingCommand::CloneDeck(
+                    deck, to,
+                ))
+                .into(),
+            )],
         }
     }
 }

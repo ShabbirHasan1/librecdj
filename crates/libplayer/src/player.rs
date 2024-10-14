@@ -1066,10 +1066,11 @@ impl Player {
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
-        self.state = clone_player.state;
+        clone_player.state.clone_into(&mut self.state);
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo as f64, false)?;
+        self.resampler
+            .set_tempo(clone_player.state.tempo as f64, false)?;
         Ok(())
     }
 

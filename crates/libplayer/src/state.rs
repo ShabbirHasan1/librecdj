@@ -58,7 +58,7 @@ pub struct PlayerStateMetadata {
     pub bpm: Option<f32>,
 }
 
-#[derive(Clone, Debug, Default, Copy)]
+#[derive(Clone, Debug, Default)]
 pub struct PlayerState {
     pub file_info: Option<FileInfo>,
     /// Current playhead position (in samples)

@@ -16,7 +16,8 @@ use std::{
 
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
-    library::{Library, LibraryAction, LibraryEvent},
+    command::Command,
+    library::{Library, LibraryCommand, LibraryEvent},
     state::{State, WaveformMode},
 };
 
@@ -34,6 +35,7 @@ pub enum BeatSize {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum BackendCommand {
     SelectDeck(DeckIndex),
+    CloneDeck(DeckIndex, DeckIndex),
     WaveformMode(Option<WaveformMode>),
     Test,
 }
@@ -121,10 +123,10 @@ impl Backend {
                     self.state.decks[deck_index].waveform = Some(waveform);
                 }
                 AudioEngineToGUIMessage::LibraryCommand(library_action) => {
-                    self.library_action(library_action)
+                    self.library_command(library_action).ok();
                 }
                 AudioEngineToGUIMessage::BackendCommand(backend_action) => {
-                    if let Err(err) = self.backend_action(backend_action) {
+                    if let Err(err) = self.backend_command(backend_action) {
                         error!("Failed execting backend action: {err:?}");
                         break;
                     }
@@ -294,24 +296,29 @@ impl Backend {
         }
     }
 
-    pub fn deck_action(&mut self, deck_index: usize, command: PlayerCommand) {
+    pub fn deck_action(&mut self, deck_index: usize, command: PlayerCommand) -> Result<(), ()> {
         self.audio_engine_command(AudioEngineCommand::Deck {
             index: deck_index,
             time: 0,
             command,
-        })
+        });
+        Ok(())
     }
 
-    pub fn library_action(&mut self, action: LibraryAction) {
+    pub fn library_command(&mut self, action: LibraryCommand) -> Result<(), ()> {
         if let Err(_err) = self.library.dispatch(action) {
             error!("GUI to library channel full")
         }
+        Ok(())
     }
 
     /// TODO: Move into AudioEngineCommand
-    pub fn backend_action(&mut self, action: BackendCommand) -> Result<(), ()> {
+    pub fn backend_command(&mut self, action: BackendCommand) -> Result<(), ()> {
         match action {
-            BackendCommand::SelectDeck(deck) => self.set_selected_deck(deck)?,
+            BackendCommand::SelectDeck(deck) => {
+                self.set_selected_deck(deck).expect("Failed selecting deck");
+                Ok(())
+            }?,
             BackendCommand::WaveformMode(waveform_mode) => {
                 self.state.waveform_mode = match waveform_mode {
                     Some(waveform_mode) => waveform_mode,
@@ -319,14 +326,38 @@ impl Backend {
                 }
             }
             BackendCommand::Test => todo!(),
+            BackendCommand::CloneDeck(from, to) => {
+                // We can't clone from the same deck to the same deck
+                if from == to {
+                    return Err(());
+                }
+                self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
+                self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
+                self.to_audio_mpsc_tx
+                    .send(AudioEngineCommand::CloneDeck { from, to })
+                    .expect("Gui to audio channel full!");
+                self.set_selected_deck(to).expect("Failed selecting deck");
+            }
         }
         Ok(())
     }
 
-    pub fn audio_engine_command(&mut self, audio_engine_command: AudioEngineCommand) {
+    pub fn audio_engine_command(
+        &mut self,
+        audio_engine_command: AudioEngineCommand,
+    ) -> Result<(), ()> {
         if let Err(_err) = self.to_audio_mpsc_tx.send(audio_engine_command) {
             error!("GUI to audio channel full!");
         };
+        Ok(())
+    }
+
+    pub fn command(&mut self, command: Command) -> Result<(), ()> {
+        match command {
+            Command::Backend(backend_command) => self.backend_command(backend_command),
+            Command::AudioEngine(ae_command) => self.audio_engine_command(ae_command),
+            Command::Library(library_command) => self.library_command(library_command),
+        }
     }
 
     pub fn jump(&mut self, deck_index: usize, beat: f32) {
@@ -347,6 +378,7 @@ impl Backend {
                 LoopSize::Relative(Unit::Beat(beat)),
             )),
         )
+        .ok();
     }
 
     #[allow(unused)]
@@ -355,17 +387,6 @@ impl Backend {
         self.to_audio_dispatcher_thread.join()?;
         self.from_audio_dispatcher_thread.join()?;
         Ok(())
-    }
-
-    pub fn clone_deck(&mut self, from: usize, to: usize) {
-        // We can't clone from the same deck to the same deck
-        if from == to {
-            return;
-        }
-        self.to_audio_mpsc_tx
-            .send(AudioEngineCommand::CloneDeck { from, to })
-            .expect("Gui to audio channel full!");
-        self.set_selected_deck(to).expect("Failed selecting deck");
     }
 
     pub fn set_selected_deck(&mut self, deck_index: usize) -> Result<(), ()> {

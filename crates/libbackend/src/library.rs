@@ -83,7 +83,7 @@ pub enum Position {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub enum LibraryAction {
+pub enum LibraryCommand {
     Select {
         load: Option<(usize, bool)>,
     },
@@ -110,7 +110,7 @@ pub enum LibraryEvent {
 #[derive(Clone)]
 pub struct Library {
     state_rx: Receiver<LibraryState>,
-    action_tx: Sender<LibraryAction>,
+    action_tx: Sender<LibraryCommand>,
     recv_event: Receiver<LibraryEvent>,
 }
 
@@ -127,7 +127,7 @@ impl Library {
         );
 
         action_tx
-            .send(LibraryAction::Refresh)
+            .send(LibraryCommand::Refresh)
             .expect("Failed sending refresh");
 
         Self {
@@ -139,7 +139,7 @@ impl Library {
     fn start_backend(
         path: String,
         state_tx: Sender<LibraryState>,
-        action_rx: Receiver<LibraryAction>,
+        action_rx: Receiver<LibraryCommand>,
         send_event: Sender<LibraryEvent>,
     ) {
         std::thread::spawn(move || {
@@ -151,7 +151,7 @@ impl Library {
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
-                        LibraryAction::Select { load } => {
+                        LibraryCommand::Select { load } => {
                             let item = match items.get(selected) {
                                 Some(item) => item,
                                 None => continue,
@@ -186,7 +186,7 @@ impl Library {
                                 _ => {}
                             };
                         }
-                        LibraryAction::Back => {
+                        LibraryCommand::Back => {
                             if let Some(parent) = path.parent() {
                                 let parent_name =
                                     path.file_name().unwrap().to_string_lossy().to_string();
@@ -209,7 +209,7 @@ impl Library {
                                 is_playlist = false;
                             };
                         }
-                        LibraryAction::Move { position, load } => {
+                        LibraryCommand::Move { position, load } => {
                             if items.is_empty() {
                                 continue;
                             }
@@ -233,7 +233,7 @@ impl Library {
 
                             Library::load_audio_file(&items[selected], load, &send_event);
                         }
-                        LibraryAction::MoveItem(position) => {
+                        LibraryCommand::MoveItem(position) => {
                             if !is_playlist {
                                 continue;
                             }
@@ -270,7 +270,7 @@ impl Library {
                             sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
-                        LibraryAction::RemoveItem => {
+                        LibraryCommand::RemoveItem => {
                             if !is_playlist {
                                 continue;
                             }
@@ -279,7 +279,7 @@ impl Library {
                             sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
-                        LibraryAction::Refresh => {
+                        LibraryCommand::Refresh => {
                             (items, sections) = if is_playlist {
                                 refresh_m3u(&path).unwrap()
                             } else {
@@ -334,8 +334,8 @@ impl Library {
     }
     pub fn dispatch(
         &mut self,
-        action: LibraryAction,
-    ) -> Result<(), crossbeam::channel::TrySendError<LibraryAction>> {
+        action: LibraryCommand,
+    ) -> Result<(), crossbeam::channel::TrySendError<LibraryCommand>> {
         self.action_tx.try_send(action)
     }
 

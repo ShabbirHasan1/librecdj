@@ -4,7 +4,7 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifier
 use libbackend::{
     backend::BackendCommand,
     libplayer::{Conditional, CueKind, Direction, LoopKind, NudgeKind, PlayerCommand},
-    library::{add_to_m3u, LibraryAction, LibraryItem, Position},
+    library::{add_to_m3u, LibraryCommand, LibraryItem, Position},
     state::{
         AddToPlaylistState, DeletePlaylistItemState, JumpToSectionState, MainMenuState,
         MoveToSectionState, PopupState, Screen,
@@ -133,7 +133,7 @@ impl App {
                     if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
                         let selected_section_id = &items[*selected];
 
-                        self.backend.library_action(LibraryAction::MoveItem(
+                        self.backend.library_command(LibraryCommand::MoveItem(
                             Position::EndOfSection(selected_section_id.1),
                         ));
                         self.backend.state.popup = None;
@@ -171,7 +171,7 @@ impl App {
                     if key.code == KeyCode::Enter && key.kind == KeyEventKind::Press {
                         let selected_section_id = &items[*selected];
 
-                        self.backend.library_action(LibraryAction::Move {
+                        self.backend.library_command(LibraryCommand::Move {
                             position: Position::StartOfSection(selected_section_id.1),
                             load: None,
                         });
@@ -199,7 +199,7 @@ impl App {
             {
                 match key.code {
                     KeyCode::Enter => {
-                        self.backend.library_action(LibraryAction::RemoveItem);
+                        self.backend.library_command(LibraryCommand::RemoveItem);
                         self.backend.state.popup = None;
                     }
                     KeyCode::Esc => {
@@ -237,22 +237,6 @@ impl App {
                                 }));
                         }
                     }
-                    KeyCode::F(1..=4) => {
-                        let deck = if let KeyCode::F(num) = key.code {
-                            num - 1
-                        } else {
-                            unreachable!();
-                        } as usize;
-                        if key.modifiers == KeyModifiers::CONTROL {
-                            let from = self.backend.selected_deck();
-                            let to = deck;
-                            self.backend.clone_deck(from, to);
-                        } else {
-                            self.backend
-                                .set_selected_deck(deck)
-                                .expect("Failed setting selected deck");
-                        }
-                    }
                     KeyCode::F(10) => {
                         self.backend.state.screen = match self.backend.state.screen {
                             Screen::Log => Screen::Main,
@@ -273,7 +257,7 @@ impl App {
                             self.tui_widget_state
                                 .transition(&tui_logger::TuiWidgetEvent::FocusKey);
                         } else {
-                            self.backend.library_action(LibraryAction::Move {
+                            self.backend.library_command(LibraryCommand::Move {
                                 load: Some((self.backend.selected_deck(), false)),
                                 position: Position::Relative(0),
                             });
@@ -307,18 +291,18 @@ impl App {
                     self.tui_widget_state.transition(&transition)
                 } else {
                     let action = match key.code {
-                        KeyCode::Left => LibraryAction::Back,
-                        KeyCode::Right => LibraryAction::Select { load: None },
+                        KeyCode::Left => LibraryCommand::Back,
+                        KeyCode::Right => LibraryCommand::Select { load: None },
                         KeyCode::Up => {
                             if key.modifiers == KeyModifiers::ALT {
-                                LibraryAction::MoveItem(Position::Relative(-1))
+                                LibraryCommand::MoveItem(Position::Relative(-1))
                             } else if key.modifiers == KeyModifiers::CONTROL {
-                                LibraryAction::Move {
+                                LibraryCommand::Move {
                                     position: Position::Relative(-1),
                                     load: Some((self.backend.selected_deck(), true)),
                                 }
                             } else {
-                                LibraryAction::Move {
+                                LibraryCommand::Move {
                                     position: Position::Relative(-1),
                                     load: None,
                                 }
@@ -326,14 +310,14 @@ impl App {
                         }
                         KeyCode::Down => {
                             if key.modifiers == KeyModifiers::ALT {
-                                LibraryAction::MoveItem(Position::Relative(1))
+                                LibraryCommand::MoveItem(Position::Relative(1))
                             } else if key.modifiers == KeyModifiers::CONTROL {
-                                LibraryAction::Move {
+                                LibraryCommand::Move {
                                     position: Position::Relative(1),
                                     load: Some((self.backend.selected_deck(), true)),
                                 }
                             } else {
-                                LibraryAction::Move {
+                                LibraryCommand::Move {
                                     position: Position::Relative(1),
                                     load: None,
                                 }
@@ -341,12 +325,12 @@ impl App {
                         }
                         KeyCode::PageUp => {
                             if key.modifiers == KeyModifiers::ALT {
-                                LibraryAction::MoveItem(Position::Start)
+                                LibraryCommand::MoveItem(Position::Start)
                             } else {
                                 let library_height = LIBRARY_HEIGHT
                                     .load(std::sync::atomic::Ordering::Relaxed)
                                     as i32;
-                                LibraryAction::Move {
+                                LibraryCommand::Move {
                                     position: Position::Relative(-(library_height - 2) / 2),
                                     load: None,
                                 }
@@ -354,12 +338,12 @@ impl App {
                         }
                         KeyCode::PageDown => {
                             if key.modifiers == KeyModifiers::ALT {
-                                LibraryAction::MoveItem(Position::End)
+                                LibraryCommand::MoveItem(Position::End)
                             } else {
                                 let library_height = LIBRARY_HEIGHT
                                     .load(std::sync::atomic::Ordering::Relaxed)
                                     as i32;
-                                LibraryAction::Move {
+                                LibraryCommand::Move {
                                     position: Position::Relative((library_height - 2) / 2),
                                     load: None,
                                 }
@@ -411,11 +395,11 @@ impl App {
                     .map(|kcmds| {
                         kcmds
                             .into_iter()
-                            .map(|kcmd| kcmd.into_audio_engine_command(selected_deck))
+                            .map(|kcmd| kcmd.into_command(selected_deck))
                     });
                 if let Some(commands) = commands {
                     for command in commands.into_iter() {
-                        self.backend.audio_engine_command(command)
+                        self.backend.command(command).ok();
                     }
                     cont!();
                 }
@@ -423,6 +407,28 @@ impl App {
                 if !keyboard_mapping.inherit {
                     cont!();
                 }
+            }
+
+            match key.code {
+                KeyCode::F(1..=4) if key.kind == KeyEventKind::Press => {
+                    let deck = if let KeyCode::F(num) = key.code {
+                        num - 1
+                    } else {
+                        unreachable!();
+                    } as usize;
+                    if key.modifiers == KeyModifiers::CONTROL {
+                        let from = self.backend.selected_deck();
+                        let to = deck;
+                        self.backend.audio_engine_command(
+                            libbackend::audio_engine::AudioEngineCommand::CloneDeck { from, to },
+                        );
+                    } else {
+                        self.backend
+                            .set_selected_deck(deck)
+                            .expect("Failed setting selected deck");
+                    }
+                }
+                _ => (),
             }
 
             if key.code == KeyCode::Char('Q') && key.kind == KeyEventKind::Press {
@@ -562,10 +568,14 @@ impl App {
                 KeyCode::Char('*') => self
                     .backend
                     .relative_loop(self.backend.selected_deck(), -16.0),
-                KeyCode::Char('´') => self.backend.deck_action(
-                    self.backend.selected_deck(),
-                    PlayerCommand::Loop(LoopKind::Enabled(Conditional::Toggle)),
-                ),
+                KeyCode::Char('´') => {
+                    self.backend
+                        .deck_action(
+                            self.backend.selected_deck(),
+                            PlayerCommand::Loop(LoopKind::Enabled(Conditional::Toggle)),
+                        )
+                        .ok();
+                }
                 KeyCode::Char('m') => self.backend.jump(self.backend.selected_deck(), 1.0),
                 KeyCode::Char('M') => self.backend.jump(self.backend.selected_deck(), -1.0),
                 KeyCode::Char(',') => self.backend.jump(self.backend.selected_deck(), 4.0),
@@ -576,7 +586,7 @@ impl App {
                 KeyCode::Char('_') => self.backend.jump(self.backend.selected_deck(), -32.0),
                 KeyCode::Char(' ') => {
                     self.backend
-                        .backend_action(BackendCommand::WaveformMode(None))
+                        .backend_command(BackendCommand::WaveformMode(None))
                         .expect("Error while changing waveform mode");
                 }
                 KeyCode::Char('g') => {
@@ -592,7 +602,7 @@ impl App {
                     terminal.clear().expect("Failed clearing terminal");
                     self.backend
                         .library
-                        .dispatch(LibraryAction::Refresh)
+                        .dispatch(LibraryCommand::Refresh)
                         .expect("Failed dispatching library action");
                     // Flush events
                     while let Ok(true) = event::poll(Duration::from_millis(125)) {

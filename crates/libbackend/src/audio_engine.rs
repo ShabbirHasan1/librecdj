@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{arch::x86_64::_MM_SET_FLUSH_ZERO_MODE, backtrace::BacktraceStatus};
 
-use crate::{backend::BackendCommand, library::LibraryAction};
+use crate::{backend::BackendCommand, library::LibraryCommand};
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
@@ -29,7 +29,7 @@ pub enum AudioEngineCommand {
         from: usize,
         to: usize,
     },
-    Library(LibraryAction),
+    Library(LibraryCommand),
     Backend(BackendCommand),
 }
 
@@ -39,8 +39,8 @@ impl From<BackendCommand> for AudioEngineCommand {
     }
 }
 
-impl From<LibraryAction> for AudioEngineCommand {
-    fn from(value: LibraryAction) -> Self {
+impl From<LibraryCommand> for AudioEngineCommand {
+    fn from(value: LibraryCommand) -> Self {
         AudioEngineCommand::Library(value)
     }
 }
@@ -53,7 +53,7 @@ pub enum GuiToAudioEngineMessage {}
 pub enum AudioEngineToGUIMessage {
     PlayerStates([PlayerState; 4]),
     Waveform(usize, Waveform),
-    LibraryCommand(LibraryAction),
+    LibraryCommand(LibraryCommand),
     BackendCommand(BackendCommand),
 }
 
@@ -171,8 +171,11 @@ impl AudioEngine {
                 .iter_mut()
                 .for_each(|d| d.command(time, command.clone())),
             AudioEngineCommand::CloneDeck { from, to } => {
+                if from == to {
+                    return;
+                }
                 let (from, to) = get_two_mut_references_of_slice(&mut self.decks, from, to);
-                to.clone_from_player(from);
+                to.clone_from_player(from).expect("Failed cloning deck");
             }
         };
     }
@@ -273,7 +276,7 @@ impl AudioEngine {
                     libplayer::PlayerEvent::ResamplerReady => todo!(),
                 }
             }
-            states[i] = deck.state;
+            deck.state.clone_into(&mut states[i]);
         }
 
         states
