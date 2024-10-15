@@ -38,6 +38,17 @@ pub enum BackendCommand {
     CloneDeck(DeckIndex, DeckIndex),
     WaveformMode(Option<WaveformMode>),
     Test,
+    Menu(MenuKind),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum MenuKind {
+    Up,
+    Down,
+    Left,
+    Right,
+    Select,
+    Close,
 }
 
 /// Start and control the backend.
@@ -337,6 +348,17 @@ impl Backend {
                     .send(AudioEngineCommand::CloneDeck { from, to })
                     .expect("Gui to audio channel full!");
                 self.set_selected_deck(to).expect("Failed selecting deck");
+            }
+            BackendCommand::Menu(menu_kind) => {
+                todo!()
+                // if let Some(popup) = self.state.popup_mut() {
+                //     match popup.on_interaction(&mut self, menu_kind) {
+                //         crate::state::PopupResult::Continue => (),
+                //         crate::state::PopupResult::Close => {
+                //             self.state.popup.take();
+                //         }
+                //     }
+                // }
             }
         }
         Ok(())
