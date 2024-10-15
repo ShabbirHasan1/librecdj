@@ -2,11 +2,11 @@
 /// Shamelessly copied
 use serde::{Deserialize, Serialize};
 
-use crate::key_combination::KeyFromStrError;
+use crate::keyboardbindings::key_combination::KeyFromStrError;
 
 /// Represents a key.
 #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
-pub enum KeyCode {
+pub enum LCDJKeyCode {
     /// Backspace key.
     Backspace,
     /// Enter key.
@@ -63,12 +63,12 @@ pub enum KeyCode {
     KeypadBegin,
 }
 
-impl TryFrom<String> for KeyCode {
+impl TryFrom<String> for LCDJKeyCode {
     type Error = KeyFromStrError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         Ok(if value.len() == 1 {
-            KeyCode::Char(value.chars().nth(0).unwrap())
+            LCDJKeyCode::Char(value.chars().nth(0).unwrap())
         } else if value.starts_with('F') && value.len() == 2 {
             let num = value.chars().nth(1).ok_or(KeyFromStrError)?;
             let num = num
@@ -76,39 +76,39 @@ impl TryFrom<String> for KeyCode {
                 .as_str()
                 .parse::<u8>()
                 .map_err(|_| KeyFromStrError)?;
-            KeyCode::F(num)
+            LCDJKeyCode::F(num)
         } else if value == "Up" {
-            KeyCode::Up
+            LCDJKeyCode::Up
         } else if value == "Down" {
-            KeyCode::Down
+            LCDJKeyCode::Down
         } else if value == "Left" {
-            KeyCode::Left
+            LCDJKeyCode::Left
         } else if value == "Right" {
-            KeyCode::Right
+            LCDJKeyCode::Right
         } else if value == "Esc" {
-            KeyCode::Esc
+            LCDJKeyCode::Esc
         } else if value == "Enter" {
-            KeyCode::Enter
+            LCDJKeyCode::Enter
         } else if value == "PageUp" {
-            KeyCode::PageUp
+            LCDJKeyCode::PageUp
         } else if value == "PageDown" {
-            KeyCode::PageDown
+            LCDJKeyCode::PageDown
         } else if value == "PrintScreen" {
-            KeyCode::PrintScreen
+            LCDJKeyCode::PrintScreen
         } else if value == "Insert" {
-            KeyCode::Insert
+            LCDJKeyCode::Insert
         } else if value == "Backspace" {
-            KeyCode::Backspace
+            LCDJKeyCode::Backspace
         } else if value == "Tab" {
-            KeyCode::Tab
+            LCDJKeyCode::Tab
         } else if value == "Home" {
-            KeyCode::Home
+            LCDJKeyCode::Home
         } else if value == "End" {
-            KeyCode::End
+            LCDJKeyCode::End
         } else if value == "Delete" {
-            KeyCode::Delete
+            LCDJKeyCode::Delete
         } else if value == "Spacebar" {
-            KeyCode::Char(' ')
+            LCDJKeyCode::Char(' ')
         } else {
             return Err(KeyFromStrError);
         })
@@ -117,7 +117,7 @@ impl TryFrom<String> for KeyCode {
 
 /// Represents a keyboard event kind.
 #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
-pub enum KeyEventKind {
+pub enum LCDJKeyEventKind {
     Press,
     Repeat,
     Release,

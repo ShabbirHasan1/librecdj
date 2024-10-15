@@ -17,6 +17,7 @@ use std::{
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
+    keyboardbindings::{KeyboardMapping, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind},
     library::{Library, LibraryCommand, LibraryEvent},
     state::{State, WaveformMode},
 };
@@ -63,6 +64,8 @@ pub struct Backend {
     from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
     pub state: State,
     pub library: Library,
+
+    pub keyboard_bindings: Option<KeyboardMapping>,
 }
 
 impl Backend {
@@ -100,6 +103,16 @@ impl Backend {
             debug!("from_audio_dispatcher_thread stopped");
         });
 
+        // Load keyboard bindings
+        let keyboard_bindings = if let Some(config_dir) = dirs::config_dir() {
+            match std::fs::read_to_string(config_dir.join("librecdj/keyboard_mapping.ron")) {
+                Ok(input) => Some(KeyboardMapping::load_from_str(&input).unwrap()),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+
         Self {
             stop,
             to_audio_dispatcher_thread,
@@ -109,6 +122,7 @@ impl Backend {
             from_audio_mpsc_tx,
             state: State::default(),
             library: Library::new(),
+            keyboard_bindings,
         }
     }
 
@@ -401,6 +415,32 @@ impl Backend {
             )),
         )
         .ok();
+    }
+
+    pub fn on_key(
+        &mut self,
+        key_combination: LCDJKeyCombination,
+        key_kind: LCDJKeyEventKind,
+    ) -> bool {
+        if let Some(keyboard_mapping) = &self.keyboard_bindings {
+            let event_kind = key_kind;
+            let selected_deck = self.selected_deck();
+
+            debug!("on_key combination={key_combination:?} kind={event_kind:?}");
+            let commands = keyboard_mapping
+                .on_key_combination(key_combination, event_kind)
+                .map(|kcmds| {
+                    kcmds
+                        .into_iter()
+                        .map(|kcmd| kcmd.into_command(selected_deck))
+                });
+            if let Some(commands) = commands {
+                for command in commands.into_iter() {
+                    self.command(command).ok();
+                }
+            }
+        }
+        false
     }
 
     #[allow(unused)]

@@ -10,7 +10,7 @@ members = [
 	"crates/libbackend",
 	"crates/libscratchengine",
 	"crates/zdecks"
-, "crates/libkeyboardmapping"]
+]
 
 [profile.dev]
 opt-level = 2
@@ -26,7 +26,6 @@ libplayer.path="crates/libplayer"
 waveform.path="crates/waveform"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
-libkeyboardmapping.path="crates/libkeyboardmapping"
 libkeynotation = "0.1"
 
 # Number utilities

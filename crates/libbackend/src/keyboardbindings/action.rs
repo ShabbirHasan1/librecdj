@@ -1,17 +1,19 @@
-use crate::keyboard_mapping::{
+use crate::keyboardbindings::keyboard_mapping::{
     Deck,
     Expr::{self, Command, IfPress, IfPressOrRepeat, IfRelease},
     WithDeck,
 };
 use serde::{Deserialize, Serialize};
 
-use libbackend::{
+use crate::{
     backend::BackendCommand,
     libplayer::{
         Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
         Position::*, TempoKind, Unit::*,
     },
 };
+
+use super::keyboard_mapping::KeyboardMappingCommand;
 
 /// Actions are a little bit like a Shortcut or a macro.
 /// They can expand into [`Vec<Expr>`].
@@ -30,7 +32,7 @@ impl Action {
     pub fn into_expr(self) -> Vec<Expr> {
         match self {
             Action::ToggleWaveformZoom => vec![IfPress(
-                Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
+                Command(KeyboardMappingCommand::Backend(
                     BackendCommand::WaveformMode(None),
                 ))
                 .into(),
@@ -110,22 +112,19 @@ impl DeckAction {
                 vec![IfPress(Seek(Relative(Beat(size))).with_deck(deck).into())]
             }
             DeckAction::ToggleWaveformZoom => vec![IfPress(
-                Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
+                Command(KeyboardMappingCommand::Backend(
                     BackendCommand::WaveformMode(None),
                 ))
                 .into(),
             )],
             DeckAction::Select => vec![IfPress(
-                Command(crate::keyboard_mapping::KeyboardMappingCommand::Backend(
-                    BackendCommand::SelectDeck(deck as usize),
-                ))
+                Command(KeyboardMappingCommand::Backend(BackendCommand::SelectDeck(
+                    deck as usize,
+                )))
                 .into(),
             )],
             DeckAction::CloneTo(to) => vec![IfPress(
-                Command(crate::keyboard_mapping::KeyboardMappingCommand::CloneDeck(
-                    deck, to,
-                ))
-                .into(),
+                Command(KeyboardMappingCommand::CloneDeck(deck, to)).into(),
             )],
         }
     }

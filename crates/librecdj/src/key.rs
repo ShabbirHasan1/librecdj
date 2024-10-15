@@ -3,6 +3,9 @@ use std::{collections::HashMap, io, path::Path, time::Duration};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use libbackend::{
     backend::BackendCommand,
+    keyboardbindings::LCDJKeyCode,
+    keyboardbindings::LCDJKeyCombination,
+    keyboardbindings::LCDJKeyEventKind,
     libplayer::{Conditional, CueKind, Direction, LoopKind, NudgeKind, PlayerCommand},
     library::{add_to_m3u, LibraryCommand, LibraryItem, Position},
     state::{
@@ -360,53 +363,17 @@ impl App {
             }
 
             // Handle keyboard mapping
-            if let Some(keyboard_mapping) = &self.keyboard_mapping {
-                let key_code =
-                    match convert_crossterm_key_code_to_keyboard_mapping_key_code(key.code) {
-                        Some(key_code) => key_code,
-                        None => cont!(),
-                    };
-                let key_combination = if key.modifiers.is_empty() {
-                    libkeyboardmapping::KeyCombination::Single(key_code)
-                } else if key.modifiers == KeyModifiers::SHIFT {
-                    libkeyboardmapping::KeyCombination::Shift(key_code)
-                } else if key.modifiers == KeyModifiers::CONTROL {
-                    libkeyboardmapping::KeyCombination::Ctrl(key_code)
-                } else if key.modifiers == KeyModifiers::ALT {
-                    libkeyboardmapping::KeyCombination::Alt(key_code)
-                } else if key.modifiers == KeyModifiers::SHIFT ^ KeyModifiers::CONTROL {
-                    libkeyboardmapping::KeyCombination::CtrlShift(key_code)
-                } else if key.modifiers == KeyModifiers::CONTROL ^ KeyModifiers::ALT {
-                    libkeyboardmapping::KeyCombination::CtrlAlt(key_code)
-                } else if key.modifiers
-                    == KeyModifiers::CONTROL ^ KeyModifiers::SHIFT ^ KeyModifiers::ALT
-                {
-                    libkeyboardmapping::KeyCombination::CtrlAltShift(key_code)
-                } else {
-                    cont!();
-                };
-                let event_kind =
-                    convert_crossterm_key_event_kind_to_keyboard_mapping_key_event_kind(key.kind);
-                let selected_deck = self.backend.selected_deck();
+            let key_code = match convert_crossterm_key_code_to_keyboard_mapping_key_code(key.code) {
+                Some(key_code) => key_code,
+                None => cont!(),
+            };
+            let event_kind =
+                convert_crossterm_key_event_kind_to_keyboard_mapping_key_event_kind(key.kind);
 
-                debug!("on_key_combination combination={key_combination:?} kind={event_kind:?}");
-                let commands = keyboard_mapping
-                    .on_key_combination(key_combination, event_kind)
-                    .map(|kcmds| {
-                        kcmds
-                            .into_iter()
-                            .map(|kcmd| kcmd.into_command(selected_deck))
-                    });
-                if let Some(commands) = commands {
-                    for command in commands.into_iter() {
-                        self.backend.command(command).ok();
-                    }
-                    cont!();
-                }
-
-                if !keyboard_mapping.inherit {
-                    cont!();
-                }
+            let key_combination =
+                convert_crossterm_key_modifiers_to_lcdj_key_combination(key_code, key.modifiers);
+            if let Some(key_combination) = key_combination {
+                self.backend.on_key(key_combination, event_kind);
             }
 
             match key.code {
@@ -636,33 +603,33 @@ impl App {
 
 pub fn convert_crossterm_key_code_to_keyboard_mapping_key_code(
     key_code: KeyCode,
-) -> Option<libkeyboardmapping::KeyCode> {
+) -> Option<LCDJKeyCode> {
     Some(match key_code {
-        KeyCode::Backspace => libkeyboardmapping::KeyCode::Backspace,
-        KeyCode::Enter => libkeyboardmapping::KeyCode::Enter,
-        KeyCode::Left => libkeyboardmapping::KeyCode::Left,
-        KeyCode::Right => libkeyboardmapping::KeyCode::Right,
-        KeyCode::Up => libkeyboardmapping::KeyCode::Up,
-        KeyCode::Down => libkeyboardmapping::KeyCode::Down,
-        KeyCode::Home => libkeyboardmapping::KeyCode::Home,
-        KeyCode::End => libkeyboardmapping::KeyCode::End,
-        KeyCode::PageUp => libkeyboardmapping::KeyCode::PageUp,
-        KeyCode::PageDown => libkeyboardmapping::KeyCode::PageDown,
-        KeyCode::Tab => libkeyboardmapping::KeyCode::Tab,
-        KeyCode::BackTab => libkeyboardmapping::KeyCode::BackTab,
-        KeyCode::Delete => libkeyboardmapping::KeyCode::Delete,
-        KeyCode::Insert => libkeyboardmapping::KeyCode::Insert,
-        KeyCode::F(n) => libkeyboardmapping::KeyCode::F(n),
-        KeyCode::Char(c) => libkeyboardmapping::KeyCode::Char(c),
-        KeyCode::Null => libkeyboardmapping::KeyCode::Null,
-        KeyCode::Esc => libkeyboardmapping::KeyCode::Esc,
-        KeyCode::CapsLock => libkeyboardmapping::KeyCode::CapsLock,
-        KeyCode::ScrollLock => libkeyboardmapping::KeyCode::ScrollLock,
-        KeyCode::NumLock => libkeyboardmapping::KeyCode::NumLock,
-        KeyCode::PrintScreen => libkeyboardmapping::KeyCode::PrintScreen,
-        KeyCode::Pause => libkeyboardmapping::KeyCode::Pause,
-        KeyCode::Menu => libkeyboardmapping::KeyCode::Menu,
-        KeyCode::KeypadBegin => libkeyboardmapping::KeyCode::KeypadBegin,
+        KeyCode::Backspace => LCDJKeyCode::Backspace,
+        KeyCode::Enter => LCDJKeyCode::Enter,
+        KeyCode::Left => LCDJKeyCode::Left,
+        KeyCode::Right => LCDJKeyCode::Right,
+        KeyCode::Up => LCDJKeyCode::Up,
+        KeyCode::Down => LCDJKeyCode::Down,
+        KeyCode::Home => LCDJKeyCode::Home,
+        KeyCode::End => LCDJKeyCode::End,
+        KeyCode::PageUp => LCDJKeyCode::PageUp,
+        KeyCode::PageDown => LCDJKeyCode::PageDown,
+        KeyCode::Tab => LCDJKeyCode::Tab,
+        KeyCode::BackTab => LCDJKeyCode::BackTab,
+        KeyCode::Delete => LCDJKeyCode::Delete,
+        KeyCode::Insert => LCDJKeyCode::Insert,
+        KeyCode::F(n) => LCDJKeyCode::F(n),
+        KeyCode::Char(c) => LCDJKeyCode::Char(c),
+        KeyCode::Null => LCDJKeyCode::Null,
+        KeyCode::Esc => LCDJKeyCode::Esc,
+        KeyCode::CapsLock => LCDJKeyCode::CapsLock,
+        KeyCode::ScrollLock => LCDJKeyCode::ScrollLock,
+        KeyCode::NumLock => LCDJKeyCode::NumLock,
+        KeyCode::PrintScreen => LCDJKeyCode::PrintScreen,
+        KeyCode::Pause => LCDJKeyCode::Pause,
+        KeyCode::Menu => LCDJKeyCode::Menu,
+        KeyCode::KeypadBegin => LCDJKeyCode::KeypadBegin,
         KeyCode::Media(_) => return None,
         KeyCode::Modifier(_) => return None,
     })
@@ -670,10 +637,33 @@ pub fn convert_crossterm_key_code_to_keyboard_mapping_key_code(
 
 pub fn convert_crossterm_key_event_kind_to_keyboard_mapping_key_event_kind(
     event_kind: KeyEventKind,
-) -> libkeyboardmapping::KeyEventKind {
+) -> LCDJKeyEventKind {
     match event_kind {
-        KeyEventKind::Press => libkeyboardmapping::KeyEventKind::Press,
-        KeyEventKind::Repeat => libkeyboardmapping::KeyEventKind::Repeat,
-        KeyEventKind::Release => libkeyboardmapping::KeyEventKind::Release,
+        KeyEventKind::Press => LCDJKeyEventKind::Press,
+        KeyEventKind::Repeat => LCDJKeyEventKind::Repeat,
+        KeyEventKind::Release => LCDJKeyEventKind::Release,
     }
+}
+
+pub fn convert_crossterm_key_modifiers_to_lcdj_key_combination(
+    key_code: LCDJKeyCode,
+    modifiers: KeyModifiers,
+) -> Option<LCDJKeyCombination> {
+    Some(if modifiers.is_empty() {
+        LCDJKeyCombination::Single(key_code)
+    } else if modifiers == KeyModifiers::SHIFT {
+        LCDJKeyCombination::Shift(key_code)
+    } else if modifiers == KeyModifiers::CONTROL {
+        LCDJKeyCombination::Ctrl(key_code)
+    } else if modifiers == KeyModifiers::ALT {
+        LCDJKeyCombination::Alt(key_code)
+    } else if modifiers == KeyModifiers::SHIFT ^ KeyModifiers::CONTROL {
+        LCDJKeyCombination::CtrlShift(key_code)
+    } else if modifiers == KeyModifiers::CONTROL ^ KeyModifiers::ALT {
+        LCDJKeyCombination::CtrlAlt(key_code)
+    } else if modifiers == KeyModifiers::CONTROL ^ KeyModifiers::SHIFT ^ KeyModifiers::ALT {
+        LCDJKeyCombination::CtrlAltShift(key_code)
+    } else {
+        return None;
+    })
 }

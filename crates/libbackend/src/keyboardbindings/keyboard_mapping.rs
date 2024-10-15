@@ -1,9 +1,9 @@
-use crate::{
+use crate::keyboardbindings::{
     action::Action,
-    key_combination::{KeyCombination, MultipleKeyCombinations},
-    KeyEventKind,
+    key_combination::{LCDJKeyCombination, MultipleKeyCombinations},
+    LCDJKeyEventKind,
 };
-use libbackend::{
+use crate::{
     audio_engine::AudioEngineCommand, backend::BackendCommand, command::Command,
     libplayer::PlayerCommand, library::LibraryCommand,
 };
@@ -47,7 +47,7 @@ impl PreKeyboardMapping {
 
         // Flatten MultipleKeyCombination into Single KeyCombination to
         // ease the lookup. Also turn any Action into Vec<Expr>.
-        let key_bindings: HashMap<KeyCombination, Vec<Expr>> = kbdm
+        let key_bindings: HashMap<LCDJKeyCombination, Vec<Expr>> = kbdm
             .key_bindings
             .into_iter()
             .flat_map(|(kcs, aove)| {
@@ -55,7 +55,7 @@ impl PreKeyboardMapping {
                 kcs.into_inner()
                     .into_iter()
                     .map(|kc| (kc, expressions.clone()))
-                    .collect::<Vec<(KeyCombination, Vec<Expr>)>>()
+                    .collect::<Vec<(LCDJKeyCombination, Vec<Expr>)>>()
             })
             .collect();
 
@@ -70,14 +70,14 @@ impl PreKeyboardMapping {
 pub struct KeyboardMapping {
     #[serde(default = "default_bool::<true>")]
     pub inherit: bool,
-    key_bindings: HashMap<KeyCombination, Vec<Expr>>,
+    key_bindings: HashMap<LCDJKeyCombination, Vec<Expr>>,
 }
 
 impl KeyboardMapping {
     pub fn on_key_combination(
         &self,
-        key_combination: KeyCombination,
-        event_kind: KeyEventKind,
+        key_combination: LCDJKeyCombination,
+        event_kind: LCDJKeyEventKind,
     ) -> Option<Vec<KeyboardMappingCommand>> {
         self.key_bindings.get(&key_combination).map(|expressions| {
             expressions
@@ -104,17 +104,20 @@ pub enum Expr {
 }
 
 impl Expr {
-    pub fn eval(&self, event_kind: KeyEventKind) -> Vec<KeyboardMappingCommand> {
+    pub fn eval(&self, event_kind: LCDJKeyEventKind) -> Vec<KeyboardMappingCommand> {
         match self {
             Expr::Command(cmd) => vec![cmd.clone()],
-            Expr::IfPress(expr) if event_kind == KeyEventKind::Press => expr.eval(event_kind),
-            Expr::IfRepeat(expr) if event_kind == KeyEventKind::Repeat => expr.eval(event_kind),
+            Expr::IfPress(expr) if event_kind == LCDJKeyEventKind::Press => expr.eval(event_kind),
+            Expr::IfRepeat(expr) if event_kind == LCDJKeyEventKind::Repeat => expr.eval(event_kind),
             Expr::IfPressOrRepeat(expr)
-                if event_kind == KeyEventKind::Press || event_kind == KeyEventKind::Repeat =>
+                if event_kind == LCDJKeyEventKind::Press
+                    || event_kind == LCDJKeyEventKind::Repeat =>
             {
                 expr.eval(event_kind)
             }
-            Expr::IfRelease(expr) if event_kind == KeyEventKind::Release => expr.eval(event_kind),
+            Expr::IfRelease(expr) if event_kind == LCDJKeyEventKind::Release => {
+                expr.eval(event_kind)
+            }
             _ => vec![],
         }
     }
@@ -256,57 +259,57 @@ mod tests {
 
         println!("{:#?}", kbd.key_bindings);
 
-        let test_case = |key_combination: KeyCombination,
-                         event_kind: KeyEventKind,
+        let test_case = |key_combination: LCDJKeyCombination,
+                         event_kind: LCDJKeyEventKind,
                          expect: Option<Vec<KeyboardMappingCommand>>| {
             assert_eq!(kbd.on_key_combination(key_combination, event_kind), expect);
         };
 
         test_case(
-            KeyCombination::Single(KeyCode::Char('q')),
-            KeyEventKind::Press,
+            LCDJKeyCombination::Single(KeyCode::Char('q')),
+            LCDJKeyEventKind::Press,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Press, None),
             )]),
         );
         test_case(
-            KeyCombination::Single(KeyCode::Char('q')),
-            KeyEventKind::Release,
+            LCDJKeyCombination::Single(KeyCode::Char('q')),
+            LCDJKeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
         test_case(
-            KeyCombination::Single(KeyCode::Char('o')),
-            KeyEventKind::Release,
+            LCDJKeyCombination::Single(KeyCode::Char('o')),
+            LCDJKeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
         test_case(
-            KeyCombination::Single(KeyCode::Char('x')),
-            KeyEventKind::Press,
+            LCDJKeyCombination::Single(KeyCode::Char('x')),
+            LCDJKeyEventKind::Press,
             None,
         );
         test_case(
-            KeyCombination::Single(KeyCode::Char('z')),
-            KeyEventKind::Press,
+            LCDJKeyCombination::Single(KeyCode::Char('z')),
+            LCDJKeyEventKind::Press,
             Some(
                 DeckAction::Cue
                     .into_expr(Deck::Selected)
                     .into_iter()
-                    .flat_map(|e| e.eval(KeyEventKind::Press))
+                    .flat_map(|e| e.eval(LCDJKeyEventKind::Press))
                     .collect(),
             ),
         );
         test_case(
-            KeyCombination::Single(KeyCode::F(1)),
-            KeyEventKind::Press,
+            LCDJKeyCombination::Single(KeyCode::F(1)),
+            LCDJKeyEventKind::Press,
             Some(
                 DeckAction::Select
                     .into_expr(Deck::One)
                     .into_iter()
-                    .flat_map(|e| e.eval(KeyEventKind::Press))
+                    .flat_map(|e| e.eval(LCDJKeyEventKind::Press))
                     .collect(),
             ),
         );

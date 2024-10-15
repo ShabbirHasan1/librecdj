@@ -10,7 +10,6 @@ rust-version = "1.71.0"
 libbackend.workspace = true
 assert_no_alloc.workspace = true
 libmetadata.workspace = true
-libkeyboardmapping.workspace = true
 
 rtrb.workspace = true
 
@@ -31,7 +30,6 @@ tempfile = "3.5.0"
 num-derive = "0.4.2"
 num-traits = "0.2.19"
 
-dirs.workspace = true
 
 [features]
 log = ["libbackend/log"]
