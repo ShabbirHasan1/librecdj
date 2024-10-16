@@ -5,6 +5,7 @@ pub mod key_event;
 
 use crossterm::event::KeyCode;
 pub use key_code::*;
+use thiserror::Error;
 
 pub use crate::keyboardbindings::key_combination::LCDJKeyCombination;
 
@@ -127,8 +128,39 @@ impl KeyboardBindings {
     }
 
     #[allow(clippy::should_implement_trait)]
-    pub fn load_from_str(input: &str) -> Result<Self, ron::de::SpannedError> {
-        PreKeyboardBindings::load_from_str(input)
+    pub fn load_from_str(input: &str) -> Result<Self, KeyboardBindingsError> {
+        Ok(PreKeyboardBindings::load_from_str(input)?)
+    }
+}
+
+#[derive(Error, Debug)]
+pub enum KeyboardBindingsError {
+    #[error("Parsing Error")]
+    Ron(#[from] ron::de::SpannedError),
+}
+
+impl KeyboardBindingsError {
+    pub fn to_pretty_error(self, src: &str) -> String {
+        match self {
+            KeyboardBindingsError::Ron(ron_error) => {
+                let line = ron_error.position.line;
+                let start = ron_error.position.col - 2;
+                let end = ron_error.position.col;
+                let message = ron_error.code.to_string();
+                let skip_lines = line.saturating_sub(1);
+
+                let src = src
+                    .to_string()
+                    .lines()
+                    .skip(skip_lines)
+                    .take(3)
+                    .collect::<Vec<&str>>()
+                    .join("\n");
+                chic::Error::new(format!("{} line:{} col:{}", &message, &line, &start))
+                    .error(line, start, start, src, format!("^ {}", message))
+                    .to_string()
+            }
+        }
     }
 }
 

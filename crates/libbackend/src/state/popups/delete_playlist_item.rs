@@ -20,9 +20,7 @@ impl PopupTrait for DeletePlaylistItemState {
         if event.kind() == &LCDJKeyEventKind::Press {
             match event.combination() {
                 LCDJKeyCombination::Single(LCDJKeyCode::Enter) => {
-                    backend
-                        .library_command(LibraryCommand::RemoveItem)
-                        .expect("Failed deleting file");
+                    backend.library_command(LibraryCommand::RemoveItem);
                     return PopupResult::Close;
                 }
                 LCDJKeyCombination::Single(LCDJKeyCode::Esc) => {

@@ -36,3 +36,4 @@ serde.workspace = true
 
 ron.workspace = true
 dirs.workspace = true
+chic.workspace = true

@@ -180,6 +180,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "annotate-snippets"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7021ce4924a3f25f802b2cccd1af585e39ea1a363a1aa2e72afe54b67a3a7a7"
+
+[[package]]
 name = "arboard"
 version = "3.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -703,6 +709,15 @@ name = "cfg_aliases"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd16c4719339c4530435d38e511904438d07cce7950afa3718a84ac36c10e89e"
+
+[[package]]
+name = "chic"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5b5db619f3556839cb2223ae86ff3f9a09da2c5013be42bc9af08c9589bf70c"
+dependencies = [
+ "annotate-snippets",
+]
 
 [[package]]
 name = "chrono"
@@ -1965,6 +1980,7 @@ version = "0.2.0"
 dependencies = [
  "assert_no_alloc",
  "better-panic",
+ "chic",
  "crossbeam",
  "crossterm 0.26.1",
  "dirs",
@@ -2067,6 +2083,7 @@ name = "librecdj"
 version = "0.2.0"
 dependencies = [
  "assert_no_alloc",
+ "chic",
  "crossterm 0.26.1",
  "libbackend",
  "libmetadata",

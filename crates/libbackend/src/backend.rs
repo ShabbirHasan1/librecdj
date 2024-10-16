@@ -96,8 +96,16 @@ impl Backend {
 
         // Load keyboard bindings
         let keyboard_bindings = if let Some(config_dir) = dirs::config_dir() {
-            match std::fs::read_to_string(config_dir.join("librecdj/keyboard_mapping.ron")) {
-                Ok(input) => KeyboardBindings::load_from_str(&input).unwrap(),
+            match std::fs::read_to_string(config_dir.join("librecdj/keyboard.ron")) {
+                Ok(input) => match KeyboardBindings::load_from_str(&input) {
+                    Ok(keyboard_bindings) => keyboard_bindings,
+                    Err(err) => {
+                        panic!(
+                            "Failed loading keyboard bindings.\n{}",
+                            err.to_pretty_error(&input)
+                        );
+                    }
+                },
                 Err(_) => KeyboardBindings::default(),
             }
         } else {
@@ -139,13 +147,10 @@ impl Backend {
                     self.state.decks[deck_index].waveform = Some(waveform);
                 }
                 AudioEngineToGUIMessage::LibraryCommand(library_action) => {
-                    self.library_command(library_action).ok();
+                    self.library_command(library_action);
                 }
                 AudioEngineToGUIMessage::BackendCommand(backend_action) => {
-                    if let Err(err) = self.backend_command(backend_action) {
-                        error!("Failed execting backend action: {err:?}");
-                        break;
-                    }
+                    self.backend_command(backend_action);
                 }
             }
         }
@@ -170,14 +175,14 @@ impl Backend {
                     };
                     debug!("main_bpm={main_bpm:?} sync_bpm={sync_bpm:?}");
                     self.state.decks[deck_index].waveform.take();
-                    self.deck_action(
+                    self.deck_command(
                         deck_index,
                         PlayerCommand::Load {
                             path: path.clone(),
                             play: Some(play),
                         },
                     );
-                    self.deck_action(deck_index, PlayerCommand::Play(Some(play), None));
+                    self.deck_command(deck_index, PlayerCommand::Play(Some(play), None));
 
                     if let Some(metadata) = &metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();
@@ -186,13 +191,13 @@ impl Backend {
                     if let (Some(bpm), Some(sync_bpm)) = (bpm, sync_bpm) {
                         if bpm > 0.0 {
                             let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
-                            self.deck_action(
+                            self.deck_command(
                                 deck_index,
                                 PlayerCommand::Tempo(libplayer::TempoKind::Absolute(tempo)),
                             );
                         }
                     }
-                    self.deck_action(
+                    self.deck_command(
                         deck_index,
                         PlayerCommand::SetMetadata(PlayerStateMetadata { bpm }),
                     );
@@ -312,29 +317,26 @@ impl Backend {
         }
     }
 
-    pub fn deck_action(&mut self, deck_index: usize, command: PlayerCommand) -> Result<(), ()> {
+    pub fn deck_command(&mut self, deck_index: usize, command: PlayerCommand) {
         self.audio_engine_command(AudioEngineCommand::Deck {
             index: deck_index,
             time: 0,
             command,
         });
-        Ok(())
     }
 
-    pub fn library_command(&mut self, action: LibraryCommand) -> Result<(), ()> {
+    pub fn library_command(&mut self, action: LibraryCommand) {
         if let Err(_err) = self.library.dispatch(action) {
-            error!("GUI to library channel full")
+            error!("GUI to library channel full");
         }
-        Ok(())
     }
 
     /// TODO: Move into AudioEngineCommand
-    pub fn backend_command(&mut self, action: BackendCommand) -> Result<(), ()> {
+    pub fn backend_command(&mut self, action: BackendCommand) {
         match action {
             BackendCommand::SelectDeck(deck) => {
-                self.set_selected_deck(deck).expect("Failed selecting deck");
-                Ok(())
-            }?,
+                self.set_selected_deck(deck);
+            }
             BackendCommand::WaveformMode(waveform_mode) => {
                 self.state.waveform_mode = match waveform_mode {
                     Some(waveform_mode) => waveform_mode,
@@ -345,30 +347,30 @@ impl Backend {
             BackendCommand::CloneDeck(from, to) => {
                 // We can't clone from the same deck to the same deck
                 if from == to {
-                    return Err(());
+                    error!("Tried to clone deck to itself");
+                    return;
                 }
                 self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
                 self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
-                self.to_audio_mpsc_tx
+                if let Err(_err) = self
+                    .to_audio_mpsc_tx
                     .send(AudioEngineCommand::CloneDeck { from, to })
-                    .expect("Gui to audio channel full!");
-                self.set_selected_deck(to).expect("Failed selecting deck");
+                {
+                    error!("Gui to audio channel full!");
+                    return;
+                }
+                self.set_selected_deck(to);
             }
         }
-        Ok(())
     }
 
-    pub fn audio_engine_command(
-        &mut self,
-        audio_engine_command: AudioEngineCommand,
-    ) -> Result<(), ()> {
+    pub fn audio_engine_command(&mut self, audio_engine_command: AudioEngineCommand) {
         if let Err(_err) = self.to_audio_mpsc_tx.send(audio_engine_command) {
             error!("GUI to audio channel full!");
         };
-        Ok(())
     }
 
-    pub fn command(&mut self, command: Command) -> Result<(), ()> {
+    pub fn command(&mut self, command: Command) {
         match command {
             Command::Backend(backend_command) => self.backend_command(backend_command),
             Command::AudioEngine(ae_command) => self.audio_engine_command(ae_command),
@@ -379,7 +381,7 @@ impl Backend {
     pub fn jump(&mut self, deck_index: usize, beat: f32) {
         let bpm = self.state.decks[deck_index].player_state.initial_bpm();
         if bpm.is_some() {
-            self.deck_action(
+            self.deck_command(
                 deck_index,
                 PlayerCommand::Seek(Position::Relative(Unit::Beat(beat))),
             );
@@ -387,14 +389,13 @@ impl Backend {
     }
 
     pub fn relative_loop(&mut self, deck_index: usize, beat: f32) {
-        self.deck_action(
+        self.deck_command(
             deck_index,
             PlayerCommand::Loop(LoopKind::Set(
                 Conditional::Enable,
                 LoopSize::Relative(Unit::Beat(beat)),
             )),
         )
-        .ok();
     }
 
     pub fn on_key(&mut self, key: LCDJKeyEvent) -> bool {
@@ -510,7 +511,7 @@ impl Backend {
             });
         if let Some(commands) = commands {
             for command in commands.into_iter() {
-                self.command(command).ok();
+                self.command(command);
             }
         }
         false
@@ -524,12 +525,12 @@ impl Backend {
         Ok(())
     }
 
-    pub fn set_selected_deck(&mut self, deck_index: usize) -> Result<(), ()> {
+    pub fn set_selected_deck(&mut self, deck_index: usize) {
         if deck_index > self.state.decks.len() {
-            return Err(());
+            error!("deck_index > self.state.decks.len()");
+            return;
         }
         self.state.selected_deck_index = deck_index;
-        Ok(())
     }
 
     pub fn selected_deck(&self) -> usize {

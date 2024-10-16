@@ -27,12 +27,10 @@ impl PopupTrait for JumpToSectionState {
                 LCDJKeyCombination::Single(LCDJKeyCode::Enter) => {
                     let selected_section_id = self.vlist.selected();
 
-                    backend
-                        .library_command(LibraryCommand::Move {
-                            position: Position::StartOfSection(selected_section_id.1),
-                            load: None,
-                        })
-                        .expect("Failed moving library item");
+                    backend.library_command(LibraryCommand::Move {
+                        position: Position::StartOfSection(selected_section_id.1),
+                        load: None,
+                    });
                     return PopupResult::Close;
                 }
 
