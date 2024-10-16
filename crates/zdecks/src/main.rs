@@ -1,11 +1,16 @@
+use std::path::is_separator;
+
 use eframe::{
-    egui::{self, vec2, Color32, Pos2, Sense, Stroke, Ui, Vec2},
+    egui::{self, vec2, Color32, Pos2, Sense, Stroke, TextBuffer, Ui, Vec2},
     Frame,
 };
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
     jack::JackBackend,
+    keyboardbindings::{
+        key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
+    },
 };
 use tracing::{debug, info};
 
@@ -54,12 +59,88 @@ impl eframe::App for MyEguiApp {
             ctx.request_repaint();
         });
     }
+
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        for event in raw_input.events.iter() {
+            debug!("event = {event:?}");
+            match event {
+                egui::Event::Text(text) => {
+                    self.backend.on_key(LCDJKeyEvent::new(
+                        LCDJKeyCombination::Single(LCDJKeyCode::Char(
+                            text.chars().take(1).next().unwrap(),
+                        )),
+                        LCDJKeyEventKind::Press,
+                    ));
+                }
+                egui::Event::Key {
+                    key,
+                    physical_key: _,
+                    pressed,
+                    repeat: _,
+                    modifiers,
+                } => {
+                    let lcdj_key_code = match convert_egui_key_to_lcdj_key_code(key) {
+                        Some(key_code) => key_code,
+                        None => continue,
+                    };
+                    let lcdj_key_combination =
+                        convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
+                    let lcdj_key_event = LCDJKeyEvent::new(
+                        lcdj_key_combination,
+                        if *pressed {
+                            LCDJKeyEventKind::Press
+                        } else {
+                            LCDJKeyEventKind::Release
+                        },
+                    );
+
+                    self.backend.on_key(lcdj_key_event);
+                }
+                _ => (),
+            }
+        }
+    }
+}
+
+pub fn convert_egui_key_to_lcdj_key_code(key: &egui::Key) -> Option<LCDJKeyCode> {
+    Some(match key {
+        egui::Key::ArrowDown => LCDJKeyCode::Down,
+        egui::Key::ArrowLeft => LCDJKeyCode::Left,
+        egui::Key::ArrowRight => LCDJKeyCode::Right,
+        egui::Key::ArrowUp => LCDJKeyCode::Up,
+        egui::Key::Escape => LCDJKeyCode::Esc,
+        egui::Key::Enter => LCDJKeyCode::Enter,
+        _ => return None,
+    })
+}
+
+pub fn convert_egui_modifiers_to_lcdj_key(
+    modifiers: &egui::Modifiers,
+    key_code: LCDJKeyCode,
+) -> LCDJKeyCombination {
+    if modifiers.alt && modifiers.ctrl {
+        LCDJKeyCombination::CtrlAlt(key_code)
+    } else if modifiers.alt {
+        LCDJKeyCombination::Alt(key_code)
+    } else if modifiers.ctrl {
+        LCDJKeyCombination::Ctrl(key_code)
+    } else {
+        LCDJKeyCombination::Single(key_code)
+    }
 }
 
 pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
     use egui_extras::{Column, TableBuilder};
+    let table_width = ui.available_width();
+
+    ui.label(backend.state.library.path.to_string());
     TableBuilder::new(ui)
-        .column(Column::auto().resizable(true))
+        .scroll_to_row(backend.state.library.selected, None)
+        .column(
+            Column::initial(table_width * 0.3)
+                .resizable(true)
+                .clip(true),
+        )
         .column(Column::remainder())
         .header(20.0, |mut header| {
             header.col(|ui| {
@@ -76,11 +157,14 @@ pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
             body.rows(row_height, num_rows, |mut row| {
                 let row_index = row.index();
                 let library_item = &library_state.items[row_index];
+                let is_selected = backend.state.library.selected == row_index;
                 pub fn render_library_item(
                     row: &mut egui_extras::TableRow,
                     artist: &str,
                     track_title: &str,
+                    is_selected: bool,
                 ) {
+                    row.set_selected(is_selected);
                     row.col(|ui| {
                         ui.label(artist);
                     });
@@ -90,15 +174,26 @@ pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
                 }
                 match library_item {
                     libbackend::library::LibraryItem::Dir(dir_name) => {
-                        render_library_item(&mut row, &dir_name, "")
+                        render_library_item(&mut row, &dir_name, "", is_selected)
                     }
                     libbackend::library::LibraryItem::File {
                         name,
                         path,
                         metadata,
-                    } => render_library_item(&mut row, &name, ""),
+                    } => {
+                        let artist = metadata
+                            .as_ref()
+                            .map(|m| m.artist.clone().to_string())
+                            .unwrap_or(name.to_string());
+                        let title = metadata
+                            .as_ref()
+                            .map(|m| m.title.clone().to_string())
+                            .unwrap_or("".to_string());
+                        render_library_item(&mut row, &artist, &title, is_selected)
+                    }
+
                     libbackend::library::LibraryItem::Section { name } => {
-                        render_library_item(&mut row, &name, "")
+                        render_library_item(&mut row, &name, "", is_selected)
                     }
                 }
             });
