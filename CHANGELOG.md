@@ -1,6 +1,8 @@
 # CHANGELOG
 
 ## Unreleased
+### libbackend
+- Add support for keybindings. Move the logic to the backend.
 
 ## v0.2.0 -- 27.09.2024
 
