@@ -18,7 +18,7 @@ use crate::{
     library::{LibraryItem, M3USections},
 };
 
-use super::Playlist;
+use super::{virtual_list::VirtualList, Playlist};
 
 #[derive(Debug)]
 pub enum PopupState {
@@ -70,8 +70,7 @@ impl PopupState {
 
     pub fn open_add_to_playlist() -> Option<Self> {
         Some(Self::AddToPlaylist(AddToPlaylistState {
-            selected: 0,
-            items: PopupState::load_playlists(),
+            vlist: VirtualList::new(0, PopupState::load_playlists()),
         }))
     }
 
@@ -86,8 +85,7 @@ impl PopupState {
             .collect::<Vec<SectionItem>>();
         info!("SectionItems: {:?}", items);
         Some(Self::MoveToM3USection(MoveToSectionState {
-            selected: 0,
-            items,
+            vlist: VirtualList::new(0, items),
         }))
     }
 
@@ -102,8 +100,7 @@ impl PopupState {
             .collect::<Vec<SectionItem>>();
         info!("SectionItems: {:?}", items);
         Some(Self::JumpToM3USection(JumpToSectionState {
-            selected: 0,
-            items,
+            vlist: VirtualList::new(0, items),
         }))
     }
 }
