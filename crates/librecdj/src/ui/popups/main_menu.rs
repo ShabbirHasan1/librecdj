@@ -37,7 +37,7 @@ impl<'a> Widget for MainMenuPopup<'a> {
         );
         buf.set_string(
             area.x + 2,
-            area.y + 3,
+            area.y + 4,
             "[j] Jump to Playlist Section",
             Style::default(),
         );

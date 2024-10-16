@@ -19,7 +19,6 @@ use crate::{
     command::Command,
     keyboardbindings::{
         key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
-        LCDJKeyEventKind,
     },
     library::{Library, LibraryCommand, LibraryEvent},
     state::{MainMenuState, PopupState, PopupTrait, Screen, State, WaveformMode},
@@ -57,7 +56,7 @@ pub struct Backend {
     pub state: State,
     pub library: Library,
 
-    pub keyboard_bindings: Option<KeyboardBindings>,
+    pub keyboard_bindings: KeyboardBindings,
 }
 
 impl Backend {
@@ -98,11 +97,11 @@ impl Backend {
         // Load keyboard bindings
         let keyboard_bindings = if let Some(config_dir) = dirs::config_dir() {
             match std::fs::read_to_string(config_dir.join("librecdj/keyboard_mapping.ron")) {
-                Ok(input) => Some(KeyboardBindings::load_from_str(&input).unwrap()),
-                Err(_) => None,
+                Ok(input) => KeyboardBindings::load_from_str(&input).unwrap(),
+                Err(_) => KeyboardBindings::default(),
             }
         } else {
-            None
+            KeyboardBindings::default()
         };
 
         Self {
@@ -496,23 +495,22 @@ impl Backend {
             _ => (),
         }
 
-        if let Some(keyboard_mapping) = &self.keyboard_bindings {
-            let event_kind = key.kind();
-            let key_combination = key.combination();
-            let selected_deck = self.selected_deck();
+        let event_kind = key.kind();
+        let key_combination = key.combination();
+        let selected_deck = self.selected_deck();
 
-            debug!("on_key combination={key_combination:?} kind={event_kind:?}");
-            let commands = keyboard_mapping
-                .on_key_combination(key_combination, event_kind)
-                .map(|kcmds| {
-                    kcmds
-                        .into_iter()
-                        .map(|kcmd| kcmd.into_command(selected_deck))
-                });
-            if let Some(commands) = commands {
-                for command in commands.into_iter() {
-                    self.command(command).ok();
-                }
+        debug!("on_key combination={key_combination:?} kind={event_kind:?}");
+        let commands = self
+            .keyboard_bindings
+            .on_key_combination(key_combination, event_kind)
+            .map(|kcmds| {
+                kcmds
+                    .into_iter()
+                    .map(|kcmd| kcmd.into_command(selected_deck))
+            });
+        if let Some(commands) = commands {
+            for command in commands.into_iter() {
+                self.command(command).ok();
             }
         }
         false

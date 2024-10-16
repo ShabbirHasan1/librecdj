@@ -17,7 +17,7 @@ impl PopupTrait for JumpToSectionState {
         backend: &mut crate::backend::Backend,
         event: &crate::keyboardbindings::key_event::LCDJKeyEvent,
     ) -> super::PopupResult {
-        if event.kind() == &LCDJKeyEventKind::Press {
+        if event.is_press_or_repeat() {
             match event.combination() {
                 LCDJKeyCombination::Single(LCDJKeyCode::Esc) => {
                     return PopupResult::Close;

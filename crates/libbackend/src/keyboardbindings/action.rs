@@ -1,19 +1,17 @@
-use crate::keyboardbindings::keyboard_mapping::{
-    Deck,
-    Expr::{self, Command, IfPress, IfPressOrRepeat, IfRelease},
-    WithDeck,
-};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     backend::BackendCommand,
+    keyboardbindings::{
+        Deck,
+        Expr::{self, Command, IfPress, IfPressOrRepeat, IfRelease},
+        KeyboardMappingCommand, WithDeck,
+    },
     libplayer::{
         Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
         Position::*, TempoKind, Unit::*,
     },
 };
-
-use super::keyboard_mapping::KeyboardMappingCommand;
 
 /// Actions are a little bit like a Shortcut or a macro.
 /// They can expand into [`Vec<Expr>`].

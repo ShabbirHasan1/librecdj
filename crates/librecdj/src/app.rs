@@ -50,7 +50,6 @@ impl App {
         let mut last_tick = Instant::now();
 
         let mut is_press: HashMap<KeyCode, bool> = HashMap::new();
-        is_press.insert(KeyCode::Enter, false);
         is_press.insert(KeyCode::Esc, false);
         loop {
             self.backend.calculate_state();
