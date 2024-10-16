@@ -12,14 +12,10 @@ use crate::{
     ui::{ui, widgets::library::LIBRARY_HEIGHT},
 };
 use libbackend::{
-    audio_engine::{
-        AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage, GuiToAudioEngineMessage,
-    },
+    audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
     jack::JackBackend,
-    libplayer::BeatPosition,
 };
-use tracing::info;
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 

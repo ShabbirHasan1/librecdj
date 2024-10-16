@@ -355,6 +355,11 @@ impl Library {
         self.recv_event.try_recv().ok()
     }
 
+    // Share the library height of the ui with the backend.
+    // This is needed for some calculations.
+    // The AtomicU16 should contain the information how many library
+    // items can be displayed. This Atomic should get updated when
+    // the ui resizes.
     pub fn set_ui_height_arc(&mut self, height: Option<Arc<AtomicU16>>) {
         self.ui_height = height;
     }
