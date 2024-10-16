@@ -21,7 +21,7 @@ use crate::{
         key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
     },
     library::{Library, LibraryCommand, LibraryEvent},
-    state::{MainMenuState, PopupState, PopupTrait, Screen, State, WaveformMode},
+    state::{MainMenuState, PopupResult, PopupState, PopupTrait, Screen, State, WaveformMode},
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
@@ -403,8 +403,8 @@ impl Backend {
         if let Some(mut popup) = self.state.popup.take() {
             let interaction_result = popup.on_interaction(self, &key);
             match interaction_result {
-                crate::state::PopupResult::Continue => self.state.popup = Some(popup),
-                crate::state::PopupResult::Close => {}
+                PopupResult::Continue => self.state.popup = Some(popup),
+                PopupResult::Close => {}
             }
             // No further keybindings should get executed
             return false;
