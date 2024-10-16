@@ -11,8 +11,8 @@ use crate::{
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    BeatSizeKind, CueKind, LoopKind, NudgeKind, PlayerCommand, PlayerEvent, ResizeKind, SetKind,
-    Unit,
+    BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
+    ResizeKind, Unit,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -777,7 +777,7 @@ impl Player {
                 }
             },
             PlayerCommand::Loop(loop_kind) => match loop_kind {
-                LoopKind::Set(set_kind) => {
+                LoopKind::Set(enable, loop_position) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
                         None => {
@@ -785,12 +785,20 @@ impl Player {
                             return;
                         }
                     };
-                    match set_kind {
-                        SetKind::Absolute {
-                            position,
-                            length,
-                            enabled,
-                        } => {
+
+                    let enabled = match enable {
+                        crate::Conditional::Enable => true,
+                        crate::Conditional::Disable => false,
+                        crate::Conditional::Toggle => {
+                            if let Some(loop_state) = self.state.looping {
+                                !loop_state.enabled
+                            } else {
+                                true
+                            }
+                        }
+                    };
+                    match loop_position {
+                        LoopSize::Absolute { position, length } => {
                             let loop_length_sample =
                                 length.to_sample(sample_rate, self.state.initial_bpm());
                             let (start, end) = if loop_length_sample > 0 {
@@ -810,7 +818,7 @@ impl Player {
                                 enabled,
                             })
                         }
-                        SetKind::Relative { length, enabled } => {
+                        LoopSize::Relative(length) => {
                             let loop_length_sample =
                                 length.to_sample(sample_rate, self.state.initial_bpm());
                             let (start, end) = if loop_length_sample > 0 {
@@ -827,23 +835,24 @@ impl Player {
                                 end,
                                 enabled,
                             })
-                        }
-                        SetKind::Remove => {
-                            self.state.looping.take();
-                        }
+                        } // SetKind::Remove => {
+                          //     self.state.looping.take();
+                          // }
                     }
                 }
-                LoopKind::Enable(enable) => {
+                LoopKind::Enabled(condition) => {
                     if let Some(loop_state) = self.state.looping.as_mut() {
-                        if let Some(enable) = enable {
-                            loop_state.enabled = enable
-                        } else {
-                            // Passing None means invert
-                            loop_state.enabled = !loop_state.enabled
-                        }
+                        loop_state.enabled = match condition {
+                            Conditional::Enable => true,
+                            Conditional::Disable => false,
+                            Conditional::Toggle => !loop_state.enabled,
+                        };
                     } else {
                         error!("No loop set so can't enable!");
                     }
+                }
+                LoopKind::Remove => {
+                    self.state.looping.take();
                 }
                 LoopKind::Resize(resize_kind) => {
                     let initial_bpm = self.state.initial_bpm();
@@ -1047,20 +1056,21 @@ impl Player {
                 }
                 BeatSizeKind::SetLoop(direction) => {
                     let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
-                    self.apply_command(PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
-                        length,
-                        enabled: true,
-                    })))
+                    self.apply_command(PlayerCommand::Loop(LoopKind::Set(
+                        Conditional::Enable,
+                        LoopSize::Relative(length),
+                    )))
                 }
             },
         }
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
-        self.state = clone_player.state;
+        clone_player.state.clone_into(&mut self.state);
         self.sample_loader
             .load_samples(&clone_player.sample_loader.samples)?;
-        self.resampler.set_tempo(self.state.tempo as f64, false)?;
+        self.resampler
+            .set_tempo(clone_player.state.tempo as f64, false)?;
         Ok(())
     }
 
@@ -1096,7 +1106,7 @@ impl Player {
 #[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
-    use crate::{LoopKind, Player, PlayerCommand, Position, SetKind, Unit};
+    use crate::{Conditional, LoopKind, LoopSize, Player, PlayerCommand, Position, Unit};
 
     use test_log::test;
     use wavegen::{wf, PeriodicFunction};
@@ -1177,10 +1187,10 @@ mod test {
         let mut buffer_right = vec![0.0; BUFFER_SIZE];
 
         player.apply_command(PlayerCommand::Play(Some(true), None));
-        player.apply_command(PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
-            length: Unit::Sample((BUFFER_SIZE * 3) as i64),
-            enabled: true,
-        })));
+        player.apply_command(PlayerCommand::Loop(LoopKind::Set(
+            Conditional::Enable,
+            LoopSize::Relative(Unit::Sample((BUFFER_SIZE * 3) as i64)),
+        )));
 
         player
             .proceed_and_fill_buffer(&mut buffer_left, &mut buffer_right, RATE, BUFFER_SIZE)

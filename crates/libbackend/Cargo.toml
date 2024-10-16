@@ -8,15 +8,16 @@ default = ["log"]
 log = ["libplayer/log"]
 
 [dependencies]
+libplayer.workspace=true
+libkeynotation.workspace=true
+libmetadata.workspace = true
+
 assert_no_alloc.workspace = true
 better-panic = "0.3.0"
 crossbeam.workspace = true
 crossterm = "0.26.1"
 rand.workspace = true
 rtrb.workspace = true
-libplayer.workspace=true
-libkeynotation.workspace=true
-libmetadata.workspace = true
 symphonia.workspace=true
 tracing-subscriber.workspace = true
 tracing-core.workspace=true
@@ -31,4 +32,8 @@ id3 = "1.7.0"
 lofty = "0.16.1"
 thiserror.workspace = true
 path-clean.workspace = true
+serde.workspace = true
 
+ron.workspace = true
+dirs.workspace = true
+chic.workspace = true

@@ -34,22 +34,22 @@ impl<'a> Widget for AddToPlaylistPopup<'a> {
 
         let virtual_list_range = {
             let half_area_height = (real_area_y) / 2;
-            let start = self.state.selected as i64 - half_area_height as i64;
-            let end = self.state.selected as i64 - 1 + half_area_height as i64;
+            let start = self.state.vlist.selected as i64 - half_area_height as i64;
+            let end = self.state.vlist.selected as i64 - 1 + half_area_height as i64;
             (start, end)
         };
 
         for i in 0..(area.y) / 2 - 2 {
             let playlist_i = virtual_list_range.0 + i as i64;
-            let selected = playlist_i as usize == self.state.selected;
-            let track_line = if playlist_i > self.state.items.len() as i64 - 1
+            let selected = playlist_i as usize == self.state.vlist.selected;
+            let track_line = if playlist_i > self.state.vlist.items.len() as i64 - 1
                 || playlist_i < 0
-                || self.state.items.is_empty()
+                || self.state.vlist.items.is_empty()
             {
                 "   ...".to_string()
             } else {
                 let playlist_i = playlist_i as usize;
-                let item = self.state.items[playlist_i].clone();
+                let item = self.state.vlist.items[playlist_i].clone();
                 self.format_playlist_line(selected, item)
             };
 

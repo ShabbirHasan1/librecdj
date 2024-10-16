@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::state::PlayerStateMetadata;
 
 /// Different ways to modify the [`crate::Player`]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum PlayerCommand {
     /// Move/Seek the playhead to a specific position
     Seek(Position),
@@ -43,7 +45,7 @@ pub enum PlayerCommand {
 
 /// A generic time unit container.
 // TODO: Maybe TimeUnit is a better name?
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq)]
 pub enum Unit {
     /// Time unit in beats.
     /// As [`libplayer`] doesn't hold information about the bpm of the currently
@@ -86,7 +88,7 @@ impl Unit {
 }
 
 /// Generic container to specificy an absolute or relative Position.
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq)]
 pub enum Position {
     Absolute(Unit),
     Relative(Unit),
@@ -107,7 +109,7 @@ impl Position {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
 pub enum CueKind {
     /// This will set cue position and cue play the track
     Press,
@@ -117,7 +119,7 @@ pub enum CueKind {
     Reset,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum TempoKind {
     /// Set absolute tempo
     Absolute(Tempo),
@@ -129,7 +131,7 @@ pub enum TempoKind {
 
 pub type Tempo = f32;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum NudgeKind {
     Enable {
         direction: Direction,
@@ -139,7 +141,7 @@ pub enum NudgeKind {
     Disable,
 }
 
-#[derive(Clone, Debug, Default, Copy)]
+#[derive(Clone, Debug, Default, Copy, Deserialize, Serialize, PartialEq)]
 pub enum Direction {
     #[default]
     Forward,
@@ -183,7 +185,7 @@ implement_to_sign!(to_sign_f64, f64);
 implement_to_sign!(to_sign_i32, i32);
 implement_to_sign!(to_sign_i64, i64);
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
 pub enum ResizeKind {
     Multiply(f64),
     Length(Unit),
@@ -197,37 +199,46 @@ impl ResizeKind {
     }
 }
 
-// TODO: Rename to LoopSetKind
-#[derive(Debug, Clone)]
-pub enum SetKind {
-    Absolute {
-        position: Unit,
-        length: Unit,
-        enabled: bool,
-    },
-    Relative {
-        length: Unit,
-        enabled: bool,
-    },
-    Remove,
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum Conditional {
+    Enable,
+    Disable,
+    Toggle,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum LoopSize {
+    Absolute { position: Unit, length: Unit },
+    Relative(Unit),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum LoopKind {
-    Set(SetKind),
+    /// Set a new loop
+    /// With conditional this can be immediatly enabled/disabled
+    Set(Conditional, LoopSize),
+
+    /// Resize an existing Loop
     Resize(ResizeKind),
-    Enable(Option<bool>),
+
+    /// Enable/Disable/Toggle the current loop
+    Enabled(Conditional),
+
+    /// Remove the current loop
+    Remove,
+
+    /// Move the loop around
     Move(Unit),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct JogWheelKind {
     pub is_scratching: bool,
     pub interval: f64,
     pub direction_forward: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
 pub enum BeatSizeKind {
     Jump {
         direction: Direction,

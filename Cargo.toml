@@ -19,15 +19,18 @@ opt-level = 2
 lto = "thin"
 
 [workspace.dependencies]
+
+#Project crates
 libplayer.path="crates/libplayer"
+# TODO: rename to libwaveform
 waveform.path="crates/waveform"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
+libkeynotation = "0.1"
 
+# Number utilities
 num-derive = "0.4.2"
 num-traits = "0.2.19"
-
-libkeynotation = "0.1"
 
 # Audio file decoding
 symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
@@ -71,12 +74,22 @@ path-clean = "1.0"
 # time
 chrono = "0.4.38"
 
+# gui
 eframe = { version="0.27.2", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false }
 egui_plot = "0.27.2"
 egui_extras = "0.27.2"
+
+# parsing
+ron = "0.8.1"
+serde = { version = "1", features = ["derive"] }
+
+# retrieving home directory
+dirs = "5.0"
+
 
 backtrace = "0.3"
 
 # Only used in tests
 wavegen = "0.4.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
+chic = "1.2"

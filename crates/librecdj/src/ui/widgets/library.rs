@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::{
+    atomic::{AtomicU16, Ordering},
+    Arc, LazyLock,
+};
 
 use libbackend::library::{LibraryItem, LibraryState};
 use tui::{
@@ -10,7 +13,7 @@ use tui::{
 
 use crate::{app::App, colors};
 
-pub static LIBRARY_HEIGHT: AtomicU16 = AtomicU16::new(0);
+pub static LIBRARY_HEIGHT: LazyLock<Arc<AtomicU16>> = LazyLock::new(|| Arc::new(AtomicU16::new(0)));
 
 #[derive(Debug)]
 pub struct LibraryWidget<'a> {

@@ -1,9 +1,14 @@
 use libmetadata::{read_metadata, Metadata};
+use serde::{Deserialize, Serialize};
 use std::{
     env,
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, LineWriter, Write},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU16, Ordering},
+        Arc,
+    },
 };
 
 use path_clean::PathClean;
@@ -72,7 +77,7 @@ impl LibraryState {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum Position {
     Relative(i32),
     StartOfSection(usize),
@@ -81,8 +86,8 @@ pub enum Position {
     End,
 }
 
-#[derive(Debug)]
-pub enum LibraryAction {
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum LibraryCommand {
     Select {
         load: Option<(usize, bool)>,
     },
@@ -109,8 +114,9 @@ pub enum LibraryEvent {
 #[derive(Clone)]
 pub struct Library {
     state_rx: Receiver<LibraryState>,
-    action_tx: Sender<LibraryAction>,
+    action_tx: Sender<LibraryCommand>,
     recv_event: Receiver<LibraryEvent>,
+    pub(crate) ui_height: Option<Arc<AtomicU16>>,
 }
 
 impl Library {
@@ -126,19 +132,20 @@ impl Library {
         );
 
         action_tx
-            .send(LibraryAction::Refresh)
+            .send(LibraryCommand::Refresh)
             .expect("Failed sending refresh");
 
         Self {
             action_tx,
             state_rx,
             recv_event,
+            ui_height: None,
         }
     }
     fn start_backend(
         path: String,
         state_tx: Sender<LibraryState>,
-        action_rx: Receiver<LibraryAction>,
+        action_rx: Receiver<LibraryCommand>,
         send_event: Sender<LibraryEvent>,
     ) {
         std::thread::spawn(move || {
@@ -150,7 +157,7 @@ impl Library {
             loop {
                 if let Ok(action) = action_rx.recv() {
                     match action {
-                        LibraryAction::Select { load } => {
+                        LibraryCommand::Select { load } => {
                             let item = match items.get(selected) {
                                 Some(item) => item,
                                 None => continue,
@@ -185,7 +192,7 @@ impl Library {
                                 _ => {}
                             };
                         }
-                        LibraryAction::Back => {
+                        LibraryCommand::Back => {
                             if let Some(parent) = path.parent() {
                                 let parent_name =
                                     path.file_name().unwrap().to_string_lossy().to_string();
@@ -208,7 +215,7 @@ impl Library {
                                 is_playlist = false;
                             };
                         }
-                        LibraryAction::Move { position, load } => {
+                        LibraryCommand::Move { position, load } => {
                             if items.is_empty() {
                                 continue;
                             }
@@ -232,7 +239,7 @@ impl Library {
 
                             Library::load_audio_file(&items[selected], load, &send_event);
                         }
-                        LibraryAction::MoveItem(position) => {
+                        LibraryCommand::MoveItem(position) => {
                             if !is_playlist {
                                 continue;
                             }
@@ -269,7 +276,7 @@ impl Library {
                             sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
-                        LibraryAction::RemoveItem => {
+                        LibraryCommand::RemoveItem => {
                             if !is_playlist {
                                 continue;
                             }
@@ -278,7 +285,7 @@ impl Library {
                             sections = refresh_sections(&items);
                             write_m3u(&path, &items).expect("Failed writing m3u");
                         }
-                        LibraryAction::Refresh => {
+                        LibraryCommand::Refresh => {
                             (items, sections) = if is_playlist {
                                 refresh_m3u(&path).unwrap()
                             } else {
@@ -333,8 +340,8 @@ impl Library {
     }
     pub fn dispatch(
         &mut self,
-        action: LibraryAction,
-    ) -> Result<(), crossbeam::channel::TrySendError<LibraryAction>> {
+        action: LibraryCommand,
+    ) -> Result<(), crossbeam::channel::TrySendError<LibraryCommand>> {
         self.action_tx.try_send(action)
     }
 
@@ -346,6 +353,19 @@ impl Library {
 
     pub fn event(&self) -> Option<LibraryEvent> {
         self.recv_event.try_recv().ok()
+    }
+
+    // Share the library height of the ui with the backend.
+    // This is needed for some calculations.
+    // The AtomicU16 should contain the information how many library
+    // items can be displayed. This Atomic should get updated when
+    // the ui resizes.
+    pub fn set_ui_height_arc(&mut self, height: Option<Arc<AtomicU16>>) {
+        self.ui_height = height;
+    }
+
+    pub fn ui_height(&self) -> Option<u16> {
+        self.ui_height.as_ref().map(|a| a.load(Ordering::Relaxed))
     }
 }
 fn refresh_folder(path: &Path) -> Vec<LibraryItem> {

@@ -7,16 +7,15 @@ use std::{
 use tui::Terminal;
 use tui_logger::TuiWidgetState;
 
-use crate::{key::HandleKeyEvent, ui::ui};
+use crate::{
+    key::HandleKeyEvent,
+    ui::{ui, widgets::library::LIBRARY_HEIGHT},
+};
 use libbackend::{
-    audio_engine::{
-        AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage, GuiToAudioEngineMessage,
-    },
+    audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
     jack::JackBackend,
-    libplayer::BeatPosition,
 };
-use tracing::info;
 
 const TICK_RATE: Duration = Duration::from_millis(1000 / 60);
 
@@ -32,7 +31,10 @@ impl Default for App {
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<AudioEngineCommand>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
         let jack_backend = JackBackend::new(audio_engine);
-        let backend = Backend::new(from_audio_rx, to_audio_tx);
+        let mut backend = Backend::new(from_audio_rx, to_audio_tx);
+        backend
+            .library
+            .set_ui_height_arc(Some(LIBRARY_HEIGHT.clone()));
 
         App {
             backend,
@@ -48,7 +50,6 @@ impl App {
         let mut last_tick = Instant::now();
 
         let mut is_press: HashMap<KeyCode, bool> = HashMap::new();
-        is_press.insert(KeyCode::Enter, false);
         is_press.insert(KeyCode::Esc, false);
         loop {
             self.backend.calculate_state();

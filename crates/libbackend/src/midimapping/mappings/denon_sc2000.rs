@@ -1,12 +1,12 @@
 use std::time::Instant;
 
 use crate::{
-    audio_engine::{self, AudioEngine, AudioEngineCommand}, backend::{BackendCommand, BeatSize}, library::{LibraryAction, Position}, midimapping::{
+    audio_engine::{AudioEngine, AudioEngineCommand}, backend::BackendCommand, library::{LibraryCommand, Position}, midimapping::{
         midi_mapping::SendMidi, Midi, MidiMapping
     },
     jogwheel::Jogwheel
 };
-use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, JogWheelKind, LoopKind, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, SetKind, Unit};
+use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, CueKind, Direction, Conditional, JogWheelKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -242,15 +242,15 @@ impl MidiMapping for DenonSC2000 {
             }
             MidiNote::TrackBrowse if status == 0xB => {
                 let relative = if value == 0x00 { 1 } else { -1 };
-                audio_engine.command(LibraryAction::Move {
+                audio_engine.command(LibraryCommand::Move {
                     position: Position::Relative(relative),
                     load: None,
                 }.into())
             }
-            MidiNote::TrackSelect if status == 0x8 => audio_engine.command(LibraryAction::Select {
+            MidiNote::TrackSelect if status == 0x8 => audio_engine.command(LibraryCommand::Select {
                 load: Some((self.active_deck, false)),
             }.into()),
-            MidiNote::Previous if status == 0x8 => audio_engine.command(LibraryAction::Back.into()),
+            MidiNote::Previous if status == 0x8 => audio_engine.command(LibraryCommand::Back.into()),
             MidiNote::Browser if status == 0x8 => {
                 audio_engine.command(AudioEngineCommand::Backend(BackendCommand::WaveformMode(None)))
             }
@@ -258,7 +258,7 @@ impl MidiMapping for DenonSC2000 {
                 audio_engine.command(AudioEngineCommand::Deck {
                     index: self.active_deck,
                     time,
-                    command: PlayerCommand::Loop(LoopKind::Enable(None)),
+                    command: PlayerCommand::Loop(LoopKind::Enabled(Conditional::Toggle)),
                 });
                 self.force_led_update = true;
             },
@@ -290,7 +290,7 @@ impl MidiMapping for DenonSC2000 {
             }
             MidiNote::NextTrack if status == 0x8 => {
                 audio_engine.command(
-                        LibraryAction::Move {
+                        LibraryCommand::Move {
                              position: Position::Relative(1), 
                             load: Some((self.active_deck, true)) 
                         }.into()
@@ -300,7 +300,7 @@ impl MidiMapping for DenonSC2000 {
             }
             MidiNote::PreviousTrack if status == 0x8 => {
                 audio_engine.command(
-                        LibraryAction::Move {
+                        LibraryCommand::Move {
                              position: Position::Relative(-1), 
                             load: Some((self.active_deck, true)) 
                         }
@@ -329,10 +329,7 @@ impl MidiMapping for DenonSC2000 {
                     index: self.active_deck,
                     time,
                     command: 
-                        PlayerCommand::Loop(LoopKind::Set(SetKind::Relative {
-                            length: loop_size,
-                            enabled: true,
-                        }))
+                        PlayerCommand::Loop(LoopKind::Set(Conditional::Enable, LoopSize::Relative(loop_size)))
                 });
                 self.force_led_update = true;
             }

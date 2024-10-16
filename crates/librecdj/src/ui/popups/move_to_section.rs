@@ -36,22 +36,22 @@ impl<'a> Widget for MoveToSectionPopup<'a> {
 
         let virtual_list_range = {
             let half_area_height = (real_area_y) / 2;
-            let start = self.state.selected as i64 - half_area_height as i64;
-            let end = self.state.selected as i64 - 1 + half_area_height as i64;
+            let start = self.state.vlist.selected as i64 - half_area_height as i64;
+            let end = self.state.vlist.selected as i64 - 1 + half_area_height as i64;
             (start, end)
         };
 
         for i in 0..(area.y) / 2 - 2 {
             let section_i = virtual_list_range.0 + i as i64;
-            let selected = section_i as usize == self.state.selected;
-            let section_line = if section_i > self.state.items.len() as i64 - 1
+            let selected = section_i as usize == self.state.vlist.selected;
+            let section_line = if section_i > self.state.vlist.len() as i64 - 1
                 || section_i < 0
-                || self.state.items.is_empty()
+                || self.state.vlist.is_empty()
             {
                 "   ...".to_string()
             } else {
                 let section_i = section_i as usize;
-                let item = self.state.items[section_i].clone();
+                let item = self.state.vlist.items[section_i].clone();
                 self.format_section_line(selected, item)
             };
 
