@@ -5,6 +5,10 @@ use std::{
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, LineWriter, Write},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU16, Ordering},
+        Arc,
+    },
 };
 
 use path_clean::PathClean;
@@ -112,6 +116,7 @@ pub struct Library {
     state_rx: Receiver<LibraryState>,
     action_tx: Sender<LibraryCommand>,
     recv_event: Receiver<LibraryEvent>,
+    pub(crate) ui_height: Option<Arc<AtomicU16>>,
 }
 
 impl Library {
@@ -134,6 +139,7 @@ impl Library {
             action_tx,
             state_rx,
             recv_event,
+            ui_height: None,
         }
     }
     fn start_backend(
@@ -347,6 +353,14 @@ impl Library {
 
     pub fn event(&self) -> Option<LibraryEvent> {
         self.recv_event.try_recv().ok()
+    }
+
+    pub fn set_ui_height_arc(&mut self, height: Option<Arc<AtomicU16>>) {
+        self.ui_height = height;
+    }
+
+    pub fn ui_height(&self) -> Option<u16> {
+        self.ui_height.as_ref().map(|a| a.load(Ordering::Relaxed))
     }
 }
 fn refresh_folder(path: &Path) -> Vec<LibraryItem> {

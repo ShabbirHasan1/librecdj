@@ -467,6 +467,21 @@ impl Backend {
                         position: crate::library::Position::Relative(1),
                         load: Some((self.selected_deck(), true)),
                     },
+                    LCDJKeyCombination::Single(LCDJKeyCode::PageUp) => {
+                        let library_height = self.library.ui_height().unwrap_or(10) as i32;
+                        LibraryCommand::Move {
+                            position: crate::library::Position::Relative(-(library_height - 2) / 2),
+                            load: None,
+                        }
+                    }
+                    LCDJKeyCombination::Single(LCDJKeyCode::PageDown) => {
+                        let library_height = self.library.ui_height().unwrap_or(10) as i32;
+                        LibraryCommand::Move {
+                            position: crate::library::Position::Relative((library_height - 2) / 2),
+                            load: None,
+                        }
+                    }
+
                     LCDJKeyCombination::Alt(LCDJKeyCode::PageUp) => {
                         LibraryCommand::MoveItem(crate::library::Position::Start)
                     }
