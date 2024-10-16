@@ -17,9 +17,11 @@ use std::{
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
-    keyboardbindings::{KeyboardMapping, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind},
+    keyboardbindings::{
+        key_event::LCDJKeyEvent, KeyboardMapping, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
+    },
     library::{Library, LibraryCommand, LibraryEvent},
-    state::{State, WaveformMode},
+    state::{MainMenuState, PopupState, PopupTrait, Screen, State, WaveformMode},
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
@@ -39,17 +41,6 @@ pub enum BackendCommand {
     CloneDeck(DeckIndex, DeckIndex),
     WaveformMode(Option<WaveformMode>),
     Test,
-    Menu(MenuKind),
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub enum MenuKind {
-    Up,
-    Down,
-    Left,
-    Right,
-    Select,
-    Close,
 }
 
 /// Start and control the backend.
@@ -363,17 +354,6 @@ impl Backend {
                     .expect("Gui to audio channel full!");
                 self.set_selected_deck(to).expect("Failed selecting deck");
             }
-            BackendCommand::Menu(menu_kind) => {
-                todo!()
-                // if let Some(popup) = self.state.popup_mut() {
-                //     match popup.on_interaction(&mut self, menu_kind) {
-                //         crate::state::PopupResult::Continue => (),
-                //         crate::state::PopupResult::Close => {
-                //             self.state.popup.take();
-                //         }
-                //     }
-                // }
-            }
         }
         Ok(())
     }
@@ -417,13 +397,92 @@ impl Backend {
         .ok();
     }
 
-    pub fn on_key(
-        &mut self,
-        key_combination: LCDJKeyCombination,
-        key_kind: LCDJKeyEventKind,
-    ) -> bool {
+    pub fn on_key(&mut self, key: LCDJKeyEvent) -> bool {
+        debug!("on_key: key_event={key:?}");
+        if let Some(mut popup) = self.state.popup.take() {
+            let interaction_result = popup.on_interaction(self, &key);
+            match interaction_result {
+                crate::state::PopupResult::Continue => self.state.popup = Some(popup),
+                crate::state::PopupResult::Close => {}
+            }
+            // No further keybindings should get executed
+            return false;
+        }
+
+        // Some basic keys that we prioritize over the keybindings
+        // for now
+        match key.combination() {
+            LCDJKeyCombination::Single(LCDJKeyCode::F(10)) if key.is_press() => {
+                self.state.screen = match self.state.screen {
+                    Screen::Log => Screen::Main,
+                    _ => Screen::Log,
+                }
+            }
+            LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
+                if self.state.popup.is_none() {
+                    self.state.popup = Some(PopupState::MainMenu(MainMenuState::default()));
+                } else {
+                    self.state.popup = None;
+                }
+            }
+            LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
+                // Load track to deck
+                self.library_command(LibraryCommand::Move {
+                    load: Some((self.selected_deck(), false)),
+                    position: crate::library::Position::Relative(0),
+                });
+            }
+            LCDJKeyCombination::Single(LCDJKeyCode::Up)
+            | LCDJKeyCombination::Single(LCDJKeyCode::Down)
+            | LCDJKeyCombination::Single(LCDJKeyCode::Left)
+            | LCDJKeyCombination::Single(LCDJKeyCode::Right)
+            | LCDJKeyCombination::Single(LCDJKeyCode::PageUp)
+            | LCDJKeyCombination::Single(LCDJKeyCode::PageDown)
+                if key.is_press_or_repeat() =>
+            {
+                let action = match key.combination() {
+                    LCDJKeyCombination::Single(LCDJKeyCode::Left) => LibraryCommand::Back,
+                    LCDJKeyCombination::Single(LCDJKeyCode::Right) => {
+                        LibraryCommand::Select { load: None }
+                    }
+                    LCDJKeyCombination::Alt(LCDJKeyCode::Up) => {
+                        LibraryCommand::MoveItem(crate::library::Position::Relative(-1))
+                    }
+                    LCDJKeyCombination::Ctrl(LCDJKeyCode::Up) => LibraryCommand::Move {
+                        position: crate::library::Position::Relative(-1),
+                        load: Some((self.selected_deck(), true)),
+                    },
+                    LCDJKeyCombination::Single(LCDJKeyCode::Up) => LibraryCommand::Move {
+                        position: crate::library::Position::Relative(-1),
+                        load: None,
+                    },
+                    LCDJKeyCombination::Single(LCDJKeyCode::Down) => LibraryCommand::Move {
+                        position: crate::library::Position::Relative(1),
+                        load: None,
+                    },
+                    LCDJKeyCombination::Alt(LCDJKeyCode::Down) => {
+                        LibraryCommand::MoveItem(crate::library::Position::Relative(1))
+                    }
+                    LCDJKeyCombination::Ctrl(LCDJKeyCode::Down) => LibraryCommand::Move {
+                        position: crate::library::Position::Relative(1),
+                        load: Some((self.selected_deck(), true)),
+                    },
+                    LCDJKeyCombination::Alt(LCDJKeyCode::PageUp) => {
+                        LibraryCommand::MoveItem(crate::library::Position::Start)
+                    }
+                    LCDJKeyCombination::Alt(LCDJKeyCode::PageDown) => {
+                        LibraryCommand::MoveItem(crate::library::Position::End)
+                    }
+                    _ => return false,
+                };
+                self.library.dispatch(action).expect("Dispatch failed");
+            }
+            _ => (),
+        }
+
         if let Some(keyboard_mapping) = &self.keyboard_bindings {
-            let event_kind = key_kind;
+            let event_kind = key.kind();
+            let key_combination = key.combination();
             let selected_deck = self.selected_deck();
 
             debug!("on_key combination={key_combination:?} kind={event_kind:?}");

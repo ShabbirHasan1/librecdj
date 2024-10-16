@@ -108,7 +108,7 @@ mod tests {
     fn check_key_combination_from_string() {
         macro_rules! test_case {
             ($s: tt, $expect: expr) => {
-                assert_eq!(KeyCombination::try_from($s.to_string()), Ok($expect));
+                assert_eq!(LCDJKeyCombination::try_from($s.to_string()), Ok($expect));
             };
         }
 
@@ -116,8 +116,14 @@ mod tests {
         test_case!("A-S", LCDJKeyCombination::Alt(LCDJKeyCode::Char('S')));
         test_case!("CA-S", LCDJKeyCombination::CtrlAlt(LCDJKeyCode::Char('S')));
         test_case!("AS-S", LCDJKeyCombination::AltShift(LCDJKeyCode::Char('S')));
-        test_case!("CS-S", LCDJKeyCombination::CtrlShift(LCDJKeyCode::Char('S')));
-        test_case!("CAS-S", LCDJKeyCombination::CtrlAltShift(LCDJKeyCode::Char('S')));
+        test_case!(
+            "CS-S",
+            LCDJKeyCombination::CtrlShift(LCDJKeyCode::Char('S'))
+        );
+        test_case!(
+            "CAS-S",
+            LCDJKeyCombination::CtrlAltShift(LCDJKeyCode::Char('S'))
+        );
         test_case!("CAS-Up", LCDJKeyCombination::CtrlAltShift(LCDJKeyCode::Up));
     }
 

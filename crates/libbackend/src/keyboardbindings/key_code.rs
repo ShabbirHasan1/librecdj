@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::keyboardbindings::key_combination::KeyFromStrError;
 
+use super::LCDJKeyCombination;
+
 /// Represents a key.
 #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
 pub enum LCDJKeyCode {
@@ -112,6 +114,12 @@ impl TryFrom<String> for LCDJKeyCode {
         } else {
             return Err(KeyFromStrError);
         })
+    }
+}
+
+impl From<LCDJKeyCode> for LCDJKeyCombination {
+    fn from(value: LCDJKeyCode) -> Self {
+        LCDJKeyCombination::Single(value)
     }
 }
 

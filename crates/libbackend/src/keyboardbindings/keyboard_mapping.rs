@@ -76,13 +76,13 @@ pub struct KeyboardMapping {
 impl KeyboardMapping {
     pub fn on_key_combination(
         &self,
-        key_combination: LCDJKeyCombination,
-        event_kind: LCDJKeyEventKind,
+        key_combination: &LCDJKeyCombination,
+        event_kind: &LCDJKeyEventKind,
     ) -> Option<Vec<KeyboardMappingCommand>> {
-        self.key_bindings.get(&key_combination).map(|expressions| {
+        self.key_bindings.get(key_combination).map(|expressions| {
             expressions
                 .iter()
-                .flat_map(|e| e.eval(event_kind))
+                .flat_map(|e| e.eval(*event_kind))
                 .collect::<Vec<KeyboardMappingCommand>>()
         })
     }
@@ -231,9 +231,9 @@ impl From<BackendCommand> for KeyboardMappingCommand {
 
 #[cfg(test)]
 mod tests {
-    use libbackend::libplayer::CueKind;
+    use libplayer::CueKind;
 
-    use crate::{action::DeckAction, key_code::KeyCode};
+    use crate::keyboardbindings::{action::DeckAction, key_code::LCDJKeyCode};
 
     use super::*;
 
@@ -262,37 +262,40 @@ mod tests {
         let test_case = |key_combination: LCDJKeyCombination,
                          event_kind: LCDJKeyEventKind,
                          expect: Option<Vec<KeyboardMappingCommand>>| {
-            assert_eq!(kbd.on_key_combination(key_combination, event_kind), expect);
+            assert_eq!(
+                kbd.on_key_combination(&key_combination, &event_kind),
+                expect
+            );
         };
 
         test_case(
-            LCDJKeyCombination::Single(KeyCode::Char('q')),
+            LCDJKeyCombination::Single(LCDJKeyCode::Char('q')),
             LCDJKeyEventKind::Press,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Press, None),
             )]),
         );
         test_case(
-            LCDJKeyCombination::Single(KeyCode::Char('q')),
+            LCDJKeyCombination::Single(LCDJKeyCode::Char('q')),
             LCDJKeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
         test_case(
-            LCDJKeyCombination::Single(KeyCode::Char('o')),
+            LCDJKeyCombination::Single(LCDJKeyCode::Char('o')),
             LCDJKeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
         test_case(
-            LCDJKeyCombination::Single(KeyCode::Char('x')),
+            LCDJKeyCombination::Single(LCDJKeyCode::Char('x')),
             LCDJKeyEventKind::Press,
             None,
         );
         test_case(
-            LCDJKeyCombination::Single(KeyCode::Char('z')),
+            LCDJKeyCombination::Single(LCDJKeyCode::Char('z')),
             LCDJKeyEventKind::Press,
             Some(
                 DeckAction::Cue
@@ -303,7 +306,7 @@ mod tests {
             ),
         );
         test_case(
-            LCDJKeyCombination::Single(KeyCode::F(1)),
+            LCDJKeyCombination::Single(LCDJKeyCode::F(1)),
             LCDJKeyEventKind::Press,
             Some(
                 DeckAction::Select

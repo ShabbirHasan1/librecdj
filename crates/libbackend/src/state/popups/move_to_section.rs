@@ -1,5 +1,6 @@
 use crate::{
-    backend::{Backend, MenuKind},
+    backend::Backend,
+    keyboardbindings::{key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination},
     library::{LibraryCommand, Position},
 };
 
@@ -13,16 +14,19 @@ pub struct MoveToSectionState {
 }
 
 impl PopupTrait for MoveToSectionState {
-    fn on_interaction(&mut self, backend: &mut Backend, kind: MenuKind) -> PopupResult {
-        match kind {
-            MenuKind::Up => {
+    fn on_interaction(&mut self, backend: &mut Backend, key: &LCDJKeyEvent) -> PopupResult {
+        match key.combination() {
+            LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
+                return PopupResult::Close;
+            }
+            LCDJKeyCombination::Single(LCDJKeyCode::Up) if key.is_press() => {
                 self.selected = if self.selected > 0 {
                     self.selected - 1
                 } else {
                     0
                 };
             }
-            MenuKind::Down => {
+            LCDJKeyCombination::Single(LCDJKeyCode::Down) if key.is_press() => {
                 self.selected = if self.items.is_empty() {
                     0
                 } else if self.items.len() >= 2 && self.selected < self.items.len() - 2 {
@@ -33,19 +37,15 @@ impl PopupTrait for MoveToSectionState {
                     0
                 };
             }
-            MenuKind::Left => (),
-            MenuKind::Right => (),
-            MenuKind::Select => {
-                let selected_section_id = self.items[self.selected].clone();
+            LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
+                let selected_section_id = &self.items[self.selected];
 
-                backend
-                    .library_command(LibraryCommand::MoveItem(Position::EndOfSection(
-                        selected_section_id.1,
-                    )))
-                    .ok();
+                backend.library_command(LibraryCommand::MoveItem(Position::EndOfSection(
+                    selected_section_id.1,
+                )));
                 return PopupResult::Close;
             }
-            MenuKind::Close => return PopupResult::Close,
+            _ => (),
         }
         PopupResult::Continue
     }

@@ -4,7 +4,7 @@ pub mod jump_to_secion;
 pub mod main_menu;
 pub mod move_to_section;
 
-use std::{env, path::Path, time::SystemTime};
+use std::{cell::RefCell, env, path::Path, time::SystemTime};
 
 pub use add_to_playlist::AddToPlaylistState;
 pub use delete_playlist_item::DeletePlaylistItemState;
@@ -13,7 +13,8 @@ pub use main_menu::MainMenuState;
 pub use move_to_section::MoveToSectionState;
 
 use crate::{
-    backend::{Backend, MenuKind},
+    backend::Backend,
+    keyboardbindings::key_event::LCDJKeyEvent,
     library::{LibraryItem, M3USections},
 };
 
@@ -107,7 +108,18 @@ impl PopupState {
     }
 }
 
-impl PopupTrait for PopupState {}
+impl PopupTrait for PopupState {
+    fn on_interaction(&mut self, backend: &mut Backend, event: &LCDJKeyEvent) -> PopupResult {
+        match self {
+            PopupState::MainMenu(main_menu) => return main_menu.on_interaction(backend, event),
+            PopupState::DeletePlaylistItem(del) => return del.on_interaction(backend, event),
+            PopupState::JumpToM3USection(jmp) => return jmp.on_interaction(backend, event),
+            PopupState::AddToPlaylist(atp) => return atp.on_interaction(backend, event),
+            PopupState::MoveToM3USection(_) => todo!(),
+        }
+        PopupResult::Continue
+    }
+}
 
 pub enum PopupResult {
     Continue,
@@ -115,7 +127,8 @@ pub enum PopupResult {
 }
 
 pub trait PopupTrait {
-    fn on_interaction(&mut self, backend: &mut Backend, kind: MenuKind) -> PopupResult {
+    fn on_interaction(&mut self, backend: &mut Backend, event: &LCDJKeyEvent) -> PopupResult {
+        debug!("PopupTrait default impl");
         PopupResult::Continue
     }
 }
