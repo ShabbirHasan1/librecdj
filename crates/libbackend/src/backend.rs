@@ -18,7 +18,8 @@ use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
     keyboardbindings::{
-        key_event::LCDJKeyEvent, KeyboardMapping, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
+        key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
+        LCDJKeyEventKind,
     },
     library::{Library, LibraryCommand, LibraryEvent},
     state::{MainMenuState, PopupState, PopupTrait, Screen, State, WaveformMode},
@@ -56,7 +57,7 @@ pub struct Backend {
     pub state: State,
     pub library: Library,
 
-    pub keyboard_bindings: Option<KeyboardMapping>,
+    pub keyboard_bindings: Option<KeyboardBindings>,
 }
 
 impl Backend {
@@ -97,7 +98,7 @@ impl Backend {
         // Load keyboard bindings
         let keyboard_bindings = if let Some(config_dir) = dirs::config_dir() {
             match std::fs::read_to_string(config_dir.join("librecdj/keyboard_mapping.ron")) {
-                Ok(input) => Some(KeyboardMapping::load_from_str(&input).unwrap()),
+                Ok(input) => Some(KeyboardBindings::load_from_str(&input).unwrap()),
                 Err(_) => None,
             }
         } else {

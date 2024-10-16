@@ -41,7 +41,7 @@ pub struct PreKeyboardMapping {
 }
 
 impl PreKeyboardMapping {
-    pub fn load_from_str(input: &str) -> Result<KeyboardMapping, ron::de::SpannedError> {
+    pub fn load_from_str(input: &str) -> Result<KeyboardBindings, ron::de::SpannedError> {
         let kbdm: Self = ron::from_str(input)?;
         let inherit = kbdm.inherit;
 
@@ -59,27 +59,27 @@ impl PreKeyboardMapping {
             })
             .collect();
 
-        Ok(KeyboardMapping {
+        Ok(KeyboardBindings {
             inherit,
-            key_bindings,
+            bindings: key_bindings,
         })
     }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-pub struct KeyboardMapping {
+pub struct KeyboardBindings {
     #[serde(default = "default_bool::<true>")]
     pub inherit: bool,
-    key_bindings: HashMap<LCDJKeyCombination, Vec<Expr>>,
+    bindings: HashMap<LCDJKeyCombination, Vec<Expr>>,
 }
 
-impl KeyboardMapping {
+impl KeyboardBindings {
     pub fn on_key_combination(
         &self,
         key_combination: &LCDJKeyCombination,
         event_kind: &LCDJKeyEventKind,
     ) -> Option<Vec<KeyboardMappingCommand>> {
-        self.key_bindings.get(key_combination).map(|expressions| {
+        self.bindings.get(key_combination).map(|expressions| {
             expressions
                 .iter()
                 .flat_map(|e| e.eval(*event_kind))
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     pub fn check_basic_keyboard_mapping() {
-        let kbd = KeyboardMapping::load_from_str(
+        let kbd = KeyboardBindings::load_from_str(
             r#"
                 (
                     key_bindings: {
@@ -257,7 +257,7 @@ mod tests {
         )
         .expect("Failed parsing keyboard mapping");
 
-        println!("{:#?}", kbd.key_bindings);
+        println!("{:#?}", kbd.bindings);
 
         let test_case = |key_combination: LCDJKeyCombination,
                          event_kind: LCDJKeyEventKind,

@@ -30,6 +30,9 @@ impl App {
                 return Ok(HandleKeyEvent::Continue)
             };
         }
+        if self.backend.state.screen == Screen::Exit {
+            return Ok(HandleKeyEvent::Break);
+        }
         if let Event::Key(key) = event::read()? {
             // Quick&dirty fix to get press&release on enter key
             let key = if is_press.contains_key(&key.code) {

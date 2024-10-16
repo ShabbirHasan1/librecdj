@@ -37,7 +37,7 @@ impl Widget for ExitPopupWidget {
         buf.set_string(
             area.x + 2,
             area.y + 2,
-            "Press END again to exit",
+            "Shutting down LibreCDJ... Normally you shouldn't see this ;)",
             Style::default(),
         );
     }
