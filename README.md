@@ -49,20 +49,30 @@ Make sure you have pipewire/jack installed and a rust compiler. Also i recommend
 - PIPEWIRE_QUANTUM=256 PLAYLISTS=/path/to/playlists LIBRARY=/path/to/your/music cargo run --release
 ```
 ## Keybindings
-- Arrow Keys => navigate library/file browser
-- Enter => Load track to current Deck
-- F1-F4 => Switch between Deck 1-4
-- q => Cue
-- w => Play
-- a,s,d,f => Nuding
-- y,x,c,v => Adjusting Pitch
-- i,o,p,ü,+ => Set loop starting at current playhead
-- I,O,P,Ü,* => Set loop endingt at current playhead
-- n,m,\,,.,- => Jump x beats forward
-- N,M,;,:,_ => Jump x beats backwards
-- Space => Switch waveform zoom
-- F10 => Debug logs
-- End => Exit program
+
+- `Esc` => Open Menu
+- `Arrow Keys` => navigate library/file browser/popup
+- `Enter` => Load track to current Deck
+- `F1-F4` => Switch between Deck 1-4
+- `q` => Cue
+- `w` => Play
+- `a s d f` => Nudging
+- `z x c v` => Adjusting Pitch
+- `i o p [ ]` => Set loop starting at current playhead
+- `I O P { }` => Set loop endingt at current playhead
+- `n m , . /`- => Jump x beats forward
+- `N M < > ?` => Jump x beats backwards
+- `Space` => Switch waveform zoom
+- `F10` => Debug logs
+
+To quit the program first press `Esc`, then `q`.
+
+### Customize Keybindings
+
+The Keybindings are almost completely customizable. 
+To do so, copy `resources/keybindings/en_US.ron` to `~/.config/librecdj/keyboard.ron`.
+You can extend/alter the bindings map. Please have a look at the file and if you have 
+questions feel free to ask. 
 
 ## Architecture
 ![](https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/architecture.svg)
