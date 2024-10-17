@@ -221,11 +221,11 @@ impl<'a> egui::Widget for LibraryWidget<'a> {
                         ui.horizontal(|ui| {
                             let is_selected = false;
 
-                            ui.painter().rect_filled(
-                                ui.clip_rect(),
-                                Rounding::default(),
-                                Color32::RED,
-                            );
+                            // ui.painter().rect_filled(
+                            //     ui.clip_rect(),
+                            //     Rounding::default(),
+                            //     Color32::RED,
+                            // );
                             let mut render_library_item =
                                 |artist: &str, track_title: &str, is_selected: bool| {
                                     ui.label(artist);

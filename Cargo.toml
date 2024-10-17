@@ -1,3 +1,6 @@
+cargo-features = ["profile-rustflags"]
+
+
 [workspace]
 resolver = "2"
 default-members =  ["crates/librecdj"]
@@ -17,6 +20,19 @@ opt-level = 2
 
 [profile.release]
 lto = "thin"
+
+[profile.fastcomp]
+# For very fast incremental builds, uncomment cargo-features in the first
+# line and rustflags in this profile. Tweak the amount of threads for your cpu.
+# Oh and make sure lld is installed.
+linker = "/usr/bin/clang"
+#rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y"] 
+rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y", "-Z", "threads=8"] # uncomment if you use nightly
+debug = 1
+incremental = true
+inherits = "dev"
+opt-level = 0
+
 
 [workspace.dependencies]
 
