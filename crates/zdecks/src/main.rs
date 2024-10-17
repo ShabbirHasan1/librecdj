@@ -1,7 +1,7 @@
 use std::path::is_separator;
 
 use eframe::{
-    egui::{self, vec2, Color32, Pos2, Sense, Stroke, TextBuffer, Ui, Vec2},
+    egui::{self, vec2, Color32, Label, Pos2, Rounding, Sense, Stroke, TextBuffer, Ui, Vec2},
     Frame,
 };
 use libbackend::{
@@ -11,6 +11,7 @@ use libbackend::{
     keyboardbindings::{
         key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
     },
+    library::Library,
 };
 use tracing::{debug, info};
 
@@ -54,7 +55,9 @@ impl eframe::App for MyEguiApp {
         egui::CentralPanel::default().show(ctx, |ui| {
             self.backend.calculate_state();
 
-            draw_tracklist(&self.backend, ui);
+            ui.add(LibraryWidget {
+                library_state: &self.backend.state.library,
+            });
 
             ctx.request_repaint();
         });
@@ -198,4 +201,66 @@ pub fn draw_tracklist(backend: &Backend, ui: &mut eframe::egui::Ui) {
                 }
             });
         });
+}
+
+struct LibraryWidget<'a> {
+    library_state: &'a libbackend::library::LibraryState,
+}
+
+impl<'a> egui::Widget for LibraryWidget<'a> {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let desired_size = ui.available_size();
+
+        let (rect, mut response) = ui.allocate_exact_size(desired_size, egui::Sense::click());
+
+        ui.allocate_ui_at_rect(rect, |ui| {
+            egui::Grid::new("some_unique_id")
+                .striped(true)
+                .show(ui, |ui| {
+                    for item in self.library_state.items.iter() {
+                        ui.horizontal(|ui| {
+                            let is_selected = false;
+
+                            ui.painter().rect_filled(
+                                ui.clip_rect(),
+                                Rounding::default(),
+                                Color32::RED,
+                            );
+                            let mut render_library_item =
+                                |artist: &str, track_title: &str, is_selected: bool| {
+                                    ui.label(artist);
+                                    ui.label(track_title);
+                                };
+                            match item {
+                                libbackend::library::LibraryItem::Dir(dir_name) => {
+                                    render_library_item(&dir_name, "", is_selected)
+                                }
+                                libbackend::library::LibraryItem::File {
+                                    name,
+                                    path,
+                                    metadata,
+                                } => {
+                                    let artist = metadata
+                                        .as_ref()
+                                        .map(|m| m.artist.clone().to_string())
+                                        .unwrap_or(name.to_string());
+                                    let title = metadata
+                                        .as_ref()
+                                        .map(|m| m.title.clone().to_string())
+                                        .unwrap_or("".to_string());
+                                    render_library_item(&artist, &title, is_selected)
+                                }
+
+                                libbackend::library::LibraryItem::Section { name } => {
+                                    render_library_item(&name, "", is_selected)
+                                }
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+
+        response
+    }
 }
