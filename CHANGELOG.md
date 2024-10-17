@@ -1,8 +1,11 @@
 # CHANGELOG
 
 ## Unreleased
+
+## v0.3.0 -- 17.10.2024
+
 ### libbackend
-- Add support for keybindings. Move the logic to the backend.
+- Add support for custom keybindings. They are loaded from `~/.config/librecdj/keyboard.ron`.
 
 ## v0.2.0 -- 27.09.2024
 
