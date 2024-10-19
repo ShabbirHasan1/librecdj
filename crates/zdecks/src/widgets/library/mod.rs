@@ -57,8 +57,9 @@ impl<'a> LibraryWidget<'a> {
 impl<'a> egui::Widget for LibraryWidget<'a> {
     fn ui(mut self, ui: &mut Ui) -> egui::Response {
         let clip_rect = ui.clip_rect();
+        ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
         ui.painter()
-            .rect_filled(clip_rect, Rounding::default(), Color32::LIGHT_RED);
+            .rect_filled(clip_rect, Rounding::default(), Color32::WHITE);
 
         let mut response = ui.allocate_rect(clip_rect, egui::Sense::click());
 
@@ -76,7 +77,7 @@ impl<'a> egui::Widget for LibraryWidget<'a> {
                 .saturating_sub(count_fitting_items.saturating_sub(1) / 2);
 
             let last_item_display = first_item_display + (count_fitting_items - 1);
-            for i in first_item_display..last_item_display {
+            for i in first_item_display..=last_item_display {
                 ui.horizontal(|ui| {
                     let (rect, mut response) = ui.allocate_exact_size(
                         Vec2::new(width, real_item_height),
