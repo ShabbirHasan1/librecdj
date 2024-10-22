@@ -1,57 +1,9 @@
-use eframe::egui::{self, Color32, Rect, Rounding, Sense, Ui, Vec2};
+use eframe::egui::{
+    self, Color32, Label, Rect, Rounding, Sense, TextWrapMode, Ui, UiBuilder, Vec2,
+};
 
 pub struct LibraryWidget<'a> {
     pub library_state: &'a libbackend::library::LibraryState,
-}
-
-impl<'a> LibraryWidget<'a> {
-    pub fn render_item(&mut self, ui: &mut Ui, i: usize) {
-        let item_space = ui.available_rect_before_wrap();
-        if let Some(item) = self.library_state.items.get(i) {
-            let is_selected = i == self.library_state.selected;
-            ui.painter().rect_filled(
-                item_space,
-                Rounding::default(),
-                if is_selected {
-                    Color32::LIGHT_BLUE
-                } else {
-                    Color32::WHITE
-                },
-            );
-
-            let mut render_library_item = |artist: &str, track_title: &str| {
-                ui.label(artist);
-                ui.label(track_title);
-            };
-            match item {
-                libbackend::library::LibraryItem::Dir(dir_name) => {
-                    render_library_item(&dir_name, "")
-                }
-                libbackend::library::LibraryItem::File {
-                    name,
-                    path,
-                    metadata,
-                } => {
-                    let artist = metadata
-                        .as_ref()
-                        .map(|m| m.artist.clone().to_string())
-                        .unwrap_or(name.to_string());
-                    let title = metadata
-                        .as_ref()
-                        .map(|m| m.title.clone().to_string())
-                        .unwrap_or("".to_string());
-                    render_library_item(&artist, &title)
-                }
-
-                libbackend::library::LibraryItem::Section { name } => {
-                    render_library_item(&name, "")
-                }
-            }
-        } else {
-            ui.painter()
-                .rect_filled(item_space, Rounding::default(), Color32::WHITE);
-        }
-    }
 }
 
 impl<'a> egui::Widget for LibraryWidget<'a> {
@@ -84,12 +36,67 @@ impl<'a> egui::Widget for LibraryWidget<'a> {
                         egui::Sense::click(),
                     );
                     ui.allocate_ui_at_rect(rect, |ui| {
-                        self.render_item(ui, i);
+                        self.item(ui, i);
                     });
                 });
             }
         });
 
         response
+    }
+}
+
+impl<'a> LibraryWidget<'a> {
+    pub fn item(&mut self, ui: &mut Ui, i: usize) {
+        let item_space = ui.available_rect_before_wrap();
+        if let Some(item) = self.library_state.items.get(i) {
+            let is_selected = i == self.library_state.selected;
+
+            ui.painter().rect_filled(
+                item_space,
+                Rounding::default(),
+                if is_selected {
+                    Color32::LIGHT_BLUE
+                } else {
+                    Color32::WHITE
+                },
+            );
+
+            let mut render_library_item = |artist: &str, track_title: &str| {
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                ui.style_mut().override_text_valign = Some(egui::Align::Min);
+                ui.add_space(28.0);
+                ui.add_sized([200.0, 20.0], Label::new(artist).halign(egui::Align::Min));
+                ui.add_space(28.0);
+                ui.add_sized([200.0, 20.0], Label::new(track_title));
+            };
+            match item {
+                libbackend::library::LibraryItem::Dir(dir_name) => {
+                    render_library_item(&dir_name, "")
+                }
+                libbackend::library::LibraryItem::File {
+                    name,
+                    path,
+                    metadata,
+                } => {
+                    let artist = metadata
+                        .as_ref()
+                        .map(|m| m.artist.clone().to_string())
+                        .unwrap_or(name.to_string());
+                    let title = metadata
+                        .as_ref()
+                        .map(|m| m.title.clone().to_string())
+                        .unwrap_or("".to_string());
+                    render_library_item(&artist, &title)
+                }
+
+                libbackend::library::LibraryItem::Section { name } => {
+                    render_library_item(&name, "")
+                }
+            }
+        } else {
+            ui.painter()
+                .rect_filled(item_space, Rounding::default(), Color32::WHITE);
+        }
     }
 }
