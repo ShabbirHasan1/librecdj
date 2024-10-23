@@ -46,14 +46,14 @@ impl<'a> LibraryWidget<'a> {
 impl egui::Widget for LibraryWidget<'_> {
     fn ui(mut self, ui: &mut Ui) -> egui::Response {
         let available_size = ui.available_size();
-        ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
+        ui.style_no_spacing();
 
         ui.add_min_space(ui.available_size(), |ui| {
             let height = available_size.y;
             let width = available_size.x;
 
             ui.painter().rect_filled(
-                ui.available_rect_before_wrap(),
+                ui.available_rect(),
                 Rounding::default(),
                 COLOR_LIBRARY_BACKGROUND,
             );
@@ -82,7 +82,7 @@ impl egui::Widget for LibraryWidget<'_> {
                 .selected
                 .saturating_sub(count_fitting_items.saturating_sub(1) / 2);
 
-            let last_item_display = first_item_display + (count_fitting_items - 1);
+            let _last_item_display = first_item_display + (count_fitting_items - 1);
             for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
                 ui.add_horizontal_min_space(Vec2::new(width, real_item_height), |ui| {
                     self.item(ui, library_item_index);
@@ -93,9 +93,9 @@ impl egui::Widget for LibraryWidget<'_> {
     }
 }
 
-impl<'a> LibraryWidget<'a> {
+impl LibraryWidget<'_> {
     pub fn item(&mut self, ui: &mut Ui, library_item_index: i64) {
-        let item_space = ui.available_rect_before_wrap();
+        let available_rect = ui.available_rect();
         fn add_col<R>(
             ui: &mut Ui,
             width: f32,
@@ -113,10 +113,13 @@ impl<'a> LibraryWidget<'a> {
             || library_item_index < 0
             || self.library_state.items.is_empty()
         {
-            ui.painter()
-                .rect_filled(item_space, Rounding::default(), COLOR_LIBRARY_BACKGROUND);
+            ui.painter().rect_filled(
+                available_rect,
+                Rounding::default(),
+                COLOR_LIBRARY_BACKGROUND,
+            );
             ui.add_space(LIBRARY_PADDING_LEFT);
-            add_col(ui, 30.0, item_space.height(), |ui| ui.label("..."));
+            add_col(ui, 30.0, available_rect.height(), |ui| ui.label("..."));
             return;
         }
         let library_item_index: usize = library_item_index as usize;
@@ -124,7 +127,7 @@ impl<'a> LibraryWidget<'a> {
             let is_selected = library_item_index == self.library_state.selected;
 
             ui.painter().rect_filled(
-                item_space,
+                available_rect,
                 Rounding::default(),
                 if is_selected {
                     selected_deck_to_color(self.selected_deck)
@@ -136,31 +139,33 @@ impl<'a> LibraryWidget<'a> {
             let mut render_library_item =
                 |bpm: f32, key: &str, artist: &str, track_title: &str, comment: &str| {
                     ui.add_space(LIBRARY_PADDING_LEFT);
-                    add_col(ui, 40.0, item_space.height(), |ui| {
+                    add_col(ui, 40.0, available_rect.height(), |ui| {
                         ui.label(format!("{:.2}", bpm))
                     });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 30.0, item_space.height(), |ui| ui.label(key));
+                    add_col(ui, 30.0, available_rect.height(), |ui| ui.label(key));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 100.0, item_space.height(), |ui| ui.label(artist));
+                    add_col(ui, 100.0, available_rect.height(), |ui| ui.label(artist));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 200.0, item_space.height(), |ui| ui.label(track_title));
+                    add_col(ui, 200.0, available_rect.height(), |ui| {
+                        ui.label(track_title)
+                    });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 200.0, item_space.height(), |ui| ui.label(comment));
+                    add_col(ui, 200.0, available_rect.height(), |ui| ui.label(comment));
                 };
             match item {
                 libbackend::library::LibraryItem::Dir(dir_name) => {
                     ui.add_space(LIBRARY_PADDING_LEFT);
-                    add_col(ui, ui.available_width(), item_space.height(), |ui| {
+                    add_col(ui, ui.available_width(), available_rect.height(), |ui| {
                         ui.label(dir_name)
                     });
                 }
                 libbackend::library::LibraryItem::File {
                     name,
-                    path,
+                    path: _,
                     metadata,
                 } => {
-                    let bpm = metadata.as_ref().map(|m| m.bpm.clone()).unwrap_or(0.0);
+                    let bpm = metadata.as_ref().map(|m| m.bpm).unwrap_or(0.0);
                     let key = metadata
                         .as_ref()
                         .map(|m| m.key.clone())
@@ -183,14 +188,17 @@ impl<'a> LibraryWidget<'a> {
                 libbackend::library::LibraryItem::Section { name } => {
                     ui.add_space(LIBRARY_PADDING_LEFT);
                     ui.add_sized(
-                        [40.0, item_space.height()],
+                        [40.0, available_rect.height()],
                         Label::new(format!("-- {} --", name)),
                     );
                 }
             }
         } else {
-            ui.painter()
-                .rect_filled(item_space, Rounding::default(), COLOR_LIBRARY_BACKGROUND);
+            ui.painter().rect_filled(
+                available_rect,
+                Rounding::default(),
+                COLOR_LIBRARY_BACKGROUND,
+            );
         }
     }
 }

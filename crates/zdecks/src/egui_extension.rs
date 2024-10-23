@@ -12,6 +12,10 @@ pub trait LibreCDJUI {
         size: Vec2,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<()>;
+
+    fn available_rect(&self) -> Rect;
+
+    fn style_no_spacing(&mut self);
 }
 
 impl LibreCDJUI for Ui {
@@ -20,7 +24,7 @@ impl LibreCDJUI for Ui {
         size: Vec2,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R> {
-        let (id, rect) = self.allocate_space(size);
+        let (_id, rect) = self.allocate_space(size);
         self.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
             ui.set_min_width(size.x);
             ui.set_min_height(size.y);
@@ -37,5 +41,15 @@ impl LibreCDJUI for Ui {
         self.horizontal(|ui| {
             ui.add_min_space(size, add_contents);
         })
+    }
+
+    /// Just a shorter alias for [`Ui::available_rect_before_wrap`]
+    fn available_rect(&self) -> Rect {
+        self.available_rect_before_wrap()
+    }
+
+    /// Set horizontal and vertical item spacing to 0.0
+    fn style_no_spacing(&mut self) {
+        self.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
     }
 }

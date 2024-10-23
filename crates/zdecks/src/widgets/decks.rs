@@ -21,21 +21,12 @@ impl<'a> egui::Widget for DeckWidget<'a> {
         let decks_height = ui.available_size().y / 2.0;
         let size = Vec2::new(decks_width, decks_height);
         println!("decksize = {size}");
-        {
-            let this = &mut *ui;
-            let (id, rect) = this.allocate_space(size);
-            println!("rect={rect:?}");
-            this.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
-                println!("hello");
-                ui.set_min_width(size.x);
-                ui.set_min_height(size.y);
-                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-                ui.label(format!("{:?}", self.decks[0].metadata));
-                ui.label(format!("{:?}", self.decks[1].metadata));
-                ui.label(format!("{:?}", self.decks[2].metadata));
-                ui.label(format!("{:?}", self.decks[3].metadata));
-            })
-        }
+        ui.add_min_space(size, |ui| {
+            ui.label(format!("{:?}", self.decks[0].metadata));
+            ui.label(format!("{:?}", self.decks[1].metadata));
+            ui.label(format!("{:?}", self.decks[2].metadata));
+            ui.label(format!("{:?}", self.decks[3].metadata));
+        })
         .response
     }
 }
