@@ -6,21 +6,12 @@ use crate::{
     },
 };
 
-use eframe::{
-    egui::{self, vec2, Color32, Label, Pos2, Rounding, Sense, Stroke, TextBuffer, Ui, Vec2},
-    Frame,
-};
+use eframe::egui::{self, Color32, Rounding, Vec2};
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
     jack::JackBackend,
-    keyboardbindings::{
-        key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
-    },
-    library::Library,
 };
-use std::path::is_separator;
-use tracing::{debug, info};
 
 pub struct App {
     pub backend: Backend,
@@ -28,7 +19,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
         // Customize egui here with cc.egui_ctx.set_fonts and cc.egui_ctx.set_visuals.
         // Restore app state using cc.storage (requires the "persistence" feature).
         // Use the cc.gl (a glow::Context) to create graphics shaders and buffers that you can use
@@ -49,7 +40,7 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.backend.calculate_state();
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.painter()

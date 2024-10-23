@@ -27,7 +27,7 @@ lto = "thin"
 # Oh and make sure lld is installed.
 linker = "/usr/bin/clang"
 #rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y"] 
-rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y", "-Z", "threads=8"] # uncomment if you use nightly
+rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y", "-Z", "threads=12"] # uncomment if you use nightly
 debug = 1
 incremental = true
 inherits = "dev"

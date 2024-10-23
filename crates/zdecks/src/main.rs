@@ -3,19 +3,15 @@ mod egui_extension;
 mod key_handling;
 mod widgets;
 
+use crate::{
+    app::App,
+    widgets::{
+        decks::DeckWidget,
+        library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
+    },
+};
 use std::path::is_separator;
-
-use app::App;
-use eframe::{
-    egui::{self, vec2, Color32, Label, Pos2, Rounding, Sense, Stroke, TextBuffer, Ui, Vec2},
-    Frame,
-};
-use key_handling::on_raw_input_hook;
 use tracing::{debug, info};
-use widgets::{
-    decks::DeckWidget,
-    library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
-};
 
 fn main() {
     tracing_subscriber::fmt::init();

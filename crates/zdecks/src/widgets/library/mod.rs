@@ -1,12 +1,7 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use eframe::egui::{
-    self, Align, Color32, InnerResponse, Label, Layout, Rect, Rounding, Sense, TextWrapMode, Ui,
-    UiBuilder, Vec2,
-};
-use eframe::wgpu::core::hal_api;
-use libbackend::library;
+use eframe::egui::{self, Color32, InnerResponse, Label, Rounding, TextWrapMode, Ui, Vec2};
 
 use crate::egui_extension::LibreCDJUI;
 
@@ -48,21 +43,20 @@ impl<'a> LibraryWidget<'a> {
     }
 }
 
-impl<'a> egui::Widget for LibraryWidget<'a> {
+impl egui::Widget for LibraryWidget<'_> {
     fn ui(mut self, ui: &mut Ui) -> egui::Response {
         let available_size = ui.available_size();
         ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
 
-        ui.painter().rect_filled(
-            ui.clip_rect(),
-            Rounding::default(),
-            COLOR_LIBRARY_BACKGROUND,
-        );
-
         ui.add_min_space(ui.available_size(), |ui| {
             let height = available_size.y;
             let width = available_size.x;
-            use egui::{Align, Layout};
+
+            ui.painter().rect_filled(
+                ui.available_rect_before_wrap(),
+                Rounding::default(),
+                COLOR_LIBRARY_BACKGROUND,
+            );
             ui.add_horizontal_min_space(Vec2::new(width, 40.0), |ui| {
                 ui.add_space(LIBRARY_PADDING_LEFT);
                 ui.label(&self.library_state.path)
