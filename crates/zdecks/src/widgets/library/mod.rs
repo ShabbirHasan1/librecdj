@@ -8,10 +8,13 @@ use eframe::egui::{
 use eframe::wgpu::core::hal_api;
 use libbackend::library;
 
+use crate::egui_extension::LibreCDJUI;
+
 const LIBRARY_PADDING_LEFT: f32 = 28.0;
 const LIBRARY_COLUMN_SPACING: f32 = 28.0;
 const LIBRARY_MIN_ITEM_HEIGHT: f32 = 20.0;
 
+const COLOR_LIBRARY_BACKGROUND: Color32 = Color32::WHITE;
 const COLOR_DECK_A: Color32 = Color32::LIGHT_BLUE;
 const COLOR_DECK_B: Color32 = Color32::LIGHT_GREEN;
 const COLOR_DECK_C: Color32 = Color32::LIGHT_YELLOW;
@@ -47,24 +50,22 @@ impl<'a> LibraryWidget<'a> {
 
 impl<'a> egui::Widget for LibraryWidget<'a> {
     fn ui(mut self, ui: &mut Ui) -> egui::Response {
-        let clip_rect = ui.clip_rect();
+        let available_size = ui.available_size();
         ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
-        ui.painter()
-            .rect_filled(clip_rect, Rounding::default(), Color32::WHITE);
 
-        let mut response = ui.allocate_rect(clip_rect, egui::Sense::click());
+        ui.painter().rect_filled(
+            ui.clip_rect(),
+            Rounding::default(),
+            COLOR_LIBRARY_BACKGROUND,
+        );
 
-        ui.allocate_ui_at_rect(clip_rect, |ui| {
-            let height = clip_rect.height();
-            let width = clip_rect.width();
+        ui.add_min_space(ui.available_size(), |ui| {
+            let height = available_size.y;
+            let width = available_size.x;
             use egui::{Align, Layout};
-            ui.horizontal(|ui| {
-                let (rect, mut response) =
-                    ui.allocate_exact_size(Vec2::new(width, 40.0), egui::Sense::click());
-                ui.allocate_ui_at_rect(rect, |ui| {
-                    ui.add_space(LIBRARY_PADDING_LEFT);
-                    ui.label(&self.library_state.path)
-                });
+            ui.add_horizontal_min_space(Vec2::new(width, 40.0), |ui| {
+                ui.add_space(LIBRARY_PADDING_LEFT);
+                ui.label(&self.library_state.path)
             });
             let height = height - 40.0;
             let count_fitting_items = (height / LIBRARY_MIN_ITEM_HEIGHT).floor() as usize;
@@ -89,19 +90,12 @@ impl<'a> egui::Widget for LibraryWidget<'a> {
 
             let last_item_display = first_item_display + (count_fitting_items - 1);
             for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
-                ui.horizontal(|ui| {
-                    let (rect, mut response) = ui.allocate_exact_size(
-                        Vec2::new(width, real_item_height),
-                        egui::Sense::click(),
-                    );
-                    ui.allocate_ui_at_rect(rect, |ui| {
-                        self.item(ui, library_item_index);
-                    });
+                ui.add_horizontal_min_space(Vec2::new(width, real_item_height), |ui| {
+                    self.item(ui, library_item_index);
                 });
             }
-        });
-
-        response
+        })
+        .response
     }
 }
 
@@ -114,8 +108,7 @@ impl<'a> LibraryWidget<'a> {
             height: f32,
             add_contents: impl FnOnce(&mut Ui) -> R,
         ) -> InnerResponse<R> {
-            let (id, rect) = ui.allocate_space(Vec2::new(width, height));
-            ui.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
+            ui.add_min_space(Vec2::new(width, height), |ui| {
                 ui.set_min_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                 add_contents(ui)
@@ -127,7 +120,7 @@ impl<'a> LibraryWidget<'a> {
             || self.library_state.items.is_empty()
         {
             ui.painter()
-                .rect_filled(item_space, Rounding::default(), Color32::WHITE);
+                .rect_filled(item_space, Rounding::default(), COLOR_LIBRARY_BACKGROUND);
             ui.add_space(LIBRARY_PADDING_LEFT);
             add_col(ui, 30.0, item_space.height(), |ui| ui.label("..."));
             return;
@@ -142,7 +135,7 @@ impl<'a> LibraryWidget<'a> {
                 if is_selected {
                     selected_deck_to_color(self.selected_deck)
                 } else {
-                    Color32::WHITE
+                    COLOR_LIBRARY_BACKGROUND
                 },
             );
 
@@ -203,7 +196,7 @@ impl<'a> LibraryWidget<'a> {
             }
         } else {
             ui.painter()
-                .rect_filled(item_space, Rounding::default(), Color32::WHITE);
+                .rect_filled(item_space, Rounding::default(), COLOR_LIBRARY_BACKGROUND);
         }
     }
 }
