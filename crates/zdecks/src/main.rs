@@ -16,7 +16,7 @@ use libbackend::{
     library::Library,
 };
 use tracing::{debug, info};
-use widgets::library::LibraryWidget;
+use widgets::library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS};
 
 fn main() {
     tracing_subscriber::fmt::init();
@@ -45,7 +45,10 @@ impl MyEguiApp {
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<AudioEngineCommand>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
         let jack_backend = JackBackend::new(audio_engine);
-        let backend = Backend::new(from_audio_rx, to_audio_tx);
+        let mut backend = Backend::new(from_audio_rx, to_audio_tx);
+        backend
+            .library
+            .set_ui_height_arc(Some(SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS.clone()));
         Self {
             backend,
             jack_backend,
@@ -57,9 +60,7 @@ impl eframe::App for MyEguiApp {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.backend.calculate_state();
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.add(LibraryWidget {
-                library_state: &self.backend.state.library,
-            });
+            ui.add(LibraryWidget::new(&self.backend));
 
             ctx.request_repaint();
         });
@@ -115,6 +116,21 @@ pub fn convert_egui_key_to_lcdj_key_code(key: &egui::Key) -> Option<LCDJKeyCode>
         egui::Key::ArrowUp => LCDJKeyCode::Up,
         egui::Key::Escape => LCDJKeyCode::Esc,
         egui::Key::Enter => LCDJKeyCode::Enter,
+        egui::Key::PageUp => LCDJKeyCode::PageUp,
+        egui::Key::PageDown => LCDJKeyCode::PageDown,
+        egui::Key::F1 => LCDJKeyCode::F(1),
+        egui::Key::F2 => LCDJKeyCode::F(2),
+        egui::Key::F3 => LCDJKeyCode::F(3),
+        egui::Key::F4 => LCDJKeyCode::F(4),
+        egui::Key::F5 => LCDJKeyCode::F(5),
+        egui::Key::F6 => LCDJKeyCode::F(6),
+        egui::Key::F7 => LCDJKeyCode::F(7),
+        egui::Key::F8 => LCDJKeyCode::F(8),
+        egui::Key::F9 => LCDJKeyCode::F(9),
+        egui::Key::F10 => LCDJKeyCode::F(10),
+        egui::Key::F11 => LCDJKeyCode::F(11),
+        egui::Key::F12 => LCDJKeyCode::F(12),
+
         _ => return None,
     })
 }
