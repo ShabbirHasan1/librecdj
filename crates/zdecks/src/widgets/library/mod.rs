@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use eframe::egui::{
-    self, Align, Color32, Label, Layout, Rect, Rounding, Sense, TextWrapMode, Ui, UiBuilder, Vec2,
+    self, Align, Color32, InnerResponse, Label, Layout, Rect, Rounding, Sense, TextWrapMode, Ui,
+    UiBuilder, Vec2,
 };
 use eframe::wgpu::core::hal_api;
 use libbackend::library;
@@ -107,6 +108,19 @@ impl<'a> egui::Widget for LibraryWidget<'a> {
 impl<'a> LibraryWidget<'a> {
     pub fn item(&mut self, ui: &mut Ui, library_item_index: i64) {
         let item_space = ui.available_rect_before_wrap();
+        fn add_col<R>(
+            ui: &mut Ui,
+            width: f32,
+            height: f32,
+            add_contents: impl FnOnce(&mut Ui) -> R,
+        ) -> InnerResponse<R> {
+            let (id, rect) = ui.allocate_space(Vec2::new(width, height));
+            ui.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
+                ui.set_min_width(width);
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                add_contents(ui)
+            })
+        }
 
         if library_item_index > self.library_state.items.len() as i64 - 1
             || library_item_index < 0
@@ -115,7 +129,7 @@ impl<'a> LibraryWidget<'a> {
             ui.painter()
                 .rect_filled(item_space, Rounding::default(), Color32::WHITE);
             ui.add_space(LIBRARY_PADDING_LEFT);
-            ui.add_sized([30.0, item_space.height()], Label::new("..."));
+            add_col(ui, 30.0, item_space.height(), |ui| ui.label("..."));
             return;
         }
         let library_item_index: usize = library_item_index as usize;
@@ -134,43 +148,25 @@ impl<'a> LibraryWidget<'a> {
 
             let mut render_library_item =
                 |bpm: f32, key: &str, artist: &str, track_title: &str, comment: &str| {
-                    ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-                    ui.style_mut().override_text_valign = Some(egui::Align::Min);
                     ui.add_space(LIBRARY_PADDING_LEFT);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(40.0, item_space.height()),
-                        Layout::top_down(Align::Min),
-                        |ui| ui.label(format!("{:.2}", bpm)),
-                    );
+                    add_col(ui, 40.0, item_space.height(), |ui| {
+                        ui.label(format!("{:.2}", bpm))
+                    });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(100.0, item_space.height()),
-                        Layout::top_down(Align::Min),
-                        |ui| ui.label(key),
-                    );
+                    add_col(ui, 30.0, item_space.height(), |ui| ui.label(key));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(200.0, item_space.height()),
-                        Layout::top_down(Align::Min),
-                        |ui| ui.label(artist),
-                    );
+                    add_col(ui, 100.0, item_space.height(), |ui| ui.label(artist));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(200.0, item_space.height()),
-                        Layout::top_down(Align::Min),
-                        |ui| ui.label(track_title),
-                    );
+                    add_col(ui, 200.0, item_space.height(), |ui| ui.label(track_title));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(200.0, item_space.height()),
-                        Layout::top_down(Align::Min),
-                        |ui| ui.add(Label::new(comment).truncate()),
-                    );
+                    add_col(ui, 200.0, item_space.height(), |ui| ui.label(comment));
                 };
             match item {
                 libbackend::library::LibraryItem::Dir(dir_name) => {
                     ui.add_space(LIBRARY_PADDING_LEFT);
-                    ui.add_sized([40.0, item_space.height()], Label::new(dir_name));
+                    add_col(ui, ui.available_width(), item_space.height(), |ui| {
+                        ui.label(dir_name)
+                    });
                 }
                 libbackend::library::LibraryItem::File {
                     name,
