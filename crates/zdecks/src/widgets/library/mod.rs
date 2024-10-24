@@ -48,7 +48,7 @@ impl egui::Widget for LibraryWidget<'_> {
         let available_size = ui.available_size();
         ui.style_no_spacing();
 
-        ui.add_min_space(ui.available_size(), |ui| {
+        ui.add_full_space(ui.available_size(), |ui| {
             let height = available_size.y;
             let width = available_size.x;
 
@@ -57,7 +57,7 @@ impl egui::Widget for LibraryWidget<'_> {
                 Rounding::default(),
                 COLOR_LIBRARY_BACKGROUND,
             );
-            ui.add_horizontal_min_space(Vec2::new(width, 40.0), |ui| {
+            ui.add_horizontal_full_space(Vec2::new(width, 40.0), |ui| {
                 ui.add_space(LIBRARY_PADDING_LEFT);
                 ui.label(&self.library_state.path)
             });
@@ -82,9 +82,9 @@ impl egui::Widget for LibraryWidget<'_> {
                 .selected
                 .saturating_sub(count_fitting_items.saturating_sub(1) / 2);
 
-            let _last_item_display = first_item_display + (count_fitting_items - 1);
+            let _last_item_display = first_item_display + (count_fitting_items.saturating_sub(0));
             for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
-                ui.add_horizontal_min_space(Vec2::new(width, real_item_height), |ui| {
+                ui.add_horizontal_full_space(Vec2::new(width, real_item_height), |ui| {
                     self.item(ui, library_item_index);
                 });
             }
@@ -102,7 +102,7 @@ impl LibraryWidget<'_> {
             height: f32,
             add_contents: impl FnOnce(&mut Ui) -> R,
         ) -> InnerResponse<R> {
-            ui.add_min_space(Vec2::new(width, height), |ui| {
+            ui.add_full_space(Vec2::new(width, height), |ui| {
                 ui.set_min_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                 add_contents(ui)

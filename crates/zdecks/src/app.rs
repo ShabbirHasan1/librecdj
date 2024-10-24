@@ -1,4 +1,5 @@
 use crate::{
+    egui_extension::LibreCDJUI,
     key_handling::on_raw_input_hook,
     widgets::{
         decks::DeckWidget,
@@ -6,7 +7,7 @@ use crate::{
     },
 };
 
-use eframe::egui::{self, Color32, Rounding, Vec2};
+use eframe::egui::{self, Color32, Margin, Rounding, Vec2};
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
@@ -46,9 +47,15 @@ impl eframe::App for App {
             ui.painter()
                 .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
             ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
-
-            ui.add(DeckWidget::new(&self.backend.state.decks));
-            ui.add(LibraryWidget::new(&self.backend));
+            ui.style_mut().spacing.window_margin = Margin::same(0.0);
+            let deck_height = ui.available_size().y / 2.0;
+            let deck_size = Vec2::new(ui.available_width(), deck_height);
+            ui.add_full_space(deck_size, |ui| {
+                ui.add(DeckWidget::new(&self.backend.state.decks));
+            });
+            ui.add_full_space(ui.available_size(), |ui| {
+                ui.add(LibraryWidget::new(&self.backend));
+            });
 
             ctx.request_repaint();
         });

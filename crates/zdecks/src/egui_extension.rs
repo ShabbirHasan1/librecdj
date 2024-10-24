@@ -1,13 +1,13 @@
 use eframe::egui::{InnerResponse, Rect, TextWrapMode, Ui, UiBuilder, Vec2};
 
 pub trait LibreCDJUI {
-    fn add_min_space<R>(
+    fn add_full_space<R>(
         &mut self,
         size: Vec2,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R>;
 
-    fn add_horizontal_min_space<R>(
+    fn add_horizontal_full_space<R>(
         &mut self,
         size: Vec2,
         add_contents: impl FnOnce(&mut Ui) -> R,
@@ -19,7 +19,7 @@ pub trait LibreCDJUI {
 }
 
 impl LibreCDJUI for Ui {
-    fn add_min_space<R>(
+    fn add_full_space<R>(
         &mut self,
         size: Vec2,
         add_contents: impl FnOnce(&mut Ui) -> R,
@@ -33,13 +33,13 @@ impl LibreCDJUI for Ui {
         })
     }
 
-    fn add_horizontal_min_space<R>(
+    fn add_horizontal_full_space<R>(
         &mut self,
         size: Vec2,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<()> {
         self.horizontal(|ui| {
-            ui.add_min_space(size, add_contents);
+            ui.add_full_space(size, add_contents);
         })
     }
 
