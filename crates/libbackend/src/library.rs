@@ -142,6 +142,7 @@ impl Library {
             ui_height: None,
         }
     }
+    
     fn start_backend(
         path: String,
         state_tx: Sender<LibraryState>,
@@ -338,6 +339,7 @@ impl Library {
             }
         }
     }
+
     pub fn dispatch(
         &mut self,
         action: LibraryCommand,
@@ -368,6 +370,7 @@ impl Library {
         self.ui_height.as_ref().map(|a| a.load(Ordering::Relaxed))
     }
 }
+
 fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
     if let Ok(dir_items) = path.read_dir() {
         let mut items: Vec<LibraryItem> = dir_items
@@ -375,6 +378,9 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                 if let Ok(f) = f {
                     let name = f.file_name().to_string_lossy().into_owned();
                     let file_type = f.file_type().expect("Failed getting file type");
+                    if name.starts_with('.') {
+                        return None;
+                    }
                     return Some(if file_type.is_dir() {
                         LibraryItem::Dir(name)
                     } else {
@@ -418,6 +424,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
     };
     vec![]
 }
+
 fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
     if !path.is_file() {
         error!("path is not file: {:?}", path);
