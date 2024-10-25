@@ -33,7 +33,7 @@ num-derive = "0.4.2"
 num-traits = "0.2.19"
 
 # Audio file decoding
-symphonia = { git="https://github.com/pdeljanov/Symphonia.git", rev="b157bb5", features=["mp3", "aiff", "wav", "flac"] }
+symphonia = { version = "0.5.4", features=["aiff", "flac", "mp3", "ogg", "wav"] }
 # Audio resampling
 rubato = { git = "https://github.com/HEnquist/rubato.git", branch="resize" }
 # Audio server

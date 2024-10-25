@@ -11,6 +11,7 @@ use crate::{
         Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
         Position::*, TempoKind, Unit::*,
     },
+    library::LibraryCommand,
 };
 
 /// Actions are a little bit like a Shortcut or a macro.
@@ -23,6 +24,7 @@ pub enum Action {
     Selected(DeckAction),
     All(DeckAction),
     Deck(Deck, DeckAction),
+    Library(LibraryCommand),
     ToggleWaveformZoom,
 }
 
@@ -38,6 +40,9 @@ impl Action {
             Action::Selected(a) => a.into_expr(Deck::Selected),
             Action::All(a) => a.into_expr(Deck::All),
             Action::Deck(deck, a) => a.into_expr(deck),
+            Action::Library(library_command) => vec![IfPressOrRepeat(Box::new(Expr::Command(
+                KeyboardMappingCommand::Library(library_command),
+            )))],
         }
     }
 }

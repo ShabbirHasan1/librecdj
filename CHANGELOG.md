@@ -1,6 +1,10 @@
 # CHANGELOG
 
 ## Unreleased
+- Some refactorings on libbackend::library (see #49)
+- Fix keybindings missing Alt-{Up|Down} for moving playlist items
+- Fix playlists not being sorted by name
+- Add support for .ogg files (@sonnenteich)
 
 ## v0.3.0 -- 17.10.2024
 
