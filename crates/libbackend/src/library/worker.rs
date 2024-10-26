@@ -1,5 +1,6 @@
 use libmetadata::read_metadata;
 use std::{
+    env,
     fs::File,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
