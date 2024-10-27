@@ -1,0 +1,66 @@
+(
+    inherit: false,
+    key_bindings: {
+        // CUE Button
+        "q":         Action(Selected(Cue)),
+        "Q S-q S-Q": Action(Selected(CueReset)),
+
+        // Play
+        "w W": Action(Selected(Play)),
+
+        // Nudging
+        "a": Action(Selected(Nudge(Backward, Big))),
+        "s": Action(Selected(Nudge(Backward, Small))),
+        "d": Action(Selected(Nudge(Forward, Small))),
+        "f": Action(Selected(Nudge(Forward, Big))),
+
+        // Pitch
+        "y":   Action(All     (Tempo(Relative(-0.001)))),
+        "x":   Action(All     (Tempo(Relative(-0.0001)))),
+        "c":   Action(All     (Tempo(Relative(+0.0001)))),
+        "v":   Action(All     (Tempo(Relative(+0.001)))),
+        "C-y": Action(Selected(Tempo(Relative(-0.001)))),
+        "C-x": Action(Selected(Tempo(Relative(-0.0001)))),
+        "C-c": Action(Selected(Tempo(Relative(+0.0001)))),
+        "C-v": Action(Selected(Tempo(Relative(+0.001)))),
+
+        // Set Beat loop
+        "i":         Action(Selected(BeatLoop( +1))),
+        "I S-I S-i": Action(Selected(BeatLoop( -1))),
+        "o":         Action(Selected(BeatLoop( +2))),
+        "O S-O S-o": Action(Selected(BeatLoop( -2))),
+        "p":         Action(Selected(BeatLoop( +4))),
+        "P S-P S-p": Action(Selected(BeatLoop( -4))),
+        "[":         Action(Selected(BeatLoop( +8))),
+        "{":         Action(Selected(BeatLoop( -8))),
+        "]":         Action(Selected(BeatLoop(+32))),
+        "}":         Action(Selected(BeatLoop(-32))),
+
+        // Toggle Loop
+        "\\ |": Action(Selected(ToggleLoop)),
+
+        // Beat Jump        
+        "n":         Action(Selected(BeatJump( +1))),
+        "N S-n S-N": Action(Selected(BeatJump( -1))),
+        "m":         Action(Selected(BeatJump( +2))),
+        "M S-m S-M": Action(Selected(BeatJump( -2))),
+        ",":         Action(Selected(BeatJump( +4))),
+        "<":         Action(Selected(BeatJump( -4))),
+        ".":         Action(Selected(BeatJump( +8))),
+        ">":         Action(Selected(BeatJump( -8))),
+        "/":         Action(Selected(BeatJump(+32))),
+        "?":         Action(Selected(BeatJump(-32))),
+
+        "F1":   Action(Deck(One,   Select)),
+        "F2":   Action(Deck(Two,   Select)),
+        "F3":   Action(Deck(Three, Select)),
+        "F4":   Action(Deck(Four,  Select)),
+        "S-F1": Action(Selected(CloneTo(One))),
+        "S-F2": Action(Selected(CloneTo(Two))),
+        "S-F3": Action(Selected(CloneTo(Three))),
+        "S-F4": Action(Selected(CloneTo(Four))),
+
+        // Change waveform size
+        "Spacebar": Action(ToggleWaveformZoom),
+    }
+)
