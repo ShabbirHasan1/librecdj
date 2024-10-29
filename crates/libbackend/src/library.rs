@@ -324,6 +324,7 @@ impl Library {
                     || name.ends_with(".aif")
                     || name.ends_with(".flac")
                     || name.ends_with(".wav")
+                    || name.ends_with(".ogg")
                 {
                     send_event
                         .send(LibraryEvent::Load {
