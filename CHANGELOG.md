@@ -1,6 +1,8 @@
 # CHANGELOG
 
 ## Unreleased
+- Fix playlists not being sorted by name
+- Add support for .ogg files (@sonnenteich)
 
 ## v0.3.0 -- 17.10.2024
 
