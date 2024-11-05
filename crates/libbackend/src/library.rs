@@ -319,13 +319,7 @@ impl Library {
                 metadata,
             } = selected_item
             {
-                if name.ends_with(".mp3")
-                    || name.ends_with(".aiff")
-                    || name.ends_with(".aif")
-                    || name.ends_with(".flac")
-                    || name.ends_with(".wav")
-                    || name.ends_with(".ogg")
-                {
+                if is_audio_file(name) {
                     send_event
                         .send(LibraryEvent::Load {
                             deck_index,
@@ -407,7 +401,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                     LibraryItem::Section { .. } => unreachable!(),
                 }
             }
-            if a.is_dir() || b.is_dir() {
+            if a.is_dir() || b.is_dir() || !is_audio_file(a.name()) || !is_audio_file(b.name()) {
                 a.name().partial_cmp(b.name()).unwrap()
             } else {
                 weighting(a, items_len)
@@ -534,4 +528,13 @@ pub fn add_to_m3u(m3u_path: &Path, file_path: &Path) -> Result<(), ()> {
     file.write(format!("{}\n", file_path.to_string_lossy()).as_bytes())
         .map_err(|_| ())?;
     Ok(())
+}
+
+pub fn is_audio_file(name: &str) -> bool {
+    name.ends_with(".mp3")
+        || name.ends_with(".aiff")
+        || name.ends_with(".aif")
+        || name.ends_with(".flac")
+        || name.ends_with(".wav")
+        || name.ends_with(".ogg")
 }
