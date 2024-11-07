@@ -252,6 +252,9 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                 if let Ok(f) = f {
                     let name = f.file_name().to_string_lossy().into_owned();
                     let file_type = f.file_type().expect("Failed getting file type");
+                    if name.starts_with('.') && !env::var("SHOW_HIDDEN_FILES").is_ok() {
+                        return None;
+                    }
                     return Some(if file_type.is_dir() {
                         LibraryItem::Dir(name)
                     } else {
