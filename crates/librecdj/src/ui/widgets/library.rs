@@ -83,7 +83,7 @@ impl<'a> Widget for LibraryWidget<'a> {
         LIBRARY_HEIGHT.store(area.height - 1, Ordering::Relaxed);
 
         let block = Block::default()
-            .title(format!("{} ", self.library_state.path))
+            .title(format!("{} ", self.library_state.path.to_string_lossy()))
             .borders(Borders::LEFT)
             .border_type(BorderType::Plain);
         //trace!("area.height: {}", area.height);
