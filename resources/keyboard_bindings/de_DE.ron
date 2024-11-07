@@ -63,8 +63,16 @@
         // Change waveform size
         "Spacebar": Action(ToggleWaveformZoom),
 
+        // Library
+        "PageUp": Action(Library(Move ( position: RelativePage(-1), load: None))),
+        "PageDown": Action(Library(Move ( position: RelativePage(1), load: None))),
+        "S-Up": Action(Library(Move ( position: RelativePage(-1), load: None))),
+        "S-Down": Action(Library(Move ( position: RelativePage(1), load: None))),
+
         // Move playlist item
         "A-Up": Action(Library(MoveItem(Relative(-1)))),
         "A-Down": Action(Library(MoveItem(Relative(1)))),
+        "A-PageUp": Action(Library(MoveItem(Relative(-1)))),
+        "A-PageDown": Action(Library(MoveItem(Relative(1)))),
     }
 )

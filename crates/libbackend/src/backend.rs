@@ -412,88 +412,65 @@ impl Backend {
 
         // Some basic keys that we prioritize over the keybindings
         // for now
-        match key.combination() {
-            LCDJKeyCombination::Single(LCDJKeyCode::F(10)) if key.is_press() => {
-                self.state.screen = match self.state.screen {
-                    Screen::Log => Screen::Main,
-                    _ => Screen::Log,
+        'handle_by_keybinding: {
+            match key.combination() {
+                LCDJKeyCombination::Single(LCDJKeyCode::F(10)) if key.is_press() => {
+                    self.state.screen = match self.state.screen {
+                        Screen::Log => Screen::Main,
+                        _ => Screen::Log,
+                    }
                 }
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
-                if self.state.popup.is_none() {
-                    self.state.popup = Some(PopupState::MainMenu(MainMenuState::default()));
-                } else {
-                    self.state.popup = None;
+                LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
+                    if self.state.popup.is_none() {
+                        self.state.popup = Some(PopupState::MainMenu(MainMenuState::default()));
+                    } else {
+                        self.state.popup = None;
+                    }
                 }
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
-                // Load track to deck
-                self.library_command(LibraryCommand::Move {
-                    load: Some((self.selected_deck(), false)),
-                    position: crate::library::Position::Relative(0),
-                });
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Up)
-            | LCDJKeyCombination::Single(LCDJKeyCode::Down)
-            | LCDJKeyCombination::Single(LCDJKeyCode::Left)
-            | LCDJKeyCombination::Single(LCDJKeyCode::Right)
-            | LCDJKeyCombination::Single(LCDJKeyCode::PageUp)
-            | LCDJKeyCombination::Single(LCDJKeyCode::PageDown)
-                if key.is_press_or_repeat() =>
-            {
-                let action = match key.combination() {
-                    LCDJKeyCombination::Single(LCDJKeyCode::Left) => LibraryCommand::Back,
-                    LCDJKeyCombination::Single(LCDJKeyCode::Right) => {
-                        LibraryCommand::Select { load: None }
-                    }
-                    LCDJKeyCombination::Alt(LCDJKeyCode::Up) => {
-                        LibraryCommand::MoveItem(crate::library::Position::Relative(-1))
-                    }
-                    LCDJKeyCombination::Ctrl(LCDJKeyCode::Up) => LibraryCommand::Move {
-                        position: crate::library::Position::Relative(-1),
-                        load: Some((self.selected_deck(), true)),
-                    },
-                    LCDJKeyCombination::Single(LCDJKeyCode::Up) => LibraryCommand::Move {
-                        position: crate::library::Position::Relative(-1),
-                        load: None,
-                    },
-                    LCDJKeyCombination::Single(LCDJKeyCode::Down) => LibraryCommand::Move {
-                        position: crate::library::Position::Relative(1),
-                        load: None,
-                    },
-                    LCDJKeyCombination::Alt(LCDJKeyCode::Down) => {
-                        LibraryCommand::MoveItem(crate::library::Position::Relative(1))
-                    }
-                    LCDJKeyCombination::Ctrl(LCDJKeyCode::Down) => LibraryCommand::Move {
-                        position: crate::library::Position::Relative(1),
-                        load: Some((self.selected_deck(), true)),
-                    },
-                    LCDJKeyCombination::Single(LCDJKeyCode::PageUp) => {
-                        let library_height = self.library.ui_height().unwrap_or(10) as i32;
-                        LibraryCommand::Move {
-                            position: crate::library::Position::Relative(-(library_height - 2) / 2),
-                            load: None,
+                LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
+                    // Load track to deck
+                    self.library_command(LibraryCommand::Move {
+                        load: Some((self.selected_deck(), false)),
+                        position: crate::library::Position::Relative(0),
+                    });
+                }
+                LCDJKeyCombination::Single(LCDJKeyCode::Up)
+                | LCDJKeyCombination::Single(LCDJKeyCode::Down)
+                | LCDJKeyCombination::Single(LCDJKeyCode::Left)
+                | LCDJKeyCombination::Single(LCDJKeyCode::Right)
+                | LCDJKeyCombination::Single(LCDJKeyCode::PageUp)
+                | LCDJKeyCombination::Single(LCDJKeyCode::PageDown)
+                    if key.is_press_or_repeat() =>
+                {
+                    let action = {
+                        match key.combination() {
+                            LCDJKeyCombination::Single(LCDJKeyCode::Left) => LibraryCommand::Back,
+                            LCDJKeyCombination::Single(LCDJKeyCode::Right) => {
+                                LibraryCommand::Select { load: None }
+                            }
+                            LCDJKeyCombination::Ctrl(LCDJKeyCode::Up) => LibraryCommand::Move {
+                                position: crate::library::Position::Relative(-1),
+                                load: Some((self.selected_deck(), true)),
+                            },
+                            LCDJKeyCombination::Single(LCDJKeyCode::Up) => LibraryCommand::Move {
+                                position: crate::library::Position::Relative(-1),
+                                load: None,
+                            },
+                            LCDJKeyCombination::Single(LCDJKeyCode::Down) => LibraryCommand::Move {
+                                position: crate::library::Position::Relative(1),
+                                load: None,
+                            },
+                            LCDJKeyCombination::Ctrl(LCDJKeyCode::Down) => LibraryCommand::Move {
+                                position: crate::library::Position::Relative(1),
+                                load: Some((self.selected_deck(), true)),
+                            },
+                            _ => break 'handle_by_keybinding,
                         }
-                    }
-                    LCDJKeyCombination::Single(LCDJKeyCode::PageDown) => {
-                        let library_height = self.library.ui_height().unwrap_or(10) as i32;
-                        LibraryCommand::Move {
-                            position: crate::library::Position::Relative((library_height - 2) / 2),
-                            load: None,
-                        }
-                    }
-
-                    LCDJKeyCombination::Alt(LCDJKeyCode::PageUp) => {
-                        LibraryCommand::MoveItem(crate::library::Position::Start)
-                    }
-                    LCDJKeyCombination::Alt(LCDJKeyCode::PageDown) => {
-                        LibraryCommand::MoveItem(crate::library::Position::End)
-                    }
-                    _ => return false,
-                };
-                self.library.dispatch(action).expect("Dispatch failed");
+                    };
+                    self.library.dispatch(action).expect("Dispatch failed");
+                }
+                _ => (),
             }
-            _ => (),
         }
 
         let event_kind = key.kind();

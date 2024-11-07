@@ -40,8 +40,8 @@ impl Action {
             Action::Selected(a) => a.into_expr(Deck::Selected),
             Action::All(a) => a.into_expr(Deck::All),
             Action::Deck(deck, a) => a.into_expr(deck),
-            Action::Library(a) => vec![IfPress(Box::new(Expr::Command(
-                KeyboardMappingCommand::Library(a),
+            Action::Library(library_command) => vec![IfPressOrRepeat(Box::new(Expr::Command(
+                KeyboardMappingCommand::Library(library_command),
             )))],
         }
     }
