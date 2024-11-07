@@ -62,5 +62,9 @@
 
         // Change waveform size
         "Spacebar": Action(ToggleWaveformZoom),
+
+        // Move playlist item
+        "A-Up": Action(Library(MoveItem(Relative(-1)))),
+        "A-Down": Action(Library(MoveItem(Relative(1)))),
     }
 )

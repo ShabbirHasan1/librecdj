@@ -1,6 +1,7 @@
 # CHANGELOG
 
 ## Unreleased
+- Fix keybindings missing Alt-{Up|Down} for moving playlist items
 - Fix playlists not being sorted by name
 - Add support for .ogg files (@sonnenteich)
 
