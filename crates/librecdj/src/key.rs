@@ -68,7 +68,8 @@ impl App {
                         | KeyCode::Left
                         | KeyCode::Right
                         | KeyCode::PageUp
-                        | KeyCode::PageDown,
+                        | KeyCode::PageDown
+                        | KeyCode::Enter,
                     kind: KeyEventKind::Press | KeyEventKind::Repeat,
                     ..
                 } = key
@@ -80,6 +81,7 @@ impl App {
                         KeyCode::Down => tui_logger::TuiWidgetEvent::DownKey,
                         KeyCode::PageUp => tui_logger::TuiWidgetEvent::PrevPageKey,
                         KeyCode::PageDown => tui_logger::TuiWidgetEvent::NextPageKey,
+                        KeyCode::Enter => tui_logger::TuiWidgetEvent::FocusKey,
                         _ => unreachable!(),
                     };
                     self.tui_widget_state.transition(&transition)
