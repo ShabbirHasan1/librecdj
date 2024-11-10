@@ -13,14 +13,15 @@ impl MidiMapping for Dummy {
         "DummyController".into()
     }
 
-    fn on_midi_in<'a>(
+    fn on_midi_in(
         &mut self,
-        dsp: &'a mut DSP,
-        send_midi: SendMidi<'a>,
+        audio_engine: &mut AudioEngine,
+        send_midi: SendMidi<'_>,
         midi_in: Midi,
     ) -> Result<(), String> {
         Ok(())
     }
 
-    fn on_process<'a>(&mut self, dsp: &mut DSP, send_midi: SendMidi<'a>, state_changed: bool) {}
+    fn before_process(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>) {}
+    fn after_process(&mut self, audio_engine: &mut AudioEngine, send_midi: SendMidi<'_>) {}
 }
