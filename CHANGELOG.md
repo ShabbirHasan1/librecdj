@@ -5,6 +5,7 @@
 - Fix keybindings missing Alt-{Up|Down} for moving playlist items
 - Fix playlists not being sorted by name
 - Add support for .ogg files (@sonnenteich)
+- Update Dummy mapping to be in sync with the MidiMapping trait again (@sonnenteich)
 
 ## v0.3.0 -- 17.10.2024
 
