@@ -51,7 +51,10 @@ impl eframe::App for App {
             let deck_height = ui.available_size().y / 2.0;
             let deck_size = Vec2::new(ui.available_width(), deck_height);
             ui.add_full_space(deck_size, |ui| {
-                ui.add(DeckWidget::new(&self.backend.state.decks));
+                ui.add(DeckWidget::new(
+                    &self.backend.state.decks,
+                    &self.backend.state.positions,
+                ));
             });
             ui.add_full_space(ui.available_size(), |ui| {
                 ui.add(LibraryWidget::new(&self.backend));
