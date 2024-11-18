@@ -10,14 +10,6 @@ pub fn on_raw_input_hook(app: &mut App, _ctx: &egui::Context, raw_input: &mut eg
     for event in raw_input.events.iter() {
         debug!("event = {event:?}");
         match event {
-            egui::Event::Text(text) => {
-                app.backend.on_key(LCDJKeyEvent::new(
-                    LCDJKeyCombination::Single(LCDJKeyCode::Char(
-                        text.chars().take(1).next().unwrap(),
-                    )),
-                    LCDJKeyEventKind::Press,
-                ));
-            }
             egui::Event::Key {
                 key,
                 physical_key: _,
@@ -41,6 +33,14 @@ pub fn on_raw_input_hook(app: &mut App, _ctx: &egui::Context, raw_input: &mut eg
                 );
 
                 app.backend.on_key(lcdj_key_event);
+            }
+            egui::Event::Text(text) => {
+                app.backend.on_key(LCDJKeyEvent::new(
+                    LCDJKeyCombination::Single(LCDJKeyCode::Char(
+                        text.chars().take(1).next().unwrap(),
+                    )),
+                    LCDJKeyEventKind::Press,
+                ));
             }
             _ => (),
         }

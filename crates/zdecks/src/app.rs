@@ -48,12 +48,13 @@ impl eframe::App for App {
                 .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
             ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
             ui.style_mut().spacing.window_margin = Margin::same(0.0);
-            let deck_height = ui.available_size().y / 2.0;
+            let deck_height = 400.0;
             let deck_size = Vec2::new(ui.available_width(), deck_height);
             ui.add_full_space(deck_size, |ui| {
                 ui.add(DeckWidget::new(
                     &self.backend.state.decks,
                     &self.backend.state.positions,
+                    &self.backend.state.waveform_mode,
                 ));
             });
             ui.add_full_space(ui.available_size(), |ui| {
@@ -63,7 +64,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         });
     }
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        on_raw_input_hook(self, _ctx, raw_input)
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        on_raw_input_hook(self, ctx, raw_input)
     }
 }
