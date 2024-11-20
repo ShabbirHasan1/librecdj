@@ -3,15 +3,7 @@ mod egui_extension;
 mod key_handling;
 mod widgets;
 
-use crate::{
-    app::App,
-    widgets::{
-        decks::DeckWidget,
-        library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
-    },
-};
-use std::path::is_separator;
-use tracing::{debug, info};
+use crate::app::App;
 
 fn main() {
     tracing_subscriber::fmt::init();

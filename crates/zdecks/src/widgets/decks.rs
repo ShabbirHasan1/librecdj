@@ -1,10 +1,16 @@
-use eframe::egui::{self, Color32, Layout, Pos2, Rect, Rounding, Sense, UiBuilder, Vec2};
+use eframe::{
+    egui::{self, Color32, Layout, Pos2, Rect, Rounding, Sense, Shape, Stroke, UiBuilder, Vec2},
+    epaint::RectShape,
+};
 use libbackend::{
     libplayer::BeatPosition,
     state::{Deck, WaveformMode},
 };
+use once_cell::sync::Lazy;
 
 use crate::egui_extension::LibreCDJUI;
+
+use super::library::selected_deck_to_color;
 
 pub struct DeckWidget<'a> {
     decks: &'a [Deck; 4],
@@ -14,6 +20,15 @@ pub struct DeckWidget<'a> {
 
 const DECK_PADDING_LEFT: f32 = 28.0;
 const DECK_HEIGHT: f32 = 100.0;
+const PLAYHEAD_MARGIN_TOP_BOTTOM: f32 = 10.0;
+
+static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
+    [0.0; 128]
+        .iter()
+        .enumerate()
+        .map(|(i, _)| 0.0 - (0.0015 * (i as f32).powi(2)))
+        .collect()
+});
 
 impl<'a> DeckWidget<'a> {
     pub fn new(
@@ -102,9 +117,157 @@ impl<'a> DeckWidget<'a> {
         });
     }
 
-    pub fn render_waveform(&mut self, ui: &mut egui::Ui, deck_index: usize) -> egui::Response {
-        ui.painter()
-            .rect_filled(ui.available_rect(), Rounding::default(), Color32::RED);
+    pub fn render_waveform(&mut self, ui: &mut egui::Ui, deck_index: usize) {
+        let ppp = ui.ctx().pixels_per_point();
+        let deck = &self.decks[deck_index];
+        let mode = self.waveform_mode;
+        let margin = 45;
+        let waveform_width = ui.available_width();
+        let bar_width = 10.0;
+        let count_bars = (waveform_width / bar_width) as usize;
+
+        let playhead_samples = deck.player_state.playhead_samples;
+
+        if let Some(waveform) = &deck.waveform {
+            let waveform_len = waveform.bands.len();
+
+            match self.waveform_mode {
+                WaveformMode::Zoom => {
+                    let bpm = deck.player_state.initial_bpm().unwrap_or(128.0);
+
+                    // Size of each waveform chunk
+                    let sum_len: i64 = (waveform.sample_rate as f32
+                        / waveform.window_size as f32
+                        / (bpm / 60.0)
+                        / 10.0) as i64;
+
+                    let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
+                        .div_euclid(sum_len)
+                        * sum_len;
+
+                    // The first position in waveform from which we want to draw
+                    let waveform_start_pos: i64 =
+                        waveform_playhead_pos - (waveform_width as i64 / 2) * sum_len;
+
+                    let waveform_sums: Vec<[f32; 3]> = vec![0.0; waveform_width as usize]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, _)| {
+                            let [mut summed_lo, mut summed_mi, mut summed_hi] = [0.0; 3];
+
+                            let waveform_sum_pos: i64 = waveform_start_pos + sum_len * i as i64;
+
+                            if i == 0 {
+                                println!("{waveform_sum_pos} {waveform_width} {sum_len}");
+                            }
+
+                            if waveform_sum_pos >= 0
+                                && waveform_sum_pos < waveform_len as i64 - sum_len
+                            {
+                                let waveform_sum_pos = waveform_sum_pos as usize;
+                                for c in 0..sum_len {
+                                    let chunk_bands = waveform.bands[waveform_sum_pos + c as usize];
+                                    for (i, sum) in [&mut summed_lo, &mut summed_mi, &mut summed_hi]
+                                        .iter_mut()
+                                        .enumerate()
+                                    {
+                                        **sum += chunk_bands[i];
+                                    }
+                                }
+
+                                for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
+                                    *sum /= sum_len as f32;
+                                }
+                            } else {
+                                for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
+                                    *sum = -70.0;
+                                }
+                            }
+
+                            [summed_lo, summed_mi, summed_hi]
+                        })
+                        .collect();
+                    let mut shapes: Vec<Shape> = vec![];
+
+                    for (x, bands) in waveform_sums.iter().enumerate() {
+                        for y in 0..3 {
+                            let summed = bands[2 - y];
+                            let b = WAVEFORM_TRESHOLDS
+                                .iter()
+                                .position(|t| summed >= *t)
+                                .unwrap_or(WAVEFORM_TRESHOLDS.len() - 1);
+
+                            let color = {
+                                let brightness = 128 + b as u8;
+
+                                if b == 127 {
+                                    None
+                                } else if y == 0 {
+                                    Some(Color32::from_rgb(0, 0, brightness))
+                                } else if y == 1 {
+                                    Some(Color32::from_rgb(0, brightness, 0))
+                                } else {
+                                    Some(Color32::from_rgb(brightness, 0, 0))
+                                }
+                            };
+
+                            let bar_height = ui.available_height() / 3.0;
+
+                            if let Some(color) = color {
+                                let min = Pos2::new(
+                                    ui.cursor().min.x + (x as f32 * bar_width),
+                                    ui.cursor().min.y + (y as f32 * bar_height),
+                                );
+                                let max = Pos2::new(
+                                    ui.cursor().min.x + ((x + 1) as f32 * bar_width),
+                                    ui.cursor().min.y + ((y + 1) as f32 * bar_height),
+                                );
+                                shapes.push(Shape::rect_filled(
+                                    Rect::from_min_max(min, max),
+                                    Rounding::default(),
+                                    color,
+                                ))
+                            }
+                        }
+                    }
+                    ui.painter().add(shapes);
+                }
+                WaveformMode::Overview => {}
+            }
+        }
+
+        // X Position of the playhead on the screen
+        let playhead_x: Option<f32> = if deck.waveform.is_some() && *mode == WaveformMode::Overview
+        {
+            Some(if let Some(file_info) = deck.player_state.file_info {
+                if playhead_samples >= file_info.count_samples as i64 {
+                    waveform_width
+                } else if playhead_samples == 0 {
+                    -1.0
+                } else if playhead_samples < 0 {
+                    -2.0
+                } else {
+                    (playhead_samples as f32 / file_info.count_samples as f32) * waveform_width
+                }
+            } else {
+                -1.0
+            })
+        } else if *mode == WaveformMode::Overview {
+            None
+        } else {
+            Some(waveform_width / 2.0)
+        };
+
+        // Draw Playhead
+        if let Some(playhead_x) = playhead_x {
+            let playheader_x_width = 1.0;
+            ui.painter().vline(
+                ui.cursor().min.x + playhead_x,
+                ui.cursor().min.y + PLAYHEAD_MARGIN_TOP_BOTTOM
+                    ..=ui.cursor().min.y + ui.available_height() - PLAYHEAD_MARGIN_TOP_BOTTOM,
+                Stroke::new(playheader_x_width, Color32::BLACK),
+            );
+        }
     }
 }
 

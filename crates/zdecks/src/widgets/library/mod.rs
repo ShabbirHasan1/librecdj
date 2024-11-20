@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32, InnerResponse, Label, Rounding, TextWrapMode, 
 
 use crate::egui_extension::LibreCDJUI;
 
-const LIBRARY_PADDING_LEFT: f32 = 28.0;
+const LIBRARY_PADDING_LEFT: f32 = 10.0;
 const LIBRARY_COLUMN_SPACING: f32 = 28.0;
 const LIBRARY_MIN_ITEM_HEIGHT: f32 = 20.0;
 

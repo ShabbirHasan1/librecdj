@@ -25,11 +25,12 @@ tracing.workspace = true
 log.workspace = true
 
 waveform.workspace = true
-once_cell = "1.17.1"
+once_cell.workspace = true
 tempfile = "3.5.0"
 num-derive = "0.4.2"
 num-traits = "0.2.19"
 chic = "1.2.2"
+egui_flex = "0.1.1"
 
 
 [features]
