@@ -28,10 +28,16 @@ lto = "thin"
 linker = "/usr/bin/clang"
 #rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y"] 
 rustflags = ["-Clink-arg=-fuse-ld=lld", "-Zshare-generics=y", "-Z", "threads=12"] # uncomment if you use nightly
-debug = 1
+# debug = 1
 incremental = true
 inherits = "dev"
 opt-level = 0
+
+# [patch.crates-io]
+# egui-winit = { path = "../egui/crates/egui-winit" }
+# egui-wgpu = { path = "../egui/crates/egui-wgpu" }
+# egui = { path = "../egui/crates/egui" }
+# eframe = { path = "../egui/crates/eframe" }
 
 
 [workspace.dependencies]
