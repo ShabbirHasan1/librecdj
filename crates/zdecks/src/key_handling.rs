@@ -9,40 +9,30 @@ use crate::app::App;
 pub fn on_raw_input_hook(app: &mut App, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
     for event in raw_input.events.iter() {
         debug!("event = {event:?}");
-        match event {
-            egui::Event::Key {
-                key,
-                physical_key: _,
-                pressed,
-                repeat: _,
-                modifiers,
-            } => {
-                let lcdj_key_code = match convert_egui_key_to_lcdj_key_code(key) {
-                    Some(key_code) => key_code,
-                    None => continue,
-                };
-                let lcdj_key_combination =
-                    convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
-                let lcdj_key_event = LCDJKeyEvent::new(
-                    lcdj_key_combination,
-                    if *pressed {
-                        LCDJKeyEventKind::Press
-                    } else {
-                        LCDJKeyEventKind::Release
-                    },
-                );
+        if let egui::Event::Key {
+            key,
+            physical_key: _,
+            pressed,
+            repeat: _,
+            modifiers,
+        } = event
+        {
+            let lcdj_key_code = match convert_egui_key_to_lcdj_key_code(key) {
+                Some(key_code) => key_code,
+                None => continue,
+            };
+            let lcdj_key_combination = convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
+            let lcdj_key_event = LCDJKeyEvent::new(
+                lcdj_key_combination,
+                if *pressed {
+                    LCDJKeyEventKind::Press
+                } else {
+                    LCDJKeyEventKind::Release
+                },
+            );
 
-                app.backend.on_key(lcdj_key_event);
-            }
-            egui::Event::Text(text) => {
-                app.backend.on_key(LCDJKeyEvent::new(
-                    LCDJKeyCombination::Single(LCDJKeyCode::Char(
-                        text.chars().take(1).next().unwrap(),
-                    )),
-                    LCDJKeyEventKind::Press,
-                ));
-            }
-            _ => (),
+            println!("{lcdj_key_event:?}");
+            app.backend.on_key(lcdj_key_event);
         }
     }
 }
@@ -68,7 +58,32 @@ pub fn convert_egui_key_to_lcdj_key_code(key: &egui::Key) -> Option<LCDJKeyCode>
         egui::Key::F10 => LCDJKeyCode::F(10),
         egui::Key::F11 => LCDJKeyCode::F(11),
         egui::Key::F12 => LCDJKeyCode::F(12),
-
+        egui::Key::A => LCDJKeyCode::Char('a'),
+        egui::Key::B => LCDJKeyCode::Char('b'),
+        egui::Key::C => LCDJKeyCode::Char('c'),
+        egui::Key::D => LCDJKeyCode::Char('d'),
+        egui::Key::E => LCDJKeyCode::Char('e'),
+        egui::Key::F => LCDJKeyCode::Char('f'),
+        egui::Key::G => LCDJKeyCode::Char('g'),
+        egui::Key::H => LCDJKeyCode::Char('h'),
+        egui::Key::I => LCDJKeyCode::Char('i'),
+        egui::Key::J => LCDJKeyCode::Char('j'),
+        egui::Key::K => LCDJKeyCode::Char('k'),
+        egui::Key::L => LCDJKeyCode::Char('l'),
+        egui::Key::M => LCDJKeyCode::Char('m'),
+        egui::Key::N => LCDJKeyCode::Char('n'),
+        egui::Key::O => LCDJKeyCode::Char('o'),
+        egui::Key::P => LCDJKeyCode::Char('p'),
+        egui::Key::Q => LCDJKeyCode::Char('q'),
+        egui::Key::R => LCDJKeyCode::Char('r'),
+        egui::Key::S => LCDJKeyCode::Char('s'),
+        egui::Key::T => LCDJKeyCode::Char('t'),
+        egui::Key::U => LCDJKeyCode::Char('u'),
+        egui::Key::V => LCDJKeyCode::Char('v'),
+        egui::Key::W => LCDJKeyCode::Char('w'),
+        egui::Key::X => LCDJKeyCode::Char('x'),
+        egui::Key::Y => LCDJKeyCode::Char('y'),
+        egui::Key::Z => LCDJKeyCode::Char('z'),
         _ => return None,
     })
 }
