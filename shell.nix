@@ -18,6 +18,7 @@ in
       llvmPackages.bintools
       rustup
       pkg-config
+      gdb
     ] ++ libs;
     RUSTC_VERSION = overrides.toolchain.channel;
     # https://github.com/rust-lang/rust-bindgen#environment-variables
