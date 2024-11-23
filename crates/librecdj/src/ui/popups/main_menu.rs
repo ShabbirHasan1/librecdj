@@ -41,5 +41,11 @@ impl<'a> Widget for MainMenuPopup<'a> {
             "[j] Jump to Playlist Section",
             Style::default(),
         );
+        buf.set_string(
+            area.x + 2,
+            area.y + 5,
+            "[m] Move to Section",
+            Style::default(),
+        );
     }
 }
