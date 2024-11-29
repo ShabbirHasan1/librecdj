@@ -137,10 +137,10 @@ impl LibraryWidget<'_> {
             );
 
             let mut render_library_item =
-                |bpm: f32, key: &str, artist: &str, track_title: &str, comment: &str| {
+                |bpm: Option<f32>, key: &str, artist: &str, track_title: &str, comment: &str| {
                     ui.add_space(LIBRARY_PADDING_LEFT);
                     add_col(ui, 40.0, available_rect.height(), |ui| {
-                        ui.label(format!("{:.2}", bpm))
+                        ui.label(format!("{:.2}", bpm.unwrap_or(0.0)))
                     });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
                     add_col(ui, 30.0, available_rect.height(), |ui| ui.label(key));
@@ -165,7 +165,7 @@ impl LibraryWidget<'_> {
                     path: _,
                     metadata,
                 } => {
-                    let bpm = metadata.as_ref().map(|m| m.bpm).unwrap_or(0.0);
+                    let bpm = metadata.as_ref().and_then(|m| m.bpm);
                     let key = metadata
                         .as_ref()
                         .map(|m| m.key.clone())

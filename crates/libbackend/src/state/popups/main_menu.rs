@@ -53,6 +53,16 @@ impl PopupTrait for MainMenuState {
                     );
                     return PopupResult::Close;
                 }
+                LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('m')) => {
+                    if backend.state.library.sections.is_empty() {
+                        return PopupResult::Continue;
+                    }
+                    backend.state.popup = PopupState::open_move_to_section(
+                        &backend.state.library.items,
+                        &backend.state.library.sections,
+                    );
+                    return PopupResult::Close;
+                }
                 _ => (),
             }
         }

@@ -2,11 +2,20 @@ use libkeynotation::Key;
 use lofty::{config::WriteOptions, error::LoftyError, prelude::*, probe::Probe, tag::Tag};
 use std::path::Path;
 
+pub struct PositiveNonZeroF32(pub f32);
+
+impl PositiveNonZeroF32 {
+    pub fn new(number: f32) -> Self {
+        assert!(number > 0.0, "Non negative, non zero float");
+        Self(number)
+    }
+}
+
 #[derive(Default, Debug, Clone)]
 pub struct Metadata {
     pub artist: String,
     pub title: String,
-    pub bpm: f32,
+    pub bpm: Option<f32>,
     pub key: String,
     pub comment: String,
     pub mood: String,
@@ -16,14 +25,19 @@ impl Metadata {
     pub fn serialize(&self) -> String {
         format!(
             "artist: {}\ntitle: {}\nbpm: {}\nkey: {}\nmood: {}\ncomment: {}",
-            self.artist, self.title, self.bpm, self.key, self.mood, self.comment
+            self.artist,
+            self.title,
+            self.bpm.unwrap_or(-1.0),
+            self.key,
+            self.mood,
+            self.comment
         )
     }
 
     pub fn deserialize(deserialize: &str) -> Result<Self, String> {
         let mut artist: String = "".into();
         let mut title: String = "".into();
-        let mut bpm: f32 = -1.0;
+        let mut bpm: Option<f32> = None;
         let mut key: String = "".into();
         let mut comment: String = "".into();
         let mut mood: String = "".into();
@@ -43,7 +57,7 @@ impl Metadata {
                 "artist" => artist = v.into(),
                 "title" => title = v.into(),
                 "bpm" => match v.parse::<f32>() {
-                    Ok(v) => bpm = v,
+                    Ok(v) => bpm = Some(v),
                     Err(_) => {
                         return Err(format!("Line {}: Could not parse {} to a f32", i + 1, v))
                     }
@@ -90,7 +104,10 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
         Some(bpm) => bpm,
         None => tag.get_string(&ItemKey::IntegerBpm).unwrap_or("0.0"),
     };
-    let bpm: f32 = bpm.parse::<f32>().unwrap_or(0.0);
+    let bpm: Option<f32> = bpm
+        .parse::<f32>()
+        .ok()
+        .and_then(|b| if b > 0.0 { Some(b) } else { None });
 
     let key = {
         let initial_key = get_tag_string!(ItemKey::InitialKey);
@@ -135,8 +152,11 @@ pub fn write_metadata(
 
     tag.insert_text(ItemKey::TrackArtist, metadata.artist.clone());
     tag.insert_text(ItemKey::TrackTitle, metadata.title.clone());
-    tag.insert_text(ItemKey::Bpm, metadata.bpm.to_string());
-    tag.insert_text(ItemKey::IntegerBpm, (metadata.bpm as i64).to_string());
+    tag.insert_text(ItemKey::Bpm, metadata.bpm.unwrap_or(-1.0).to_string());
+    tag.insert_text(
+        ItemKey::IntegerBpm,
+        (metadata.bpm.unwrap_or(-1.0) as i64).to_string(),
+    );
     tag.insert_text(ItemKey::InitialKey, metadata.key.clone());
     tag.insert_text(ItemKey::Comment, metadata.comment.clone());
     tag.insert_text(ItemKey::Mood, metadata.mood.clone());

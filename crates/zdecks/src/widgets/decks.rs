@@ -7,6 +7,7 @@ use libbackend::{
     state::{Deck, WaveformMode},
 };
 use once_cell::sync::Lazy;
+use tracing::trace;
 
 use crate::egui_extension::LibreCDJUI;
 
@@ -121,10 +122,10 @@ impl<'a> DeckWidget<'a> {
         let ppp = ui.ctx().pixels_per_point();
         let deck = &self.decks[deck_index];
         let mode = self.waveform_mode;
-        let margin = 45;
-        let waveform_width = ui.available_width();
-        let bar_width = 10.0;
-        let count_bars = (waveform_width / bar_width) as usize;
+        let margin_px = 45;
+        let waveform_width_px = ui.available_width();
+        let bar_width_px = 2.0;
+        let count_bars = (waveform_width_px / bar_width_px) as usize;
 
         let playhead_samples = deck.player_state.playhead_samples;
 
@@ -136,36 +137,37 @@ impl<'a> DeckWidget<'a> {
                     let bpm = deck.player_state.initial_bpm().unwrap_or(128.0);
 
                     // Size of each waveform chunk
-                    let sum_len: i64 = (waveform.sample_rate as f32
+                    let len_waveform_chunk_as_samples: i64 = (waveform.sample_rate as f32
                         / waveform.window_size as f32
                         / (bpm / 60.0)
                         / 10.0) as i64;
 
                     let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
-                        .div_euclid(sum_len)
-                        * sum_len;
+                        .div_euclid(len_waveform_chunk_as_samples)
+                        * len_waveform_chunk_as_samples;
 
                     // The first position in waveform from which we want to draw
-                    let waveform_start_pos: i64 =
-                        waveform_playhead_pos - (waveform_width as i64 / 2) * sum_len;
+                    let waveform_start_pos: i64 = waveform_playhead_pos
+                        - ((len_waveform_chunk_as_samples * count_bars as i64) / 2);
+                    trace!("waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}");
 
-                    let waveform_sums: Vec<[f32; 3]> = vec![0.0; waveform_width as usize]
+                    let waveform_sums: Vec<[f32; 3]> = vec![0.0; waveform_width_px as usize]
                         .iter()
                         .enumerate()
                         .map(|(i, _)| {
                             let [mut summed_lo, mut summed_mi, mut summed_hi] = [0.0; 3];
 
-                            let waveform_sum_pos: i64 = waveform_start_pos + sum_len * i as i64;
+                            let waveform_sum_pos: i64 = waveform_start_pos + len_waveform_chunk_as_samples * i as i64;
 
                             if i == 0 {
-                                println!("{waveform_sum_pos} {waveform_width} {sum_len}");
+                                trace!("waveform_sum_pos={waveform_sum_pos} waveform_widht={waveform_width_px} sum_len={len_waveform_chunk_as_samples}");
                             }
 
                             if waveform_sum_pos >= 0
-                                && waveform_sum_pos < waveform_len as i64 - sum_len
+                                && waveform_sum_pos < waveform_len as i64 - len_waveform_chunk_as_samples
                             {
                                 let waveform_sum_pos = waveform_sum_pos as usize;
-                                for c in 0..sum_len {
+                                for c in 0..len_waveform_chunk_as_samples {
                                     let chunk_bands = waveform.bands[waveform_sum_pos + c as usize];
                                     for (i, sum) in [&mut summed_lo, &mut summed_mi, &mut summed_hi]
                                         .iter_mut()
@@ -176,7 +178,7 @@ impl<'a> DeckWidget<'a> {
                                 }
 
                                 for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
-                                    *sum /= sum_len as f32;
+                                    *sum /= len_waveform_chunk_as_samples as f32;
                                 }
                             } else {
                                 for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
@@ -215,11 +217,11 @@ impl<'a> DeckWidget<'a> {
 
                             if let Some(color) = color {
                                 let min = Pos2::new(
-                                    ui.cursor().min.x + (x as f32 * bar_width),
+                                    ui.cursor().min.x + (x as f32 * bar_width_px),
                                     ui.cursor().min.y + (y as f32 * bar_height),
                                 );
                                 let max = Pos2::new(
-                                    ui.cursor().min.x + ((x + 1) as f32 * bar_width),
+                                    ui.cursor().min.x + ((x + 1) as f32 * bar_width_px),
                                     ui.cursor().min.y + ((y + 1) as f32 * bar_height),
                                 );
                                 shapes.push(Shape::rect_filled(
@@ -241,13 +243,13 @@ impl<'a> DeckWidget<'a> {
         {
             Some(if let Some(file_info) = deck.player_state.file_info {
                 if playhead_samples >= file_info.count_samples as i64 {
-                    waveform_width
+                    waveform_width_px
                 } else if playhead_samples == 0 {
                     -1.0
                 } else if playhead_samples < 0 {
                     -2.0
                 } else {
-                    (playhead_samples as f32 / file_info.count_samples as f32) * waveform_width
+                    (playhead_samples as f32 / file_info.count_samples as f32) * waveform_width_px
                 }
             } else {
                 -1.0
@@ -255,7 +257,7 @@ impl<'a> DeckWidget<'a> {
         } else if *mode == WaveformMode::Overview {
             None
         } else {
-            Some(waveform_width / 2.0)
+            Some(waveform_width_px / 2.0)
         };
 
         // Draw Playhead

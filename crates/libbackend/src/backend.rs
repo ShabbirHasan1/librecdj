@@ -187,15 +187,13 @@ impl Backend {
                     if let Some(metadata) = &metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();
                     }
-                    let bpm = metadata.map(|m| m.bpm);
+                    let bpm = metadata.and_then(|m| m.bpm);
                     if let (Some(bpm), Some(sync_bpm)) = (bpm, sync_bpm) {
-                        if bpm > 0.0 {
-                            let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
-                            self.deck_command(
-                                deck_index,
-                                PlayerCommand::Tempo(libplayer::TempoKind::Absolute(tempo)),
-                            );
-                        }
+                        let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
+                        self.deck_command(
+                            deck_index,
+                            PlayerCommand::Tempo(libplayer::TempoKind::Absolute(tempo)),
+                        );
                     }
                     self.deck_command(
                         deck_index,
