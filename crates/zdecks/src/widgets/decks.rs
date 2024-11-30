@@ -107,6 +107,14 @@ impl<'a> DeckWidget<'a> {
                     ));
 
                     ui.label(format!("{}", metadata.comment));
+                    ui.label(
+                        format_deck_looping(deck),
+                        // if let Some(LoopState { enabled: true, .. }) = self.deck.player_state.looping {
+                        //     Style::default().fg(Color::Red)
+                        // } else {
+                        //     Style::default()
+                        // },
+                    );
                 });
             });
             ui.add_full_space(
@@ -315,4 +323,18 @@ pub fn format_beat_position_and_beat_size(beat_position: BeatPosition, beat_size
         beat_position.bar(4.0),
         beat_size
     )
+}
+
+pub fn format_deck_looping(deck: &Deck) -> String {
+    match deck.player_state.loop_length_beat() {
+        None => "Loop: 00 OFF".to_string(),
+        Some(loop_size_beat) => {
+            let enabled = deck.player_state.is_playhead_inside_enabled_loop();
+            format!(
+                "Loop: {:02} {}",
+                loop_size_beat,
+                if enabled { "ON" } else { "OFF" }
+            )
+        }
+    }
 }

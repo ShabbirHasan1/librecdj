@@ -156,6 +156,8 @@ pub fn convert_egui_modifiers_to_lcdj_key(
         LCDJKeyCombination::Alt(key_code)
     } else if modifiers.ctrl {
         LCDJKeyCombination::Ctrl(key_code)
+    } else if modifiers.shift_only() {
+        LCDJKeyCombination::Shift(key_code)
     } else {
         LCDJKeyCombination::Single(key_code)
     }
