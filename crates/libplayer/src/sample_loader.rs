@@ -116,6 +116,7 @@ impl SampleLoader {
         }
     }
 
+    /// Update the sample loader if needed (so there's new samples to be received)
     pub fn update(&mut self) -> bool {
         if let Ok(samples) = self.recv_samples.pop() {
             self.samples = Some(samples);
