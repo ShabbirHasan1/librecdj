@@ -59,7 +59,7 @@ impl<'a> LibraryWidget<'a> {
                 } else {
                     format!(
                         "{:03} | {: <3.3} |  {: <16.16} | {: <32.32} | {: <12.12} |  {}",
-                        metadata.bpm as usize,
+                        metadata.bpm.unwrap_or(0.0),
                         metadata.key,
                         metadata.artist,
                         metadata.title,
