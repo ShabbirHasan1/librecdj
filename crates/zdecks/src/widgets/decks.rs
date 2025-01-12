@@ -125,7 +125,6 @@ impl<'a> DeckWidget<'a> {
             );
         });
     }
-
     pub fn render_waveform(&mut self, ui: &mut egui::Ui, deck_index: usize) {
         let ppp = ui.ctx().pixels_per_point();
         let deck = &self.decks[deck_index];
@@ -142,35 +141,20 @@ impl<'a> DeckWidget<'a> {
 
             let bpm = deck.player_state.initial_bpm().unwrap_or(128.0);
 
-<<<<<<< HEAD
             // Size of each waveform chunk
             let len_waveform_chunk_as_samples: i64 =
                 (waveform.sample_rate as f32 / waveform.window_size as f32 / (bpm / 60.0) / 10.0)
                     as i64;
-                    // Size of each waveform chunk
-                    let len_waveform_chunk_as_samples: i64 = (waveform.sample_rate as f32
-                        / waveform.window_size as f32
-                        / (bpm / 60.0)
-                        / 10.0) as i64;
 
             let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
                 .div_euclid(len_waveform_chunk_as_samples)
                 * len_waveform_chunk_as_samples;
-                    let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
-                        .div_euclid(len_waveform_chunk_as_samples)
-                        * len_waveform_chunk_as_samples;
 
             let waveform_sums: Vec<[f32; 3]> = match self.waveform_mode {
                 WaveformMode::Overview => {
                     let len_waveform_chunk_as_samples: usize =
                         waveform_len / waveform_width_px as usize;
                     vec![0.0; waveform_width_px as usize]
-                    // The first position in waveform from which we want to draw
-                    let waveform_start_pos: i64 = waveform_playhead_pos
-                        - ((len_waveform_chunk_as_samples * count_bars as i64) / 2);
-                    trace!("waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}");
-
-                    let waveform_sums: Vec<[f32; 3]> = vec![0.0; waveform_width_px as usize]
                         .iter()
                         .enumerate()
                         .map(|(i, _)| {
@@ -283,99 +267,6 @@ impl<'a> DeckWidget<'a> {
                             color,
                         ))
                     }
-||||||| parent of 9cd3e65 (Fix start position of waveform rendering)
-                        .collect();
-                    let mut shapes: Vec<Shape> = vec![];
-
-                    for (x, bands) in waveform_sums.iter().enumerate() {
-                        for y in 0..3 {
-                            let summed = bands[2 - y];
-                            let b = WAVEFORM_TRESHOLDS
-                                .iter()
-                                .position(|t| summed >= *t)
-                                .unwrap_or(WAVEFORM_TRESHOLDS.len() - 1);
-
-                            let color = {
-                                let brightness = 128 + b as u8;
-
-                                if b == 127 {
-                                    None
-                                } else if y == 0 {
-                                    Some(Color32::from_rgb(0, 0, brightness))
-                                } else if y == 1 {
-                                    Some(Color32::from_rgb(0, brightness, 0))
-                                } else {
-                                    Some(Color32::from_rgb(brightness, 0, 0))
-                                }
-                            };
-
-                            let bar_height = ui.available_height() / 3.0;
-
-                            if let Some(color) = color {
-                                let min = Pos2::new(
-                                    ui.cursor().min.x + (x as f32 * bar_width),
-                                    ui.cursor().min.y + (y as f32 * bar_height),
-                                );
-                                let max = Pos2::new(
-                                    ui.cursor().min.x + ((x + 1) as f32 * bar_width),
-                                    ui.cursor().min.y + ((y + 1) as f32 * bar_height),
-                                );
-                                shapes.push(Shape::rect_filled(
-                                    Rect::from_min_max(min, max),
-                                    Rounding::default(),
-                                    color,
-                                ))
-                            }
-                        }
-                    }
-                    ui.painter().add(shapes);
-=======
-                        .collect();
-                    let mut shapes: Vec<Shape> = vec![];
-
-                    for (x, bands) in waveform_sums.iter().enumerate() {
-                        for y in 0..3 {
-                            let summed = bands[2 - y];
-                            let b = WAVEFORM_TRESHOLDS
-                                .iter()
-                                .position(|t| summed >= *t)
-                                .unwrap_or(WAVEFORM_TRESHOLDS.len() - 1);
-
-                            let color = {
-                                let brightness = 128 + b as u8;
-
-                                if b == 127 {
-                                    None
-                                } else if y == 0 {
-                                    Some(Color32::from_rgb(0, 0, brightness))
-                                } else if y == 1 {
-                                    Some(Color32::from_rgb(0, brightness, 0))
-                                } else {
-                                    Some(Color32::from_rgb(brightness, 0, 0))
-                                }
-                            };
-
-                            let bar_height = ui.available_height() / 3.0;
-
-                            if let Some(color) = color {
-                                let min = Pos2::new(
-                                    ui.cursor().min.x + (x as f32 * bar_width_px),
-                                    ui.cursor().min.y + (y as f32 * bar_height),
-                                );
-                                let max = Pos2::new(
-                                    ui.cursor().min.x + ((x + 1) as f32 * bar_width_px),
-                                    ui.cursor().min.y + ((y + 1) as f32 * bar_height),
-                                );
-                                shapes.push(Shape::rect_filled(
-                                    Rect::from_min_max(min, max),
-                                    Rounding::default(),
-                                    color,
-                                ))
-                            }
-                        }
-                    }
-                    ui.painter().add(shapes);
->>>>>>> 9cd3e65 (Fix start position of waveform rendering)
                 }
             }
             ui.painter().add(shapes);
