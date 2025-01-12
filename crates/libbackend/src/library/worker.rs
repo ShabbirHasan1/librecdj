@@ -275,7 +275,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                     LibraryItem::Dir(name) => name.chars().next().unwrap() as usize,
                     LibraryItem::File { metadata, .. } => {
                         if let Some(metadata) = &metadata {
-                            'z' as usize + items_len + metadata.bpm as usize
+                            'z' as usize + items_len + metadata.bpm.unwrap_or(0.0) as usize
                         } else {
                             'z' as usize + items_len
                         }
