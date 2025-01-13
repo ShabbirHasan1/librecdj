@@ -2,13 +2,17 @@ use crate::{
     colors::COLOR_TEXT,
     egui_extension::LibreCDJUI,
     key_handling::on_raw_input_hook,
+    render_callback::RendererCallback,
     widgets::{
         decks::DeckWidget,
         library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
     },
 };
 
-use eframe::egui::{self, Color32, Margin, Rounding, Spacing, Style, Vec2, Visuals};
+use eframe::{
+    egui::{self, Color32, CornerRadius, Margin, Rect, Spacing, Style, Vec2, Visuals},
+    egui_wgpu::Callback,
+};
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
@@ -93,7 +97,7 @@ impl eframe::App for App {
         self.backend.calculate_state();
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.painter()
-                .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
+                .rect_filled(ui.clip_rect(), CornerRadius::default(), Color32::WHITE);
 
             let deck_height = 400.0;
             let deck_size = Vec2::new(ui.available_width(), deck_height);
@@ -107,6 +111,8 @@ impl eframe::App for App {
             ui.add_full_space(ui.available_size(), |ui| {
                 ui.add(LibraryWidget::new(&self.backend));
             });
+            let callback = Callback::new_paint_callback(Rect::ZERO, RendererCallback);
+            ui.painter().add(callback);
 
             ctx.request_repaint();
         });
