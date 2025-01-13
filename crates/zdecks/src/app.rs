@@ -2,13 +2,17 @@ use crate::{
     colors::COLOR_TEXT,
     egui_extension::LibreCDJUI,
     key_handling::on_raw_input_hook,
+    render_callback::RendererCallback,
     widgets::{
         decks::DeckWidget,
         library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
     },
 };
 
-use eframe::egui::{self, Color32, Margin, Rounding, Spacing, Style, Vec2, Visuals};
+use eframe::{
+    egui::{self, Color32, Margin, Rect, Rounding, Spacing, Style, Vec2, Visuals},
+    egui_wgpu::Callback,
+};
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
@@ -107,6 +111,8 @@ impl eframe::App for App {
             ui.add_full_space(ui.available_size(), |ui| {
                 ui.add(LibraryWidget::new(&self.backend));
             });
+            let callback = Callback::new_paint_callback(Rect::ZERO, RendererCallback);
+            ui.painter().add(callback);
 
             ctx.request_repaint();
         });

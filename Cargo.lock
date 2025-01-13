@@ -4931,6 +4931,7 @@ dependencies = [
 name = "zdecks"
 version = "0.3.0"
 dependencies = [
+ "crossbeam",
  "eframe",
  "egui_extras",
  "egui_flex",
