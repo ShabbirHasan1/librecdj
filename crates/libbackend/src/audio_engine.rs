@@ -1,4 +1,3 @@
-use libmetadata::Metadata;
 use libplayer::{Player, PlayerCommand, PlayerState};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -6,9 +5,9 @@ use waveform::{calculate_waveform, Waveform};
 
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::_MM_FLUSH_ZERO_ON;
+use std::arch::x86_64::_MM_SET_FLUSH_ZERO_MODE;
 use std::sync::Arc;
 use std::time::Duration;
-use std::{arch::x86_64::_MM_SET_FLUSH_ZERO_MODE, backtrace::BacktraceStatus};
 
 use crate::{backend::BackendCommand, library::LibraryCommand};
 

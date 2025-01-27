@@ -45,6 +45,7 @@ pub enum LCDJKeyCode {
     ///
     /// `KeyCode::Char('c')` represents `c` character, etc.
     Char(char),
+    NumPad(u8),
     /// Null.
     Null,
     /// Escape key.
@@ -63,6 +64,9 @@ pub enum LCDJKeyCode {
     Menu,
     /// The "Begin" key (often mapped to the 5 key when Num Lock is turned on).
     KeypadBegin,
+    Copy,
+    Cut,
+    Paste,
 }
 
 impl TryFrom<String> for LCDJKeyCode {

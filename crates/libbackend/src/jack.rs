@@ -73,7 +73,7 @@ impl JackProcessHandler {
             let midi_in_port = ports_midi_in.get(i).unwrap();
             let midi_out_writer = midi_writers.get_mut(i).unwrap();
             let mut send_midi = |midi: Midi| {
-                debug!("Send midi: {midi:?}");
+                trace!("Send midi: {midi:?}");
                 midi_out_writer
                     .write(&RawMidi {
                         time: 0,
@@ -111,7 +111,7 @@ impl JackProcessHandler {
         for midi_mapping_index in 0..midi_mappings.len() {
             let midi_out_writer = midi_writers.get_mut(midi_mapping_index).unwrap();
             let mut send_midi = |midi: Midi| {
-                debug!("Send midi: {midi:?}");
+                trace!("Send midi: {midi:?}");
                 midi_out_writer
                     .write(&RawMidi {
                         time: 0,
@@ -133,7 +133,7 @@ impl JackProcessHandler {
         for midi_mapping_index in 0..midi_mappings.len() {
             let midi_out_writer = midi_writers.get_mut(midi_mapping_index).unwrap();
             let mut send_midi = |midi: Midi| {
-                debug!("Send midi: {midi:?}");
+                trace!("Send midi: {midi:?}");
                 midi_out_writer
                     .write(&RawMidi {
                         time: 0,

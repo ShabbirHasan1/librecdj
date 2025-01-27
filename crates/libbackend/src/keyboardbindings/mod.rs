@@ -172,6 +172,7 @@ pub enum Expr {
     IfPressOrRepeat(Box<Expr>),
     IfRelease(Box<Expr>),
     Combine(Vec<Expr>),
+    Action(Action),
 }
 
 impl Expr {

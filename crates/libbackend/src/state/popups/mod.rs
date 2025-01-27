@@ -108,13 +108,12 @@ impl PopupState {
 impl PopupTrait for PopupState {
     fn on_interaction(&mut self, backend: &mut Backend, event: &LCDJKeyEvent) -> PopupResult {
         match self {
-            PopupState::MainMenu(main_menu) => return main_menu.on_interaction(backend, event),
-            PopupState::DeletePlaylistItem(del) => return del.on_interaction(backend, event),
-            PopupState::JumpToM3USection(jmp) => return jmp.on_interaction(backend, event),
-            PopupState::AddToPlaylist(atp) => return atp.on_interaction(backend, event),
-            PopupState::MoveToM3USection(_) => todo!(),
+            PopupState::MainMenu(main_menu) => main_menu.on_interaction(backend, event),
+            PopupState::DeletePlaylistItem(del) => del.on_interaction(backend, event),
+            PopupState::JumpToM3USection(jmp) => jmp.on_interaction(backend, event),
+            PopupState::AddToPlaylist(atp) => atp.on_interaction(backend, event),
+            PopupState::MoveToM3USection(mtms) => mtms.on_interaction(backend, event),
         }
-        PopupResult::Continue
     }
 }
 

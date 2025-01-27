@@ -236,12 +236,12 @@ impl Player {
     /// This is not real time safe, but as we call it in situations where can anyways not do
     /// anything we accept possible click sounds
     fn resize_temp_buffers(&mut self, new_size: usize) {
+        warn!("Resizing temp buffers, this might cause xruns");
         self.temp_buffer_a_left.resize(new_size, 0.0);
         self.temp_buffer_a_right.resize(new_size, 0.0);
     }
 
     /// Write the resampled samples for this slice
-    #[allow(clippy::too_many_arguments)]
     fn process_slice(
         &mut self,
         // Sample rate requested by audio host
@@ -253,8 +253,9 @@ impl Player {
         // TODO: Rename this to slice_size ?
         let chunk_size = buffer_slice_left.len();
         self.chunk_size = chunk_size;
+
+        // Guard against writing zero samples
         if chunk_size == 0 {
-            // Guard against writing zero samples
             return;
         }
 
@@ -269,14 +270,15 @@ impl Player {
             // Also enable ramping to make sure we are not getting any clicks
             self.ramping = Some(Ramping::Up);
 
-            // Also add event
+            // Also add event for consumers of libplayer
             self.events.push(PlayerEvent::FileLoaded).unwrap();
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
             Some(samples) => samples.rate,
+            // Guard against file not loaded
             None => {
-                // File not loaded yet, fill buffer with zeros
+                // Fill buffer with zeros
                 buffer_slice_left.fill(0.0);
                 buffer_slice_right.fill(0.0);
 
@@ -640,11 +642,7 @@ impl Player {
                     self.ramping = Some(Ramping::Down);
                     self.add_after_effect(AfterEffect::SetPlayposition(0));
 
-                    self.add_after_effect(AfterEffect::SetPlay(if let Some(play) = play {
-                        play
-                    } else {
-                        false
-                    }));
+                    self.add_after_effect(AfterEffect::SetPlay(play.unwrap_or(false)));
                     self.add_after_effect(AfterEffect::SetCue(false));
                     self.add_after_effect(AfterEffect::SetCuePosition(0));
                     self.add_after_effect(AfterEffect::SetLoopState(None));
@@ -777,7 +775,7 @@ impl Player {
                 }
             },
             PlayerCommand::Loop(loop_kind) => match loop_kind {
-                LoopKind::Set(enable, loop_position) => {
+                LoopKind::Set(conditional, loop_position) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
                         None => {
@@ -786,10 +784,10 @@ impl Player {
                         }
                     };
 
-                    let enabled = match enable {
-                        crate::Conditional::Enable => true,
-                        crate::Conditional::Disable => false,
-                        crate::Conditional::Toggle => {
+                    let enabled = match conditional {
+                        Conditional::Enable => true,
+                        Conditional::Disable => false,
+                        Conditional::Toggle => {
                             if let Some(loop_state) = self.state.looping {
                                 !loop_state.enabled
                             } else {

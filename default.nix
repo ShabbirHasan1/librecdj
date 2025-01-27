@@ -1,7 +1,6 @@
 { pkgs ? import <nixpkgs> { } }:
 let manifest = (pkgs.lib.importTOML ./crates/librecdj/Cargo.toml).package;
-in
-pkgs.rustPlatform.buildRustPackage rec {
+in pkgs.rustPlatform.buildRustPackage rec {
   pname = manifest.name;
   version = manifest.version;
   cargoLock = {
