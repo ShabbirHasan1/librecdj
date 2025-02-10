@@ -57,8 +57,9 @@ impl egui::Widget for LibraryWidget<'_> {
                 Rounding::default(),
                 COLOR_LIBRARY_BACKGROUND,
             );
+
+            // Draw library path
             ui.add_horizontal_full_space(Vec2::new(width, 40.0), |ui| {
-                ui.add_space(LIBRARY_PADDING_LEFT);
                 ui.label(self.library_state.path.to_string_lossy().to_string())
             });
             let height = height - 40.0;
@@ -98,10 +99,11 @@ impl LibraryWidget<'_> {
         let available_rect = ui.available_rect();
         fn add_col<R>(
             ui: &mut Ui,
-            width: f32,
+            width_percent: f32,
             height: f32,
             add_contents: impl FnOnce(&mut Ui) -> R,
         ) -> InnerResponse<R> {
+            let width = ui.available_width() * width_percent;
             ui.add_full_space(Vec2::new(width, height), |ui| {
                 ui.set_min_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
@@ -139,19 +141,17 @@ impl LibraryWidget<'_> {
             let mut render_library_item =
                 |bpm: Option<f32>, key: &str, artist: &str, track_title: &str, comment: &str| {
                     ui.add_space(LIBRARY_PADDING_LEFT);
-                    add_col(ui, 40.0, available_rect.height(), |ui| {
+                    add_col(ui, 0.05, available_rect.height(), |ui| {
                         ui.label(format!("{:.2}", bpm.unwrap_or(0.0)))
                     });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 30.0, available_rect.height(), |ui| ui.label(key));
+                    add_col(ui, 0.025, available_rect.height(), |ui| ui.label(key));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 100.0, available_rect.height(), |ui| ui.label(artist));
+                    add_col(ui, 0.2, available_rect.height(), |ui| ui.label(artist));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 200.0, available_rect.height(), |ui| {
-                        ui.label(track_title)
-                    });
+                    add_col(ui, 0.2, available_rect.height(), |ui| ui.label(track_title));
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 200.0, available_rect.height(), |ui| ui.label(comment));
+                    add_col(ui, 0.5, available_rect.height(), |ui| ui.label(comment));
                 };
             match item {
                 libbackend::library::LibraryItem::Dir(dir_name) => {

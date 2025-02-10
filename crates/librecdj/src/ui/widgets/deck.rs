@@ -266,6 +266,18 @@ impl Widget for DeckWidget {
             ),
             Style::default(),
         );
+
+        buf.set_string(
+            area.x + 28,
+            area.y + 1,
+            format_deck_looping(&self.deck),
+            if let Some(LoopState { enabled: true, .. }) = self.deck.player_state.looping {
+                Style::default().fg(Color::Red)
+            } else {
+                Style::default()
+            },
+        );
+
         buf.set_string(
             area.x + 4,
             area.y + 2,
@@ -291,17 +303,6 @@ impl Widget for DeckWidget {
             area.y + 4,
             self.deck.metadata.comment.clone(),
             Style::default(),
-        );
-
-        buf.set_string(
-            area.x + 28,
-            area.y + 1,
-            format_deck_looping(&self.deck),
-            if let Some(LoopState { enabled: true, .. }) = self.deck.player_state.looping {
-                Style::default().fg(Color::Red)
-            } else {
-                Style::default()
-            },
         );
 
         self.render_waveform(area, buf);
