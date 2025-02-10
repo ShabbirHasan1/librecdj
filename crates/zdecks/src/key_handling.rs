@@ -143,6 +143,9 @@ pub fn convert_egui_key_to_lcdj_key_code(key: &egui::Key) -> Option<LCDJKeyCode>
         egui::Key::Num7 => LCDJKeyCode::NumPad(7),
         egui::Key::Num8 => LCDJKeyCode::NumPad(8),
         egui::Key::Num9 => LCDJKeyCode::NumPad(9),
+        egui::Key::Exclamationmark => LCDJKeyCode::Char('!'),
+        egui::Key::OpenCurlyBracket => LCDJKeyCode::Char('{'),
+        egui::Key::CloseCurlyBracket => LCDJKeyCode::Char('}'),
     })
 }
 
