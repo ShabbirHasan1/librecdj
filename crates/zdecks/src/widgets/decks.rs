@@ -1,4 +1,10 @@
-use eframe::egui::{self, Color32, Layout, Pos2, Rect, Rounding, Shape, Stroke, UiBuilder, Vec2};
+use eframe::{
+    egui::{
+        self, text::LayoutJob, Align, Color32, FontSelection, Layout, Pos2, Rect, RichText,
+        Rounding, Sense, Shape, Stroke, Style, UiBuilder, Vec2,
+    },
+    epaint,
+};
 use libbackend::{
     libplayer::BeatPosition,
     state::{Deck, WaveformMode},
@@ -52,7 +58,7 @@ impl<'a> DeckWidget<'a> {
             // ui.label(format!("{:?}", self.decks[deck_index].metadata))
             ui.with_layout(Layout::top_down(egui::Align::Min), |ui| {
                 let (_id, rect) = ui.allocate_space(Vec2::new(INFO_WIDTH, ui.available_height()));
-                ui.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
+                ui.allocate_new_ui(UiBuilder::new().max_rect(rect), |mut ui| {
                     // Artist & Title
                     let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
                         "DISCHARGED ".to_string()
@@ -62,7 +68,7 @@ impl<'a> DeckWidget<'a> {
                     ui.label(title);
 
                     // Elapsed / Duration and Loop size
-                    ui.label(format_time_and_loop_size(deck));
+                    draw_time_and_loop_size(&mut ui, deck);
 
                     // Beat Position And Beat Size
                     ui.label(format_beat_position_and_beat_size(
@@ -297,7 +303,7 @@ impl egui::Widget for DeckWidget<'_> {
     }
 }
 
-pub fn format_time_and_loop_size(deck: &Deck) -> String {
+pub fn draw_time_and_loop_size(ui: &mut egui::Ui, deck: &Deck) {
     let (elapsed_secs, duration_secs) = if let Some(file_info) = deck.player_state.file_info {
         let position = deck.player_state.playhead_samples as f32 / file_info.sample_rate as f32;
         let duration = file_info.count_samples as f32 / file_info.sample_rate as f32;
@@ -307,8 +313,8 @@ pub fn format_time_and_loop_size(deck: &Deck) -> String {
         (None, None)
     };
 
-    format!(
-        "  {} / {}       {}",
+    let elapsed_duration = format!(
+        "  {} / {}",
         if let Some(elapsed_secs) = elapsed_secs {
             format_time_elapsed(elapsed_secs)
         } else {
@@ -319,6 +325,10 @@ pub fn format_time_and_loop_size(deck: &Deck) -> String {
         } else {
             "--:--".to_string()
         },
+    );
+
+    let loop_size = format!(
+        "       {}",
         match deck.player_state.loop_length_beat() {
             None => "Loop: 00 OFF".to_string(),
             Some(loop_size_beat) => {
@@ -330,7 +340,37 @@ pub fn format_time_and_loop_size(deck: &Deck) -> String {
                 )
             }
         }
-    )
+    );
+
+    let style = ui.style();
+    let mut layout_job = LayoutJob::default();
+    RichText::new(elapsed_duration)
+        .color(style.visuals.text_color())
+        .append_to(
+            &mut layout_job,
+            style,
+            FontSelection::Default,
+            Align::Center,
+        );
+    RichText::new(loop_size)
+        .color(if deck.player_state.is_playhead_inside_enabled_loop() {
+            Color32::RED
+        } else {
+            style.visuals.text_color()
+        })
+        .append_to(
+            &mut layout_job,
+            style,
+            FontSelection::Default,
+            Align::Center,
+        );
+    let galley = ui.painter().layout_job(layout_job);
+    let (galley_pos, _response) = ui.allocate_exact_size(galley.size(), Sense::empty());
+    ui.painter().add(epaint::TextShape::new(
+        galley_pos.left_top(),
+        galley,
+        Color32::RED,
+    ));
 }
 
 pub fn format_time_elapsed(time_sec: f32) -> String {
