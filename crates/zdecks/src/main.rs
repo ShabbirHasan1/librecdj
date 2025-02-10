@@ -1,4 +1,5 @@
 mod app;
+mod colors;
 mod egui_extension;
 mod key_handling;
 mod widgets;

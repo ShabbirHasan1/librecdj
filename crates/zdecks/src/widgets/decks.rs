@@ -1,7 +1,4 @@
-use eframe::{
-    egui::{self, Color32, Layout, Pos2, Rect, Rounding, Sense, Shape, Stroke, UiBuilder, Vec2},
-    epaint::RectShape,
-};
+use eframe::egui::{self, Color32, Layout, Pos2, Rect, Rounding, Shape, Stroke, UiBuilder, Vec2};
 use libbackend::{
     libplayer::BeatPosition,
     state::{Deck, WaveformMode},
@@ -56,39 +53,16 @@ impl<'a> DeckWidget<'a> {
             ui.with_layout(Layout::top_down(egui::Align::Min), |ui| {
                 let (_id, rect) = ui.allocate_space(Vec2::new(INFO_WIDTH, ui.available_height()));
                 ui.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
-                    // Label
+                    // Artist & Title
                     let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
-                        " DISCHARGED ".to_string()
+                        "DISCHARGED ".to_string()
                     } else {
-                        format!(" {} - {} ", metadata.artist, metadata.title)
+                        format!("{} - {} ", metadata.artist, metadata.title)
                     };
                     ui.label(title);
 
-                    // Position
-                    let (position, duration) = if let Some(file_info) = deck.player_state.file_info
-                    {
-                        let position = deck.player_state.playhead_samples as f32
-                            / file_info.sample_rate as f32;
-                        let duration =
-                            file_info.count_samples as f32 / file_info.sample_rate as f32;
-
-                        (Some(position), Some(duration))
-                    } else {
-                        (None, None)
-                    };
-                    ui.label(format!(
-                        "{} / {}",
-                        if let Some(position) = position {
-                            format_time_elapsed(position)
-                        } else {
-                            " --:--:--".to_string()
-                        },
-                        if let Some(duration) = duration {
-                            format_time_length(duration)
-                        } else {
-                            "--:--".to_string()
-                        }
-                    ));
+                    // Elapsed / Duration and Loop size
+                    ui.label(format_time_and_loop_size(deck));
 
                     // Beat Position And Beat Size
                     ui.label(format_beat_position_and_beat_size(
@@ -99,22 +73,15 @@ impl<'a> DeckWidget<'a> {
                     // Tempo
                     let tempo = deck.player_state.tempo + deck.player_state.jogwheel_tempo;
                     ui.label(format!(
-                        "{}{:.03}%     {:.02} BPM {}",
+                        "  {}{:.03}%     {:.02} BPM {}",
                         if tempo < 0.0 { '-' } else { '+' },
                         tempo,
                         deck.player_state.bpm().unwrap_or(0.0),
                         deck.metadata.key
                     ));
 
-                    ui.label(format!("{}", metadata.comment));
-                    ui.label(
-                        format_deck_looping(deck),
-                        // if let Some(LoopState { enabled: true, .. }) = self.deck.player_state.looping {
-                        //     Style::default().fg(Color::Red)
-                        // } else {
-                        //     Style::default()
-                        // },
-                    );
+                    // Comment
+                    ui.label(format!("  {}", metadata.comment.to_owned()));
                 });
             });
             ui.add_full_space(
@@ -130,7 +97,6 @@ impl<'a> DeckWidget<'a> {
         let ppp = ui.ctx().pixels_per_point();
         let deck = &self.decks[deck_index];
         let mode = self.waveform_mode;
-        let margin_px = 45;
         let waveform_width_px = ui.available_width();
         let bar_width_px = 2.0;
         let count_bars = (waveform_width_px / bar_width_px) as usize;
@@ -154,8 +120,10 @@ impl<'a> DeckWidget<'a> {
             let waveform_sums: Vec<[f32; 3]> = match self.waveform_mode {
                 WaveformMode::Overview => {
                     let len_waveform_chunk_as_samples: usize =
-                        waveform_len / waveform_width_px as usize;
-                    vec![0.0; waveform_width_px as usize]
+                        waveform_len / (waveform_width_px as usize);
+
+                    let mut max_s = 0;
+                    let result = vec![0.0; waveform_width_px as usize]
                         .iter()
                         .enumerate()
                         .map(|(i, _)| {
@@ -163,6 +131,7 @@ impl<'a> DeckWidget<'a> {
 
                             for c in 0..len_waveform_chunk_as_samples {
                                 let chunk_pos = len_waveform_chunk_as_samples * i + c;
+                                max_s = chunk_pos;
                                 let chunk_bands = waveform.bands[chunk_pos];
                                 for (i, sum) in [&mut summed_lo, &mut summed_mi, &mut summed_hi]
                                     .iter_mut()
@@ -178,7 +147,11 @@ impl<'a> DeckWidget<'a> {
 
                             [summed_lo, summed_mi, summed_hi]
                         })
-                        .collect()
+                        .collect();
+                    println!(
+                        "waveform_width_px={waveform_width_px} waveform_len={waveform_len} max_s={max_s} len_waveform_chunk_as_samples={len_waveform_chunk_as_samples}"
+                    );
+                    result
                 }
                 WaveformMode::Zoom => {
                     // The first position in waveform from which we want to draw
@@ -324,6 +297,42 @@ impl egui::Widget for DeckWidget<'_> {
     }
 }
 
+pub fn format_time_and_loop_size(deck: &Deck) -> String {
+    let (elapsed_secs, duration_secs) = if let Some(file_info) = deck.player_state.file_info {
+        let position = deck.player_state.playhead_samples as f32 / file_info.sample_rate as f32;
+        let duration = file_info.count_samples as f32 / file_info.sample_rate as f32;
+
+        (Some(position), Some(duration))
+    } else {
+        (None, None)
+    };
+
+    format!(
+        "  {} / {}       {}",
+        if let Some(elapsed_secs) = elapsed_secs {
+            format_time_elapsed(elapsed_secs)
+        } else {
+            " --:--:--".to_string()
+        },
+        if let Some(duration_secs) = duration_secs {
+            format_time_length(duration_secs)
+        } else {
+            "--:--".to_string()
+        },
+        match deck.player_state.loop_length_beat() {
+            None => "Loop: 00 OFF".to_string(),
+            Some(loop_size_beat) => {
+                let enabled = deck.player_state.is_playhead_inside_enabled_loop();
+                format!(
+                    "Loop: {:02} {}",
+                    loop_size_beat,
+                    if enabled { "ON" } else { "OFF" }
+                )
+            }
+        }
+    )
+}
+
 pub fn format_time_elapsed(time_sec: f32) -> String {
     let sign = if time_sec >= 0.0 { "+" } else { "-" };
     let time_sec = time_sec.abs();
@@ -345,23 +354,9 @@ pub fn format_beat_position_and_beat_size(beat_position: BeatPosition, beat_size
         beat = "1.0".to_string();
     }
     format!(
-        " {}      / {:.00}           Size: {:.00}",
+        "   {}      / {:.00}           Size: {:.00}",
         beat,
         beat_position.bar(4.0),
         beat_size
     )
-}
-
-pub fn format_deck_looping(deck: &Deck) -> String {
-    match deck.player_state.loop_length_beat() {
-        None => "Loop: 00 OFF".to_string(),
-        Some(loop_size_beat) => {
-            let enabled = deck.player_state.is_playhead_inside_enabled_loop();
-            format!(
-                "Loop: {:02} {}",
-                loop_size_beat,
-                if enabled { "ON" } else { "OFF" }
-            )
-        }
-    }
 }

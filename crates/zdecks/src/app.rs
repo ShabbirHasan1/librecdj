@@ -1,4 +1,5 @@
 use crate::{
+    colors::COLOR_TEXT,
     egui_extension::LibreCDJUI,
     key_handling::on_raw_input_hook,
     widgets::{
@@ -7,7 +8,7 @@ use crate::{
     },
 };
 
-use eframe::egui::{self, Color32, Margin, Rounding, Vec2};
+use eframe::egui::{self, Color32, Margin, Rounding, Spacing, Style, Vec2, Visuals};
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
@@ -23,11 +24,12 @@ fn setup_fonts(ctx: &egui::Context) {
     // Start with the default fonts (we will be adding to them rather than replacing them).
     let mut fonts = egui::FontDefinitions::default();
 
+    let hack_regular_name = "Hack-Regular";
     // Install my own font (maybe supporting non-latin characters).
     // .ttf and .otf files supported.
     fonts.font_data.insert(
-        "Hack-Regular".to_owned(),
-        egui::FontData::from_static(include_bytes!("../fonts/Hack-Regular.ttf")),
+        hack_regular_name.to_owned(),
+        egui::FontData::from_static(include_bytes!("../fonts/Hack-Regular.ttf")).into(),
     );
 
     // Put my font first (highest priority) for proportional text:
@@ -35,14 +37,14 @@ fn setup_fonts(ctx: &egui::Context) {
         .families
         .entry(egui::FontFamily::Proportional)
         .or_default()
-        .insert(0, "Hack-Regular".to_owned());
+        .insert(0, hack_regular_name.to_owned());
 
     // Put my font as last fallback for monospace:
     fonts
         .families
         .entry(egui::FontFamily::Monospace)
         .or_default()
-        .push("Hack-Regular".to_owned());
+        .push(hack_regular_name.to_owned());
 
     // Tell egui to use these fonts:
     ctx.set_fonts(fonts);
@@ -65,6 +67,20 @@ impl App {
 
         setup_fonts(&cc.egui_ctx);
 
+        cc.egui_ctx.set_style(Style {
+            spacing: Spacing {
+                item_spacing: Vec2::new(0.0, 0.0),
+                window_margin: Margin::same(0),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+        cc.egui_ctx.set_visuals(Visuals {
+            override_text_color: Some(COLOR_TEXT),
+            ..Default::default()
+        });
+
         Self {
             backend,
             jack_backend,
@@ -78,8 +94,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.painter()
                 .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
-            ui.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
-            ui.style_mut().spacing.window_margin = Margin::same(0.0);
+
             let deck_height = 400.0;
             let deck_size = Vec2::new(ui.available_width(), deck_height);
             ui.add_full_space(deck_size, |ui| {
