@@ -14,7 +14,10 @@ use tracing::trace;
 
 use crate::egui_extension::LibreCDJUI;
 
-use super::{library::selected_deck_to_color, waveform::WaveformWidget};
+use super::{
+    library::selected_deck_to_color,
+    waveform::{WaveformWidget, WAVEFORM_PIPELINE},
+};
 
 pub struct DeckWidget<'a> {
     decks: &'a [Deck; 4],
@@ -93,7 +96,7 @@ impl<'a> DeckWidget<'a> {
             ui.add_full_space(
                 Vec2::new(ui.available_width(), ui.available_height()),
                 |ui| {
-                    let mut waveform_widget = WaveformWidget::new();
+                    let mut waveform_widget = WaveformWidget::new(&WAVEFORM_PIPELINE[deck_index]);
                     if let Some(waveform) = &deck.waveform {
                         waveform_widget.set_buffer(waveform);
                     }
