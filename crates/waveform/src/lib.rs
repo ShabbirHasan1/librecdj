@@ -1,4 +1,3 @@
-
 use biquad::{Biquad, Coefficients, DirectForm2Transposed, ToHertz, Type, Q_BUTTERWORTH_F32};
 use std::sync::Arc;
 
@@ -109,6 +108,12 @@ pub fn calculate_waveform(
         *lo += gain_lo;
         *mi += gain_mi;
         *hi += gain_hi;
+    });
+
+    window_sums.iter_mut().for_each(|[lo, mi, hi]| {
+        *lo /= -70.0;
+        *mi /= -70.0;
+        *hi /= -70.0;
     });
 
     Waveform {
