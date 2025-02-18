@@ -9,27 +9,42 @@ use once_cell::unsync::OnceCell;
 use std::{
     cell::RefCell,
     num::{NonZero, NonZeroU64},
+    sync::{LazyLock, Mutex},
 };
 
-const WAVEFORM_UNIFORM_BUFFER_LEN: usize = 3 * 4 * 1024;
+const WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN: usize = 4 * 4 * 1024;
+
+pub static WAVEFORM_PIPELINE: LazyLock<[WaveformPipeline; 4]> = LazyLock::new(|| {
+    [
+        WaveformPipeline::new(),
+        WaveformPipeline::new(),
+        WaveformPipeline::new(),
+        WaveformPipeline::new(),
+    ]
+});
 
 pub struct WaveformWidget {
-    pipeline: WaveformPipeline,
-    waveform_data: [u8; WAVEFORM_UNIFORM_BUFFER_LEN],
+    waveform_pipeline: &'static WaveformPipeline,
+    low: [u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
+    mid: [u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
+    high: [u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
 }
 
 impl WaveformWidget {
-    pub fn new() -> Self {
+    pub fn new(waveform_pipeline: &'static WaveformPipeline) -> Self {
         Self {
-            pipeline: WaveformPipeline::new(),
-            waveform_data: [0; WAVEFORM_UNIFORM_BUFFER_LEN],
+            waveform_pipeline,
+            low: [0; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
+            mid: [0; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
+            high: [0; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
         }
     }
     pub fn set_buffer(&mut self, waveform: &Waveform) {
-        for (i, [low, mid, high]) in waveform.bands.iter().enumerate() {
-            self.waveform_data[i * 12 + 0..i * 12 + 4].copy_from_slice(&low.to_be_bytes());
-            self.waveform_data[i * 12 + 4..i * 12 + 8].copy_from_slice(&mid.to_be_bytes());
-            self.waveform_data[i * 12 + 8..i * 12 + 12].copy_from_slice(&high.to_be_bytes());
+        println!("{:?}", &waveform.bands[0..1024]);
+        for (i, [low, mid, high]) in waveform.bands.iter().enumerate().take(1024) {
+            self.low[i * 16 + 0..i * 16 + 4].copy_from_slice(&low.to_le_bytes());
+            self.mid[i * 16 + 0..i * 16 + 4].copy_from_slice(&mid.to_le_bytes());
+            self.high[i * 16 + 0..i * 16 + 4].copy_from_slice(&high.to_le_bytes());
         }
     }
 }
@@ -42,10 +57,11 @@ impl egui::Widget for WaveformWidget {
                 .create_command_encoder(&CommandEncoderDescriptor {
                     label: Some("Render animations"),
                 });
-        self.pipeline.run(&mut encoder, &self.waveform_data);
+        self.waveform_pipeline
+            .run(&mut encoder, &self.low, &self.mid, &self.high);
         RendererCallback::add(encoder.finish());
         ui.add(Image::new(SizedTexture::new(
-            self.pipeline.texture_id,
+            self.waveform_pipeline.texture_id,
             ui.available_size(),
         )))
     }
@@ -57,8 +73,11 @@ pub struct WaveformPipeline {
     bind_group: BindGroup,
     view: TextureView,
     texture_id: TextureId,
-    uniform: Buffer,
+    low: Buffer,
+    mid: Buffer,
+    high: Buffer,
 }
+unsafe impl Sync for WaveformPipeline {}
 
 impl WaveformPipeline {
     fn new() -> Self {
@@ -97,16 +116,38 @@ impl WaveformPipeline {
 
         let bind_group_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("preview bind group layout"),
-            entries: &[BindGroupLayoutEntry {
-                binding: 0,
-                visibility: ShaderStages::FRAGMENT,
-                ty: BindingType::Buffer {
-                    ty: BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: NonZeroU64::new(WAVEFORM_UNIFORM_BUFFER_LEN as u64),
+            entries: &[
+                BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN as u64),
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN as u64),
+                    },
+                    count: None,
+                },
+                BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN as u64),
+                    },
+                    count: None,
+                },
+            ],
         });
 
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
@@ -142,20 +183,45 @@ impl WaveformPipeline {
             &view,
             wgpu::FilterMode::Nearest,
         );
-        let contents = [0u8; WAVEFORM_UNIFORM_BUFFER_LEN];
-        let uniform = device.create_buffer_init(&util::BufferInitDescriptor {
+        let contents = [0u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN];
+        let low_descriptor = util::BufferInitDescriptor {
             label: Some("animation uniform buffer"),
             contents: &contents,
             usage: BufferUsages::COPY_DST | BufferUsages::UNIFORM,
-        });
+        };
+        let contents = [0u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN];
+        let mid_descriptor = util::BufferInitDescriptor {
+            label: Some("animation uniform buffer"),
+            contents: &contents,
+            usage: BufferUsages::COPY_DST | BufferUsages::UNIFORM,
+        };
+        let contents = [0u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN];
+        let high_descriptor = util::BufferInitDescriptor {
+            label: Some("animation uniform buffer"),
+            contents: &contents,
+            usage: BufferUsages::COPY_DST | BufferUsages::UNIFORM,
+        };
+        let low = device.create_buffer_init(&low_descriptor);
+        let mid = device.create_buffer_init(&mid_descriptor);
+        let high = device.create_buffer_init(&high_descriptor);
 
         let bind_group = device.create_bind_group(&BindGroupDescriptor {
             label: Some("animation bind group"),
             layout: &bind_group_layout,
-            entries: &[BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            }],
+            entries: &[
+                BindGroupEntry {
+                    binding: 0,
+                    resource: low.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 1,
+                    resource: mid.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 2,
+                    resource: high.as_entire_binding(),
+                },
+            ],
         });
 
         Self {
@@ -163,22 +229,43 @@ impl WaveformPipeline {
             bind_group,
             view,
             texture_id,
-            uniform,
+            low,
+            mid,
+            high,
         }
     }
 
     pub fn run(
         &self,
         encoder: &mut CommandEncoder,
-        waveform_data: &[u8; WAVEFORM_UNIFORM_BUFFER_LEN],
+        low: &[u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
+        mid: &[u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
+        high: &[u8; WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN],
     ) {
         let queue = &wgpu_render_state().queue;
         if let Some(mut view) = queue.write_buffer_with(
-            &self.uniform,
+            &self.low,
             0,
-            NonZero::new(waveform_data.len() as u64).expect("Contents length is zero"),
+            NonZero::new(WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN as u64)
+                .expect("Contents length is zero"),
         ) {
-            view.copy_from_slice(waveform_data);
+            view.copy_from_slice(low);
+        }
+        if let Some(mut view) = queue.write_buffer_with(
+            &self.mid,
+            0,
+            NonZero::new(WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN as u64)
+                .expect("Contents length is zero"),
+        ) {
+            view.copy_from_slice(mid);
+        }
+        if let Some(mut view) = queue.write_buffer_with(
+            &self.high,
+            0,
+            NonZero::new(WAVEFORM_UNIFORM_BUFFER_ARRAY_LEN as u64)
+                .expect("Contents length is zero"),
+        ) {
+            view.copy_from_slice(high);
         }
 
         let mut render_pass = encoder.begin_render_pass(&RenderPassDescriptor {
