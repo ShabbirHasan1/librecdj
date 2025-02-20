@@ -40,7 +40,7 @@ impl WaveformWidget {
         }
     }
     pub fn set_buffer(&mut self, waveform: &Waveform) {
-        println!("{:?}", &waveform.bands[0..1024]);
+        println!("{:?}", &waveform.bands[0..128]);
         for (i, [low, mid, high]) in waveform.bands.iter().enumerate().take(1024) {
             self.low[i * 16 + 0..i * 16 + 4].copy_from_slice(&low.to_le_bytes());
             self.mid[i * 16 + 0..i * 16 + 4].copy_from_slice(&mid.to_le_bytes());
