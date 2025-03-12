@@ -12,7 +12,7 @@ pub struct MoveToSectionPopup<'a> {
     pub state: &'a MoveToSectionState,
 }
 
-impl<'a> MoveToSectionPopup<'a> {
+impl MoveToSectionPopup<'_> {
     fn format_section_line(&self, selected: bool, item: SectionItem) -> String {
         let selected = if selected {
             " >".to_string()
@@ -23,7 +23,7 @@ impl<'a> MoveToSectionPopup<'a> {
     }
 }
 
-impl<'a> Widget for MoveToSectionPopup<'a> {
+impl Widget for MoveToSectionPopup<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
             .title(" Move to Section")
