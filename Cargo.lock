@@ -2068,7 +2068,9 @@ dependencies = [
  "egui_plot",
  "jack",
  "libsampleaccurate",
+ "pretty_assertions",
  "rtrb",
+ "test-log",
  "tracing",
  "tracing-subscriber",
 ]
