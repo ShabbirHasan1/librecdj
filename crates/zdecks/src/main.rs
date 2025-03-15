@@ -8,7 +8,9 @@ mod widgets;
 use crate::app::App;
 use eframe::{
     egui::mutex::RwLock,
-    egui_wgpu::{RenderState, WgpuConfiguration, WgpuError},
+    egui_wgpu::{
+        RenderState, WgpuConfiguration, WgpuError, WgpuSetup::CreateNew, WgpuSetupCreateNew,
+    },
     wgpu::{self, DeviceDescriptor, Instance, InstanceDescriptor, Limits, RequestAdapterOptions},
     Renderer,
 };
@@ -26,27 +28,30 @@ fn main() {
 
     let native_options = eframe::NativeOptions {
         wgpu_options: WgpuConfiguration {
-            device_descriptor: Arc::new(|adapter| {
-                let base_limits = if adapter.get_info().backend == wgpu::Backend::Gl {
-                    wgpu::Limits::downlevel_webgl2_defaults()
-                } else {
-                    wgpu::Limits::default()
-                };
+            wgpu_setup: CreateNew(WgpuSetupCreateNew {
+                device_descriptor: Arc::new(|adapter| {
+                    let base_limits = if adapter.get_info().backend == wgpu::Backend::Gl {
+                        wgpu::Limits::downlevel_webgl2_defaults()
+                    } else {
+                        wgpu::Limits::default()
+                    };
 
-                wgpu::DeviceDescriptor {
-                    label: Some("egui wgpu device"),
-                    required_features: wgpu::Features::default(),
-                    required_limits: wgpu::Limits {
-                        // When using a depth buffer, we have to be able to create a texture
-                        // large enough for the entire surface, and we want to support 4k+ displays.
-                        max_texture_dimension_2d: 8192,
+                    wgpu::DeviceDescriptor {
+                        label: Some("egui wgpu device"),
+                        required_features: wgpu::Features::default(),
+                        required_limits: wgpu::Limits {
+                            // When using a depth buffer, we have to be able to create a texture
+                            // large enough for the entire surface, and we want to support 4k+ displays.
+                            max_texture_dimension_2d: 8192,
 
-                        max_storage_buffers_per_shader_stage: 1,
-                        max_storage_buffer_binding_size: 128 << 20,
-                        ..base_limits
-                    },
-                    memory_hints: wgpu::MemoryHints::default(),
-                }
+                            max_storage_buffers_per_shader_stage: 1,
+                            max_storage_buffer_binding_size: 128 << 20,
+                            ..base_limits
+                        },
+                        memory_hints: wgpu::MemoryHints::default(),
+                    }
+                }),
+                ..Default::default()
             }),
             ..Default::default()
         },
