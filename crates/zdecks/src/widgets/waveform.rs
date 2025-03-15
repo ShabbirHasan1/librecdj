@@ -12,7 +12,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-const WAVEFORM_STORAGE_BUFFER_ARRAY_LEN: usize = 4 * 4 * 1024;
+const WAVEFORM_STORAGE_BUFFER_ARRAY_LEN: usize = 4 * 4 * 1024 * 32;
 
 pub static WAVEFORM_PIPELINE: LazyLock<[WaveformPipeline; 4]> = LazyLock::new(|| {
     [
@@ -25,25 +25,32 @@ pub static WAVEFORM_PIPELINE: LazyLock<[WaveformPipeline; 4]> = LazyLock::new(||
 
 pub struct WaveformWidget {
     waveform_pipeline: &'static WaveformPipeline,
-    waveform: [u8; WAVEFORM_STORAGE_BUFFER_ARRAY_LEN],
+    waveform: Vec<u8>,
 }
 
 impl WaveformWidget {
     pub fn new(waveform_pipeline: &'static WaveformPipeline) -> Self {
         Self {
             waveform_pipeline,
-            waveform: [0; WAVEFORM_STORAGE_BUFFER_ARRAY_LEN],
+            waveform: vec![0; WAVEFORM_STORAGE_BUFFER_ARRAY_LEN],
         }
     }
-    pub fn set_buffer(&mut self, waveform: &Waveform) {
-        println!("{:?}", &waveform.bands[0..128]);
-        for i in 0..1024 {
-            self.waveform[i * 16 + 0..i * 16 + 4]
-                .copy_from_slice(waveform.bands[i][0].to_le_bytes().as_slice());
-            self.waveform[i * 16 + 4..i * 16 + 8]
-                .copy_from_slice(waveform.bands[i][1].to_le_bytes().as_slice());
-            self.waveform[i * 16 + 8..i * 16 + 12]
-                .copy_from_slice(waveform.bands[i][2].to_le_bytes().as_slice());
+    pub fn update(&mut self, waveform: &Waveform, playhead_samples: i64) {
+        let waveform_width_samples = 1024;
+        self.waveform.resize(4 * 4 * waveform_width_samples, 0);
+        for i in 0..waveform_width_samples {
+            let waveform_position_samples = playhead_samples + i as i64;
+            let (low, mid, high) = if waveform_position_samples < 0
+                || waveform_position_samples >= waveform.bands.len() as i64
+            {
+                (0., 0., 0.)
+            } else {
+                let bands = waveform.bands[waveform_position_samples as usize];
+                (bands[0], bands[1], bands[2])
+            };
+            self.waveform[i * 16 + 0..i * 16 + 4].copy_from_slice(low.to_le_bytes().as_slice());
+            self.waveform[i * 16 + 4..i * 16 + 8].copy_from_slice(mid.to_le_bytes().as_slice());
+            self.waveform[i * 16 + 8..i * 16 + 12].copy_from_slice(high.to_le_bytes().as_slice());
         }
     }
 }
@@ -183,17 +190,12 @@ impl WaveformPipeline {
         }
     }
 
-    pub fn run(
-        &self,
-        encoder: &mut CommandEncoder,
-        waveform: &[u8; WAVEFORM_STORAGE_BUFFER_ARRAY_LEN],
-    ) {
+    pub fn run(&self, encoder: &mut CommandEncoder, waveform: &[u8]) {
         let queue = &wgpu_render_state().queue;
         if let Some(mut view) = queue.write_buffer_with(
             &self.waveform,
             0,
-            NonZero::new(WAVEFORM_STORAGE_BUFFER_ARRAY_LEN as u64)
-                .expect("Contents length is zero"),
+            NonZero::new(waveform.len() as u64).expect("Contents length is zero"),
         ) {
             view.copy_from_slice(waveform);
         }
