@@ -5,7 +5,6 @@ use eframe::{
     wgpu::{self, util::DeviceExt, *},
 };
 use libbackend::waveform::Waveform;
-use once_cell::unsync::OnceCell;
 use std::{
     cell::RefCell,
     num::{NonZero, NonZeroU64},
@@ -162,13 +161,13 @@ impl WaveformPipeline {
             layout: Some(&pipeline_layout),
             vertex: VertexState {
                 module: &vertex_shader,
-                entry_point: "vs_main",
+                entry_point: Some("vs_main"),
                 buffers: &[],
                 compilation_options: Default::default(),
             },
             fragment: Some(FragmentState {
                 module: &fragment_shader,
-                entry_point: "fs_main",
+                entry_point: Some("fs_main"),
                 targets: &[Some(TextureFormat::Bgra8Unorm.into())],
                 compilation_options: Default::default(),
             }),
@@ -179,7 +178,7 @@ impl WaveformPipeline {
         });
 
         let texture_id = wgpu_render_state.renderer.write().register_native_texture(
-            &device,
+            device,
             &view,
             wgpu::FilterMode::Nearest,
         );
