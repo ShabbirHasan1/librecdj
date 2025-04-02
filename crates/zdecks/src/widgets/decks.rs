@@ -98,7 +98,10 @@ impl<'a> DeckWidget<'a> {
                 |ui| {
                     let mut waveform_widget = WaveformWidget::new(&WAVEFORM_PIPELINE[deck_index]);
                     if let Some(waveform) = &deck.waveform {
-                        waveform_widget.update(waveform, deck.player_state.playhead_samples);
+                        waveform_widget.update(
+                            waveform,
+                            deck.player_state.playhead_secs().unwrap_or(0.0) as f32,
+                        );
                     }
                     ui.add(waveform_widget);
                 },

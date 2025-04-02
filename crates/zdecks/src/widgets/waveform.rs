@@ -12,7 +12,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-const WAVEFORM_STORAGE_BUFFER_ARRAY_LEN: usize = 4 * 4 * 1024 * 32;
+const WAVEFORM_STORAGE_BUFFER_ARRAY_LEN: usize = 1024_usize * 100;
 
 pub static WAVEFORM_PIPELINE: LazyLock<[WaveformPipeline; 4]> = LazyLock::new(|| {
     [
@@ -30,23 +30,41 @@ pub struct WaveformWidget {
 
 impl WaveformWidget {
     pub fn new(waveform_pipeline: &'static WaveformPipeline) -> Self {
+        let len_samples = 1024;
+        let mut waveform = vec![0_u8; len_samples * 4 * 4];
+        for i in 0..len_samples {
+            let value = (1. / len_samples as f32) * i as f32;
+            waveform[i * 16 + 0..i * 16 + 4].copy_from_slice(value.to_le_bytes().as_slice());
+        }
         Self {
             waveform_pipeline,
-            waveform: vec![0; WAVEFORM_STORAGE_BUFFER_ARRAY_LEN],
+            waveform,
         }
     }
-    pub fn update(&mut self, waveform: &Waveform, playhead_samples: i64) {
-        let waveform_width_samples = 1024;
-        self.waveform.resize(4 * 4 * waveform_width_samples, 0);
-        for i in 0..waveform_width_samples {
-            let waveform_position_samples = playhead_samples + i as i64;
-            let (low, mid, high) = if waveform_position_samples < 0
-                || waveform_position_samples >= waveform.bands.len() as i64
-            {
-                (0., 0., 0.)
-            } else {
-                let bands = waveform.bands[waveform_position_samples as usize];
-                (bands[0], bands[1], bands[2])
+    pub fn update(&mut self, waveform: &Waveform, playhead_seconds: f32) {
+        // let waveform_width_samples = 1024 * 32;
+        // self.waveform.resize(4 * 4 * waveform_width_samples, 0);
+
+        println!("playhead_seconds={playhead_seconds}");
+        let playhead_samples =
+            (playhead_seconds * waveform.sample_rate as f32) / waveform.window_size as f32;
+        println!(
+            "playhead_seconds={playhead_seconds} waveform.sample_rate={} playhead_samples={playhead_samples}",
+            waveform.sample_rate
+        );
+        for i in 0..(self.waveform.len() / 16) {
+            let (low, mid, high) = {
+                // Center i
+                // let i = i as i64 - (waveform_width_samples) as i64;
+                let waveform_position_samples = playhead_samples as i64 + i as i64;
+                if waveform_position_samples < 0
+                    || waveform_position_samples >= waveform.bands.len() as i64
+                {
+                    (0., 0., 0.)
+                } else {
+                    let bands = waveform.bands[waveform_position_samples as usize];
+                    (bands[0], bands[1], bands[2])
+                }
             };
             self.waveform[i * 16 + 0..i * 16 + 4].copy_from_slice(low.to_le_bytes().as_slice());
             self.waveform[i * 16 + 4..i * 16 + 8].copy_from_slice(mid.to_le_bytes().as_slice());
@@ -78,7 +96,7 @@ pub struct WaveformPipeline {
     bind_group: BindGroup,
     view: TextureView,
     texture_id: TextureId,
-    waveform: Buffer,
+    waveform_buffer: Buffer,
 }
 unsafe impl Sync for WaveformPipeline {}
 
@@ -186,14 +204,14 @@ impl WaveformPipeline {
             bind_group,
             view,
             texture_id,
-            waveform,
+            waveform_buffer: waveform,
         }
     }
 
     pub fn run(&self, encoder: &mut CommandEncoder, waveform: &[u8]) {
         let queue = &wgpu_render_state().queue;
         if let Some(mut view) = queue.write_buffer_with(
-            &self.waveform,
+            &self.waveform_buffer,
             0,
             NonZero::new(waveform.len() as u64).expect("Contents length is zero"),
         ) {
