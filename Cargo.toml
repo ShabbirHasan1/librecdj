@@ -80,6 +80,8 @@ log = "0.4.17"
 thiserror = "1.0.61"
 
 
+# Assertions for approximate float comparison
+approx = "0.5.1"
 
 # Non Realtime safe channel
 crossbeam = "0.8.1"
