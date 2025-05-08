@@ -6,6 +6,7 @@
 - Fix playlists not being sorted by name
 - Add support for .ogg files (@sonnenteich)
 - Update Dummy mapping to be in sync with the MidiMapping trait again (@sonnenteich)
+- Fix resampler panicing when setting out of bounds tempo
 
 ## v0.3.0 -- 17.10.2024
 

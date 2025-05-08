@@ -12,8 +12,8 @@ pub const RESAMPLER_PARAMETERS: SincInterpolationParameters = SincInterpolationP
 };
 
 pub const MAX_CHUNK_SIZE: usize = 2048;
-pub const MIN_TEMPO_RATIO: f32 = 0.1;
-pub const MAX_TEMPO_RATIO: f32 = 2.0;
+pub const MIN_TEMPO_RATIO: f64 = 0.1;
+pub const MAX_TEMPO_RATIO: f64 = 10.0;
 
 pub type ResamplerResult<T> = Result<T, rubato::ResampleError>;
 
@@ -57,7 +57,18 @@ impl Resampler {
     /// The tempo parameter is playback speed. So 1.0 means original playback speed.
     /// 0.5 half the playback speed, 2.0 double.
     pub fn calculate_resample_ratio(sample_rate_in: f64, sample_rate_out: f64, tempo: f64) -> f64 {
-        (sample_rate_out / sample_rate_in) * tempo.powi(-1)
+        let resample_ratio = (sample_rate_out / sample_rate_in) * tempo.powi(-1);
+        // Guard against tempo ratios out of bound
+        if resample_ratio > MAX_TEMPO_RATIO {
+            warn!("guarded against tempo > MIN_TEMPO_RATIO ({MAX_TEMPO_RATIO}). sample_rate_in={sample_rate_in} sample_rate_out={sample_rate_out} tempo={tempo}");
+
+            MAX_TEMPO_RATIO
+        } else if resample_ratio < MIN_TEMPO_RATIO {
+            warn!("guarded against tempo < MIN_TEMPO_RATIO ({MIN_TEMPO_RATIO}). sample_rate_in={sample_rate_in} sample_rate_out={sample_rate_out} tempo={tempo}");
+            MIN_TEMPO_RATIO
+        } else {
+            resample_ratio
+        }
     }
 
     /// Allows to change the in/out sample rates. This keeps the current tempo.
@@ -84,13 +95,13 @@ impl Resampler {
     /// rate to the one of the input sample rate. This ratio can be set with this
     /// method. tempo=1.0 means normal playback, 0.5 half as fast, 2.0 twice as fast.
     /// TODO: Is the ratio explanation correct?
-    pub fn set_tempo(&mut self, tempo: f64, ramp: bool) -> ResamplerResult<()> {
+    pub fn set_tempo(&mut self, mut tempo: f64, ramp: bool) -> ResamplerResult<f64> {
         self.rubato.set_resample_ratio(
             Self::calculate_resample_ratio(self.sample_rate_in, self.sample_rate_out, tempo),
             ramp,
         )?;
         self.tempo = tempo;
-        Ok(())
+        Ok(tempo)
     }
 
     /// Returns the current tempo

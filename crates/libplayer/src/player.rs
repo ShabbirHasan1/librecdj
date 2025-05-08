@@ -517,19 +517,10 @@ impl Player {
 
     /// Update the tempo in state and resampler
     pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
-        if tempo > MAX_TEMPO_RATIO {
-            warn!("Setting tempo greater then MAX_TEMPO_RATIO");
-        }
-        if tempo < MIN_TEMPO_RATIO {
-            warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
-        }
-        let tempo = tempo.max(MIN_TEMPO_RATIO).min(MAX_TEMPO_RATIO);
-        self.state.tempo = tempo;
-
-        #[allow(clippy::expect_used)]
-        self.resampler
+        self.state.tempo = self
+            .resampler
             .set_tempo(tempo as f64, ramp)
-            .expect("Failed applying tempo");
+            .expect("Failed applying tempo") as f32;
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
