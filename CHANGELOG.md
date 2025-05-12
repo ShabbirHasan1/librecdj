@@ -1,6 +1,8 @@
 # CHANGELOG
 
 ## Unreleased
+
+## v0.4.0 -- 12.05.2025
 - Some refactorings on libbackend::library (see #49)
 - Fix keybindings missing Alt-{Up|Down} for moving playlist items
 - Fix playlists not being sorted by name

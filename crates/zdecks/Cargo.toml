@@ -1,6 +1,6 @@
 [package]
 name = "zdecks"
-version = "0.3.0"
+version = "--workspace"
 edition = "2021"
 
 [dependencies]
