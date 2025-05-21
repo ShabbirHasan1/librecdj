@@ -1,4 +1,4 @@
-use eframe::egui::{InnerResponse, Rect, TextWrapMode, Ui, UiBuilder, Vec2};
+use eframe::egui::{vec2, InnerResponse, Rect, TextWrapMode, Ui, UiBuilder, Vec2};
 
 pub trait LibreCDJUI {
     fn add_full_space<R>(
@@ -16,6 +16,10 @@ pub trait LibreCDJUI {
     fn available_rect(&self) -> Rect;
 
     fn style_no_spacing(&mut self);
+
+    fn window_size(&self) -> Vec2;
+    fn window_width(&self) -> f32;
+    fn window_height(&self) -> f32;
 }
 
 impl LibreCDJUI for Ui {
@@ -51,5 +55,15 @@ impl LibreCDJUI for Ui {
     /// Set horizontal and vertical item spacing to 0.0
     fn style_no_spacing(&mut self) {
         self.style_mut().spacing.item_spacing = Vec2::new(0.0, 0.0);
+    }
+
+    fn window_size(&self) -> Vec2 {
+        self.ctx().screen_rect().max.to_vec2()
+    }
+    fn window_width(&self) -> f32 {
+        self.window_size().x
+    }
+    fn window_height(&self) -> f32 {
+        self.window_size().y
     }
 }

@@ -78,12 +78,6 @@ impl egui::Widget for LibraryWidget<'_> {
             };
             let real_item_height = height / (count_fitting_items as f32);
 
-            let first_item_display = self
-                .library_state
-                .selected
-                .saturating_sub(count_fitting_items.saturating_sub(1) / 2);
-
-            let _last_item_display = first_item_display + (count_fitting_items.saturating_sub(0));
             for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
                 ui.add_horizontal_full_space(Vec2::new(width, real_item_height), |ui| {
                     self.item(ui, library_item_index);

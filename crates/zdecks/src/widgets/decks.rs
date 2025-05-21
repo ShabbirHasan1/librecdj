@@ -100,7 +100,6 @@ impl<'a> DeckWidget<'a> {
     }
 
     pub fn render_waveform(&mut self, ui: &mut egui::Ui, deck_index: usize) {
-        let ppp = ui.ctx().pixels_per_point();
         let deck = &self.decks[deck_index];
         let mode = self.waveform_mode;
         let waveform_width_px = ui.available_width();

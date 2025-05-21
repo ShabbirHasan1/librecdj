@@ -5,6 +5,7 @@ use crate::{
     widgets::{
         decks::DeckWidget,
         library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
+        popups::Popup,
     },
 };
 
@@ -91,25 +92,37 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.backend.calculate_state();
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.painter()
-                .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
+        match self.backend.state.screen {
+            libbackend::state::Screen::Main => {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.painter()
+                        .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
 
-            let deck_height = 400.0;
-            let deck_size = Vec2::new(ui.available_width(), deck_height);
-            ui.add_full_space(deck_size, |ui| {
-                ui.add(DeckWidget::new(
-                    &self.backend.state.decks,
-                    &self.backend.state.positions,
-                    &self.backend.state.waveform_mode,
-                ));
-            });
-            ui.add_full_space(ui.available_size(), |ui| {
-                ui.add(LibraryWidget::new(&self.backend));
-            });
+                    let deck_height = 400.0;
+                    let deck_size = Vec2::new(ui.available_width(), deck_height);
+                    ui.add_full_space(deck_size, |ui| {
+                        ui.add(DeckWidget::new(
+                            &self.backend.state.decks,
+                            &self.backend.state.positions,
+                            &self.backend.state.waveform_mode,
+                        ));
+                    });
+                    ui.add_full_space(ui.available_size(), |ui| {
+                        ui.add(LibraryWidget::new(&self.backend));
+                    });
 
-            ctx.request_repaint();
-        });
+                    if let Some(popup_state) = &self.backend.state.popup {
+                        ui.add(Popup::new(popup_state));
+                    }
+
+                    ctx.request_repaint();
+                });
+            }
+            libbackend::state::Screen::Log => todo!(),
+            libbackend::state::Screen::Exit => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         on_raw_input_hook(self, ctx, raw_input)

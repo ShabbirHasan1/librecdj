@@ -13,6 +13,7 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
+use tracing::Instrument;
 
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
@@ -86,7 +87,10 @@ impl Backend {
             debug!("from_audio_dispatcher_thread started");
             while !cloned_stop.load(Ordering::Relaxed) {
                 if let Ok(message) = from_audio_rx.pop() {
-                    from_audio_mpsc_tx_clone.send(message).unwrap();
+                    if let Err(err) = from_audio_mpsc_tx_clone.send(message) {
+                        debug!("channel `from_audio_mpsc_tx closed` with err={err}");
+                        break;
+                    };
                 } else {
                     std::thread::sleep(FROM_AUDIO_RECV_LOOP_SLEEP);
                 }
