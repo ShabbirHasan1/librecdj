@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct VirtualList<T> {
     pub selected: usize,
@@ -29,5 +31,13 @@ impl<T> VirtualList<T> {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    pub fn range(&self, count_fitting_items: usize) -> RangeInclusive<i64> {
+        let half_fitting_items = count_fitting_items / 2;
+        let selected = self.selected as i64;
+        let start = selected - half_fitting_items as i64;
+        let end = selected - 1 + half_fitting_items as i64;
+        start..=end
     }
 }

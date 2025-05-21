@@ -1,6 +1,7 @@
 # CHANGELOG
 
 ## Unreleased
+- gui: Implement popups
 
 ## v0.4.0 -- 12.05.2025
 - Some refactorings on libbackend::library (see #49)
