@@ -1,5 +1,6 @@
 mod app;
 mod colors;
+#[macro_use]
 mod egui_extension;
 mod key_handling;
 mod widgets;

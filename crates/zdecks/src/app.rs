@@ -98,16 +98,15 @@ impl eframe::App for App {
                     ui.painter()
                         .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
 
-                    let deck_height = 400.0;
-                    let deck_size = Vec2::new(ui.available_width(), deck_height);
-                    ui.add_full_space(deck_size, |ui| {
+                    const DECK_HEIGHT: f32 = 400.0;
+                    ui.container(None, DECK_HEIGHT, |ui| {
                         ui.add(DeckWidget::new(
                             &self.backend.state.decks,
                             &self.backend.state.positions,
                             &self.backend.state.waveform_mode,
                         ));
                     });
-                    ui.add_full_space(ui.available_size(), |ui| {
+                    ui.container(None, None, |ui| {
                         ui.add(LibraryWidget::new(&self.backend));
                     });
 

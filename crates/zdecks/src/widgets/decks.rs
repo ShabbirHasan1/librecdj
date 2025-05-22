@@ -90,12 +90,9 @@ impl<'a> DeckWidget<'a> {
                     ui.label(format!("  {}", metadata.comment.to_owned()));
                 });
             });
-            ui.add_full_space(
-                Vec2::new(ui.available_width(), ui.available_height()),
-                |ui| {
-                    self.render_waveform(ui, deck_index);
-                },
-            );
+            ui.container(None, None, |ui| {
+                self.render_waveform(ui, deck_index);
+            });
         });
     }
 
@@ -288,12 +285,10 @@ impl<'a> DeckWidget<'a> {
 
 impl egui::Widget for DeckWidget<'_> {
     fn ui(mut self, ui: &mut egui::Ui) -> egui::Response {
-        let single_deck_height = DECK_HEIGHT;
-        let single_deck_size = Vec2::new(ui.available_width(), single_deck_height);
         // println!("decksize = {size}");
         ui.vertical(|ui| {
             for deck_index in 0..4 {
-                ui.add_full_space(single_deck_size, |ui| {
+                ui.container(None, DECK_HEIGHT, |ui| {
                     self.add_single_deck(ui, deck_index);
                 });
             }

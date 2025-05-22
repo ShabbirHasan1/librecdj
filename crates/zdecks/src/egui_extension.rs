@@ -1,9 +1,14 @@
-use eframe::egui::{vec2, InnerResponse, Rect, TextWrapMode, Ui, UiBuilder, Vec2};
+use eframe::egui::{
+    pos2, vec2, Color32, CornerRadius, InnerResponse, Rect, Stroke, TextWrapMode, Ui, UiBuilder,
+    Vec2, Widget,
+};
+use tracing::Instrument;
 
 pub trait LibreCDJUI {
-    fn add_full_space<R>(
+    fn container<R>(
         &mut self,
-        size: Vec2,
+        width: impl Into<Option<f32>>,
+        height: impl Into<Option<f32>>,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R>;
 
@@ -20,14 +25,29 @@ pub trait LibreCDJUI {
     fn window_size(&self) -> Vec2;
     fn window_width(&self) -> f32;
     fn window_height(&self) -> f32;
+    fn row_height(&self) -> f32;
+
+    fn fill(
+        &mut self,
+        max_width: impl Into<Option<f32>>,
+        max_height: impl Into<Option<f32>>,
+        color: impl Into<Color32>,
+    );
 }
 
 impl LibreCDJUI for Ui {
-    fn add_full_space<R>(
+    fn container<R>(
         &mut self,
-        size: Vec2,
+        width: impl Into<Option<f32>>,
+        height: impl Into<Option<f32>>,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R> {
+        let width: Option<f32> = width.into();
+        let height: Option<f32> = height.into();
+        let size = vec2(
+            width.unwrap_or(self.available_width()),
+            height.unwrap_or(self.available_height()),
+        );
         let (_id, rect) = self.allocate_space(size);
         self.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
             ui.set_min_width(size.x);
@@ -43,7 +63,7 @@ impl LibreCDJUI for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<()> {
         self.horizontal(|ui| {
-            ui.add_full_space(size, add_contents);
+            ui.container(size.x, size.y, add_contents);
         })
     }
 
@@ -65,5 +85,30 @@ impl LibreCDJUI for Ui {
     }
     fn window_height(&self) -> f32 {
         self.window_size().y
+    }
+
+    fn row_height(&self) -> f32 {
+        self.fonts(|fonts| fonts.row_height(&eframe::egui::FontId::default()))
+    }
+
+    fn fill(
+        &mut self,
+        width: impl Into<Option<f32>>,
+        height: impl Into<Option<f32>>,
+        color: impl Into<Color32>,
+    ) {
+        let width = width.into().unwrap_or(self.available_width());
+        let height = height.into().unwrap_or(self.available_height());
+        let rect = Rect {
+            min: self.cursor().min,
+            max: pos2(self.cursor().min.x + width, self.cursor().min.y + height),
+        };
+        self.painter().rect(
+            rect,
+            0,
+            color,
+            Stroke::NONE,
+            eframe::egui::StrokeKind::Inside,
+        );
     }
 }
