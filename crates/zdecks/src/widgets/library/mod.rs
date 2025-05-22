@@ -48,7 +48,7 @@ impl egui::Widget for LibraryWidget<'_> {
         let available_size = ui.available_size();
         ui.style_no_spacing();
 
-        ui.add_full_space(ui.available_size(), |ui| {
+        ui.container(None, None, |ui| {
             let height = available_size.y;
             let width = available_size.x;
 
@@ -98,7 +98,7 @@ impl LibraryWidget<'_> {
             add_contents: impl FnOnce(&mut Ui) -> R,
         ) -> InnerResponse<R> {
             let width = ui.available_width() * width_percent;
-            ui.add_full_space(Vec2::new(width, height), |ui| {
+            ui.container(width, height, |ui| {
                 ui.set_min_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                 add_contents(ui)
