@@ -1,7 +1,18 @@
 use eframe::egui::Color32;
+use std::cell::LazyCell;
 
-pub const COLOR_TEXT: Color32 = Color32::from_rgb(11, 11, 11); // #0b0b0b
-pub const COLOR_TEXT_LIGHT: Color32 = Color32::from_rgb(121, 121, 121); // #797979ff
-pub const COLOR_ROW_A: Color32 = Color32::from_rgb(243, 243, 255); // #f3f3f3ff
-pub const COLOR_ROW_B: Color32 = Color32::from_rgb(230, 230, 255); // #e6e6e6ff
-pub const COLOR_ROW_SELECTED: Color32 = Color32::from_rgb(198, 241, 255); // #acc6f1ff
+macro_rules! colors {
+    ($($key: ident: $hex: expr),*) => {
+        $(
+            pub const $key: LazyCell<Color32> = LazyCell::new(|| Color32::from_hex($hex).unwrap());
+        )*
+    }
+}
+
+colors! {
+    COLOR_TEXT: "#0b0b0b",
+    COLOR_TEXT_LIGHT: "#797979",
+    COLOR_ROW_A: "#f3f3f3",
+    COLOR_ROW_B: "#e6e6e6",
+    COLOR_ROW_SELECTED: "#acc6f1"
+}

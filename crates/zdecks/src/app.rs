@@ -78,7 +78,7 @@ impl App {
         });
 
         cc.egui_ctx.set_visuals(Visuals {
-            override_text_color: Some(COLOR_TEXT),
+            override_text_color: Some(*COLOR_TEXT),
             ..Default::default()
         });
 

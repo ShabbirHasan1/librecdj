@@ -26,6 +26,13 @@ tx! {
     CANCEL: "Cancel",
     ESC: "ESC"
 }
+
+const MAX_WIDTH: f32 = 300.0;
+const TITLE_HEIGHT: f32 = 30.0;
+const INNER_MARGIN: f32 = 3.0;
+const PADDING: f32 = 20.0;
+const ITEM_HEIGHT_FACTOR: f32 = 2.0;
+
 pub struct Popup<'a> {
     popup_state: &'a PopupState,
 }
@@ -35,55 +42,58 @@ impl<'a> Popup<'a> {
         Self { popup_state }
     }
 
-    fn draw_vlist<T>(
-        ui: &mut Ui,
-        max_height: f32,
-        vlist: &VirtualList<T>,
-        label_fn: impl Fn(&T) -> String,
-    ) {
-        let available_height = max_height;
-        let available_width = ui.available_width();
-        let row_height: f32 = ui.row_height();
-        let height = available_height;
-        let count_fitting_items = (height / row_height).floor() as usize;
+    fn draw_vlist<T>(ui: &mut Ui, vlist: &VirtualList<T>, label_fn: impl Fn(&T) -> String) {
+        let available_height = ui.available_height();
+        let item_height: f32 = ui.row_height() * ITEM_HEIGHT_FACTOR;
+        let count_fitting_items = (available_height / item_height).floor() as usize;
+        let real_item_height = available_height / count_fitting_items as f32;
 
         for library_item_index in vlist.range(count_fitting_items) {
             // ui.set_min_width(width);
-            ui.fill(
-                available_width,
-                row_height,
-                if library_item_index == vlist.selected as i64 {
-                    COLOR_ROW_SELECTED
-                } else if library_item_index % 2 == 0 {
-                    COLOR_ROW_A
-                } else {
-                    COLOR_ROW_B
-                },
-            );
-            ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-            if library_item_index < 0 || library_item_index >= vlist.len() as i64 {
-                ui.label("...");
-            } else {
-                let label = label_fn(&vlist.items[library_item_index as usize]);
-                ui.label(label);
-            }
+            ui.container(None, real_item_height, |ui| {
+                ui.fill(
+                    None,
+                    None,
+                    if library_item_index == vlist.selected as i64 {
+                        *COLOR_ROW_SELECTED
+                    } else if library_item_index % 2 == 0 {
+                        *COLOR_ROW_A
+                    } else {
+                        *COLOR_ROW_B
+                    },
+                );
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                let label_text =
+                    if library_item_index < 0 || library_item_index >= vlist.len() as i64 {
+                        "...".into()
+                    } else {
+                        label_fn(&vlist.items[library_item_index as usize])
+                    };
+                Frame {
+                    inner_margin: INNER_MARGIN.into(),
+                    ..Default::default()
+                }
+                .show(ui, |ui| {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.label(label_text);
+                    });
+                });
+            });
         }
     }
 }
 
 impl egui::Widget for Popup<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        const MAX_WIDTH: f32 = 300.0;
-        const MAX_HEIGHT: f32 = 200.0;
-        const TITLE_HEIGHT: f32 = 30.0;
-        const INNER_MARGIN: f32 = 3.0;
-        const MARGIN: f32 = 20.0;
-
         let row_height = ui.row_height();
+        #[allow(non_snake_case)]
+        let MAX_INNER_HEIGHT: f32 = row_height * ITEM_HEIGHT_FACTOR * 6.;
+        #[allow(non_snake_case)]
+        let MAX_HEIGHT: f32 = MAX_INNER_HEIGHT + TITLE_HEIGHT + 2. * INNER_MARGIN;
 
         let pos = egui::pos2(
-            ui.window_width() - MAX_WIDTH - MARGIN,
-            ui.window_height() - MAX_HEIGHT - MARGIN,
+            ui.window_width() - MAX_WIDTH - PADDING,
+            ui.window_height() - MAX_HEIGHT - PADDING,
         );
         egui::Area::new(egui::Id::new("popup"))
             .fixed_pos(pos)
@@ -96,48 +106,48 @@ impl egui::Widget for Popup<'_> {
                         ..Default::default()
                     }
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.container(MAX_WIDTH / 2., TITLE_HEIGHT, |ui| {
-                                ui.label(RichText::new(tx::ESC).color(COLOR_TEXT_LIGHT));
-                            });
-                            ui.container(MAX_WIDTH / 2., TITLE_HEIGHT, |ui| {
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        let menu_name = match &self.popup_state {
-                                            PopupState::AddToPlaylist(_) => tx::ADD_TO_PLAYLIST,
-                                            PopupState::DeletePlaylistItem(_) => {
-                                                tx::DELETE_PLAYLIST_ITEM
-                                            }
-                                            PopupState::MainMenu(_) => tx::MAIN,
-                                            PopupState::MoveToM3USection(_) => tx::MOVE_TO_SECTION,
-                                            PopupState::JumpToM3USection(_) => tx::JUMP_TO_SECTION,
-                                        };
-                                        ui.label(
-                                            RichText::new(menu_name)
-                                                .background_color(Color32::WHITE),
-                                        );
-                                    },
-                                );
-                            });
-                        });
+                        ui.container(
+                            MAX_WIDTH - 2. * INNER_MARGIN,
+                            TITLE_HEIGHT - 2. * INNER_MARGIN,
+                            |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.set_max_height(TITLE_HEIGHT - 2. * INNER_MARGIN);
+                                    ui.label(RichText::new(tx::ESC).color(*COLOR_TEXT_LIGHT));
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            let menu_name = match &self.popup_state {
+                                                PopupState::AddToPlaylist(_) => tx::ADD_TO_PLAYLIST,
+                                                PopupState::DeletePlaylistItem(_) => {
+                                                    tx::DELETE_PLAYLIST_ITEM
+                                                }
+                                                PopupState::MainMenu(_) => tx::MAIN,
+                                                PopupState::MoveToM3USection(_) => {
+                                                    tx::MOVE_TO_SECTION
+                                                }
+                                                PopupState::JumpToM3USection(_) => {
+                                                    tx::JUMP_TO_SECTION
+                                                }
+                                            };
+                                            ui.label(menu_name);
+                                        },
+                                    );
+                                });
+                            },
+                        );
                     });
 
                     egui::Frame {
                         fill: Color32::WHITE,
                         stroke: Stroke::new(1.0, Color32::BLACK),
-                        inner_margin: INNER_MARGIN.into(),
                         ..Default::default()
                     }
                     .show(ui, |ui| {
                         ui.container(None, None, |ui| match self.popup_state {
                             PopupState::AddToPlaylist(add_to_playlist_state) => {
-                                Popup::draw_vlist(
-                                    ui,
-                                    MAX_HEIGHT,
-                                    &add_to_playlist_state.vlist,
-                                    |item| item.name.to_string(),
-                                );
+                                Popup::draw_vlist(ui, &add_to_playlist_state.vlist, |item| {
+                                    item.name.to_string()
+                                });
                             }
                             PopupState::DeletePlaylistItem(delete_playlist_item_state) => {
                                 ui.label(format!(
@@ -146,50 +156,49 @@ impl egui::Widget for Popup<'_> {
                                 ));
                             }
                             PopupState::MainMenu(_main_menu_state) => {
+                                let item_height = ui.available_height() / 6.;
                                 let mut draw_menu_item =
                                     |key_combo: &str, label: &str, background_color: Color32| {
                                         ui.horizontal(|ui| {
-                                            ui.fill(MAX_WIDTH, 20.0, background_color);
-                                            ui.container(MAX_WIDTH / 2., row_height, |ui| {
-                                                ui.label(label);
+                                            ui.container(None, item_height, |ui| {
+                                                ui.fill(None, None, background_color);
+                                                egui::Frame {
+                                                    inner_margin: INNER_MARGIN.into(),
+                                                    ..Default::default()
+                                                }
+                                                .show(ui, |ui| {
+                                                    ui.label(label);
+                                                    ui.with_layout(
+                                                        egui::Layout::right_to_left(
+                                                            egui::Align::Center,
+                                                        ),
+                                                        |ui| {
+                                                            ui.label(
+                                                                RichText::new(key_combo)
+                                                                    .color(*COLOR_TEXT_LIGHT),
+                                                            )
+                                                        },
+                                                    );
+                                                });
                                             });
-                                            ui.container(MAX_WIDTH / 2., row_height, |ui| {
-                                                ui.with_layout(
-                                                    egui::Layout::right_to_left(
-                                                        egui::Align::Center,
-                                                    ),
-                                                    |ui| {
-                                                        ui.label(
-                                                            RichText::new(key_combo)
-                                                                .color(COLOR_TEXT_LIGHT),
-                                                        )
-                                                    },
-                                                );
-                                            })
                                         })
                                     };
-                                draw_menu_item("a", tx::ADD_TO_PLAYLIST, COLOR_ROW_A);
-                                draw_menu_item("d", tx::DELETE_PLAYLIST_ITEM, COLOR_ROW_B);
-                                draw_menu_item("j", tx::JUMP_TO_SECTION, COLOR_ROW_A);
-                                draw_menu_item("m", tx::MOVE_TO_SECTION, COLOR_ROW_B);
-                                draw_menu_item("q", tx::QUIT, COLOR_ROW_A);
-                                draw_menu_item("ESC", tx::CANCEL, COLOR_ROW_B);
+                                draw_menu_item("a", tx::ADD_TO_PLAYLIST, *COLOR_ROW_A);
+                                draw_menu_item("d", tx::DELETE_PLAYLIST_ITEM, *COLOR_ROW_B);
+                                draw_menu_item("j", tx::JUMP_TO_SECTION, *COLOR_ROW_A);
+                                draw_menu_item("m", tx::MOVE_TO_SECTION, *COLOR_ROW_B);
+                                draw_menu_item("q", tx::QUIT, *COLOR_ROW_A);
+                                draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_B);
                             }
                             PopupState::MoveToM3USection(move_to_section_state) => {
-                                Popup::draw_vlist(
-                                    ui,
-                                    MAX_HEIGHT,
-                                    &move_to_section_state.vlist,
-                                    |item| item.0.to_string(),
-                                );
+                                Popup::draw_vlist(ui, &move_to_section_state.vlist, |item| {
+                                    item.0.to_string()
+                                });
                             }
                             PopupState::JumpToM3USection(jump_to_section_state) => {
-                                Popup::draw_vlist(
-                                    ui,
-                                    MAX_HEIGHT,
-                                    &jump_to_section_state.vlist,
-                                    |item| item.0.to_string(),
-                                );
+                                Popup::draw_vlist(ui, &jump_to_section_state.vlist, |item| {
+                                    item.0.to_string()
+                                });
                             }
                         });
                     });
