@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use eframe::egui::{self, Color32, InnerResponse, Label, Rounding, TextWrapMode, Ui, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, InnerResponse, Label, TextWrapMode, Ui, Vec2};
 
 use crate::egui_extension::LibreCDJUI;
 
@@ -54,7 +54,7 @@ impl egui::Widget for LibraryWidget<'_> {
 
             ui.painter().rect_filled(
                 ui.available_rect(),
-                Rounding::default(),
+                CornerRadius::default(),
                 COLOR_LIBRARY_BACKGROUND,
             );
 
@@ -93,11 +93,10 @@ impl LibraryWidget<'_> {
         let available_rect = ui.available_rect();
         fn add_col<R>(
             ui: &mut Ui,
-            width_percent: f32,
+            width: f32,
             height: f32,
             add_contents: impl FnOnce(&mut Ui) -> R,
         ) -> InnerResponse<R> {
-            let width = ui.available_width() * width_percent;
             ui.container(width, height, |ui| {
                 ui.set_min_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
@@ -111,7 +110,7 @@ impl LibraryWidget<'_> {
         {
             ui.painter().rect_filled(
                 available_rect,
-                Rounding::default(),
+                CornerRadius::default(),
                 COLOR_LIBRARY_BACKGROUND,
             );
             ui.add_space(LIBRARY_PADDING_LEFT);
@@ -124,7 +123,7 @@ impl LibraryWidget<'_> {
 
             ui.painter().rect_filled(
                 available_rect,
-                Rounding::default(),
+                CornerRadius::default(),
                 if is_selected {
                     selected_deck_to_color(self.selected_deck)
                 } else {
@@ -133,19 +132,37 @@ impl LibraryWidget<'_> {
             );
 
             let mut render_library_item =
-                |bpm: Option<f32>, key: &str, artist: &str, track_title: &str, comment: &str| {
+                |bpm: Option<f32>,
+                 key: &str,
+                 artist: &str,
+                 track_title: &str,
+                 mood: &str,
+                 comment: &str| {
                     ui.add_space(LIBRARY_PADDING_LEFT);
-                    add_col(ui, 0.05, available_rect.height(), |ui| {
+                    let available_width = ui.available_width() - 2. * LIBRARY_PADDING_LEFT;
+                    add_col(ui, 0.05 * available_width, available_rect.height(), |ui| {
                         ui.label(format!("{:.2}", bpm.unwrap_or(0.0)))
                     });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.025, available_rect.height(), |ui| ui.label(key));
+                    add_col(ui, 0.025 * available_width, available_rect.height(), |ui| {
+                        ui.label(key)
+                    });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.2, available_rect.height(), |ui| ui.label(artist));
+                    add_col(ui, 0.2 * available_width, available_rect.height(), |ui| {
+                        ui.label(artist)
+                    });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.2, available_rect.height(), |ui| ui.label(track_title));
+                    add_col(ui, 0.2 * available_width, available_rect.height(), |ui| {
+                        ui.label(track_title)
+                    });
                     ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.5, available_rect.height(), |ui| ui.label(comment));
+                    add_col(ui, 0.15 * available_width, available_rect.height(), |ui| {
+                        ui.label(mood)
+                    });
+                    ui.add_space(LIBRARY_COLUMN_SPACING);
+                    add_col(ui, 0.3 * available_width, available_rect.height(), |ui| {
+                        ui.label(comment)
+                    });
                 };
             match item {
                 libbackend::library::LibraryItem::Dir(dir_name) => {
@@ -154,43 +171,38 @@ impl LibraryWidget<'_> {
                         ui.label(dir_name)
                     });
                 }
+                libbackend::library::LibraryItem::Section { name } => {
+                    ui.add_space(LIBRARY_PADDING_LEFT);
+                    add_col(ui, ui.available_width(), available_rect.height(), |ui| {
+                        ui.label(format!("-- {name} --"))
+                    });
+                }
                 libbackend::library::LibraryItem::File {
                     name,
                     path: _,
                     metadata,
                 } => {
-                    let bpm = metadata.as_ref().and_then(|m| m.bpm);
-                    let key = metadata
-                        .as_ref()
-                        .map(|m| m.key.clone())
-                        .unwrap_or("".into());
-                    let artist = metadata
-                        .as_ref()
-                        .map(|m| m.artist.clone().to_string())
-                        .unwrap_or(name.to_string());
-                    let title = metadata
-                        .as_ref()
-                        .map(|m| m.title.clone().to_string())
-                        .unwrap_or("".to_string());
-                    let comment = metadata
-                        .as_ref()
-                        .map(|m| m.comment.clone().to_string())
-                        .unwrap_or("".to_string());
-                    render_library_item(bpm, &key, &artist, &title, &comment);
-                }
-
-                libbackend::library::LibraryItem::Section { name } => {
-                    ui.add_space(LIBRARY_PADDING_LEFT);
-                    ui.add_sized(
-                        [40.0, available_rect.height()],
-                        Label::new(format!("-- {} --", name)),
-                    );
+                    if let Some(metadata) = metadata {
+                        render_library_item(
+                            metadata.bpm,
+                            &metadata.key,
+                            &metadata.artist,
+                            &metadata.title,
+                            &metadata.mood,
+                            &metadata.comment,
+                        );
+                    } else {
+                        ui.add_space(LIBRARY_PADDING_LEFT);
+                        add_col(ui, ui.available_width(), available_rect.height(), |ui| {
+                            ui.label(name)
+                        });
+                    }
                 }
             }
         } else {
             ui.painter().rect_filled(
                 available_rect,
-                Rounding::default(),
+                CornerRadius::default(),
                 COLOR_LIBRARY_BACKGROUND,
             );
         }

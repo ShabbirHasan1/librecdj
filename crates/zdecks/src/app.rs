@@ -9,7 +9,7 @@ use crate::{
     },
 };
 
-use eframe::egui::{self, Color32, Margin, Rounding, Spacing, Style, Vec2, Visuals};
+use eframe::egui::{self, Color32, CornerRadius, Margin, Spacing, Style, Vec2, Visuals};
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
@@ -95,8 +95,11 @@ impl eframe::App for App {
         match self.backend.state.screen {
             libbackend::state::Screen::Main => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.painter()
-                        .rect_filled(ui.clip_rect(), Rounding::default(), Color32::WHITE);
+                    ui.painter().rect_filled(
+                        ui.clip_rect(),
+                        CornerRadius::default(),
+                        Color32::WHITE,
+                    );
 
                     const DECK_HEIGHT: f32 = 400.0;
                     ui.container(None, DECK_HEIGHT, |ui| {
