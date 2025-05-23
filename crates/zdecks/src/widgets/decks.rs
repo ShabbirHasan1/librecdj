@@ -100,7 +100,7 @@ impl<'a> DeckWidget<'a> {
         let deck = &self.decks[deck_index];
         let mode = self.waveform_mode;
         let waveform_width_px = ui.available_width();
-        let bar_width_px = 2.0;
+        let bar_width_px = 1.0;
         let count_bars = (waveform_width_px / bar_width_px) as usize;
 
         let playhead_samples = deck.player_state.playhead_samples;
@@ -121,37 +121,38 @@ impl<'a> DeckWidget<'a> {
 
             let waveform_sums: Vec<[f32; 3]> = match self.waveform_mode {
                 WaveformMode::Overview => {
-                    let len_waveform_chunk_as_samples: usize =
-                        waveform_len / (waveform_width_px as usize);
+                    let len_one_bar_in_samples: usize = waveform_len / count_bars;
 
-                    let mut max_s = 0;
-                    let result = vec![0.0; waveform_width_px as usize]
+                    let mut dbg_max_s = 0;
+                    let result = vec![0.0; count_bars]
                         .iter()
                         .enumerate()
                         .map(|(i, _)| {
-                            let [mut summed_lo, mut summed_mi, mut summed_hi] = [0.0; 3];
+                            let mut summed_lo = 0.;
+                            let mut summed_mi = 0.;
+                            let mut summed_hi = 0.;
 
-                            for c in 0..len_waveform_chunk_as_samples {
-                                let chunk_pos = len_waveform_chunk_as_samples * i + c;
-                                max_s = chunk_pos;
-                                let chunk_bands = waveform.bands[chunk_pos];
-                                for (i, sum) in [&mut summed_lo, &mut summed_mi, &mut summed_hi]
-                                    .iter_mut()
-                                    .enumerate()
-                                {
-                                    **sum += chunk_bands[i];
-                                }
+                            // // Average x samples to be one bar
+                            let pos_start = len_one_bar_in_samples * i;
+                            let pos_end = (len_one_bar_in_samples * (i + 1));
+                            println!("pos_start={pos_start} pos_end={pos_end}");
+                            for c in pos_start..pos_end {
+                                let chunk_bands = waveform.bands[c];
+
+                                summed_lo += chunk_bands[0];
+                                summed_mi += chunk_bands[1];
+                                summed_hi += chunk_bands[2];
                             }
 
-                            for sum in [&mut summed_lo, &mut summed_mi, &mut summed_hi] {
-                                *sum /= len_waveform_chunk_as_samples as f32;
-                            }
+                            summed_lo /= len_one_bar_in_samples as f32;
+                            summed_mi /= len_one_bar_in_samples as f32;
+                            summed_hi /= len_one_bar_in_samples as f32;
 
                             [summed_lo, summed_mi, summed_hi]
                         })
                         .collect();
                     println!(
-                        "waveform_width_px={waveform_width_px} waveform_len={waveform_len} max_s={max_s} len_waveform_chunk_as_samples={len_waveform_chunk_as_samples}"
+                        "waveform_width_px={waveform_width_px} waveform_len={waveform_len} max_s={dbg_max_s} len_waveform_chunk_as_samples={len_one_bar_in_samples}"
                     );
                     result
                 }
