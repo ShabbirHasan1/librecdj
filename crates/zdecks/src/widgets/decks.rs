@@ -1,7 +1,7 @@
 use eframe::{
     egui::{
-        self, text::LayoutJob, Align, Color32, FontSelection, Layout, Pos2, Rect, RichText,
-        Rounding, Sense, Shape, Stroke, Style, UiBuilder, Vec2,
+        self, text::LayoutJob, Align, Color32, CornerRadius, FontSelection, Layout, Pos2, Rect,
+        RichText, Sense, Shape, Stroke, Style, UiBuilder, Vec2,
     },
     epaint,
 };
@@ -239,7 +239,7 @@ impl<'a> DeckWidget<'a> {
                         );
                         shapes.push(Shape::rect_filled(
                             Rect::from_min_max(min, max),
-                            Rounding::default(),
+                            CornerRadius::default(),
                             color,
                         ))
                     }
