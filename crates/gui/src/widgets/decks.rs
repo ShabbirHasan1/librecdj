@@ -1,9 +1,9 @@
 use eframe::{
     egui::{
-        self, text::LayoutJob, Align, Color32, CornerRadius, FontSelection, Layout, Pos2, Rect,
-        RichText, Sense, Shape, Stroke, Style, UiBuilder, Vec2,
+        self, pos2, text::LayoutJob, vec2, Align, Color32, CornerRadius, FontId, FontSelection,
+        Layout, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2,
     },
-    epaint,
+    epaint::{self, TextShape},
 };
 use libbackend::{
     libplayer::BeatPosition,
@@ -12,19 +12,21 @@ use libbackend::{
 use once_cell::sync::Lazy;
 use tracing::trace;
 
-use crate::egui_extension::LibreCDJUI;
-
-use super::library::selected_deck_to_color;
+use crate::{
+    colors::{deck_color, COLOR_TEXT},
+    egui_extension::LibreCDJUI,
+};
 
 pub struct DeckWidget<'a> {
     decks: &'a [Deck; 4],
     positions: &'a [BeatPosition; 5],
     waveform_mode: &'a WaveformMode,
+    selected_deck_index: &'a usize,
 }
 
-const DECK_PADDING_LEFT: f32 = 28.0;
 const DECK_HEIGHT: f32 = 100.0;
 const PLAYHEAD_MARGIN_TOP_BOTTOM: f32 = 10.0;
+pub const WIDTH_INDICATOR: f32 = 20.;
 
 static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
     [0.0; 128]
@@ -39,60 +41,115 @@ impl<'a> DeckWidget<'a> {
         decks: &'a [Deck; 4],
         positions: &'a [BeatPosition; 5],
         waveform_mode: &'a WaveformMode,
+        selected_deck_index: &'a usize,
     ) -> Self {
         Self {
             decks,
             positions,
             waveform_mode,
+            selected_deck_index,
         }
     }
 
     pub fn add_single_deck(&mut self, ui: &mut egui::Ui, deck_index: usize) {
         let deck = &self.decks[deck_index];
         let deck_position = &self.positions[deck_index];
+        let is_deck_selected = deck_index == *self.selected_deck_index;
         let metadata = &deck.metadata;
 
-        let INFO_WIDTH = ui.available_width() * 0.2;
+        let available_height = ui.available_height();
+        let available_width = ui.available_width();
 
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
-            // ui.label(format!("{:?}", self.decks[deck_index].metadata))
-            ui.with_layout(Layout::top_down(egui::Align::Min), |ui| {
-                let (_id, rect) = ui.allocate_space(Vec2::new(INFO_WIDTH, ui.available_height()));
-                ui.allocate_new_ui(UiBuilder::new().max_rect(rect), |mut ui| {
-                    // Artist & Title
-                    let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
-                        "DISCHARGED ".to_string()
-                    } else {
-                        format!("{} - {} ", metadata.artist, metadata.title)
-                    };
-                    ui.label(title);
+        let WIDTH_WAVEFORM = available_width * 0.5;
+        let WIDTH_INFO = available_width - WIDTH_WAVEFORM;
+        let LETTER_CENTER_POS_FACTOR = 0.5;
+        let LETTER_RECT_PADDING = 4.0;
 
-                    // Elapsed / Duration and Loop size
-                    draw_time_and_loop_size(&mut ui, deck);
-
-                    // Beat Position And Beat Size
-                    ui.label(format_beat_position_and_beat_size(
-                        deck_position.to_owned(),
-                        deck.player_state.beat_size,
-                    ));
-
-                    // Tempo
-                    let tempo = deck.player_state.tempo + deck.player_state.jogwheel_tempo;
-                    ui.label(format!(
-                        "  {}{:.03}%     {:.02} BPM {}",
-                        if tempo < 0.0 { '-' } else { '+' },
-                        tempo,
-                        deck.player_state.bpm().unwrap_or(0.0),
-                        deck.metadata.key
-                    ));
-
-                    // Comment
-                    ui.label(format!("  {}", metadata.comment.to_owned()));
+        // ui.fill(None, None, Color32::RED);
+        // ui.label(format!("{:?}", self.decks[deck_index].metadata))
+        ui.horizontal(|ui| {
+            ui.container(WIDTH_INDICATOR, available_height, |ui| {
+                let painter = ui.painter();
+                let line_start = pos2(ui.cursor().min.x + WIDTH_INDICATOR / 2., ui.cursor().min.y);
+                let line_end = pos2(line_start.x, line_start.y + ui.available_height());
+                painter.add(Shape::LineSegment {
+                    points: [line_start, line_end],
+                    stroke: Stroke::new(
+                        1.5,
+                        if is_deck_selected {
+                            deck_color(deck_index)
+                        } else {
+                            Color32::BLACK
+                        },
+                    ),
                 });
+
+                let deck_letter_galley = ui.fonts(|fonts| {
+                    fonts.layout_job(LayoutJob::simple(
+                        "A".into(),
+                        FontId::default(),
+                        *COLOR_TEXT,
+                        ui.available_width(),
+                    ))
+                });
+                // let letter_box
+                let letter_rect_center_pos = pos2(
+                    line_start.x,
+                    line_start.y + available_height * LETTER_CENTER_POS_FACTOR,
+                );
+                let letter_rect = Rect::from_center_size(
+                    letter_rect_center_pos.clone(),
+                    vec2(
+                        deck_letter_galley.rect.max.x + LETTER_RECT_PADDING,
+                        deck_letter_galley.rect.max.y + LETTER_RECT_PADDING,
+                    ),
+                );
+
+                painter.add(Shape::rect_filled(letter_rect, 0.0, deck_color(deck_index)));
+
+                let letter_pos = pos2(
+                    letter_rect_center_pos.x - deck_letter_galley.rect.max.x / 2.,
+                    letter_rect_center_pos.y - deck_letter_galley.rect.max.y / 2.,
+                );
+                painter.add(Shape::Text(TextShape::new(
+                    letter_pos,
+                    deck_letter_galley,
+                    Color32::WHITE,
+                )));
             });
-            ui.container(None, None, |ui| {
-                self.render_waveform(ui, deck_index);
+            ui.with_layout(Layout::top_down(egui::Align::Min), |mut ui| {
+                // Artist & Title
+                let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
+                    "DISCHARGED ".to_string()
+                } else {
+                    format!("{} - {} ", metadata.artist, metadata.title)
+                };
+                ui.label(title);
+
+                // Elapsed / Duration and Loop size
+                draw_time_and_loop_size(&mut ui, deck);
+
+                // Beat Position And Beat Size
+                ui.label(format_beat_position_and_beat_size(
+                    deck_position.to_owned(),
+                    deck.player_state.beat_size,
+                ));
+
+                // Tempo
+                let tempo = deck.player_state.tempo + deck.player_state.jogwheel_tempo;
+                ui.label(format!(
+                    "  {}{:.03}%     {:.02} BPM {}",
+                    if tempo < 0.0 { '-' } else { '+' },
+                    tempo,
+                    deck.player_state.bpm().unwrap_or(0.0),
+                    deck.metadata.key
+                ));
+
+                // Comment
+                ui.label(format!("  {}", metadata.comment.to_owned()));
             });
+            ui.add_space(WIDTH_INDICATOR);
+            self.render_waveform(ui, deck_index);
         });
     }
 
@@ -135,7 +192,6 @@ impl<'a> DeckWidget<'a> {
                             // // Average x samples to be one bar
                             let pos_start = len_one_bar_in_samples * i;
                             let pos_end = (len_one_bar_in_samples * (i + 1));
-                            println!("pos_start={pos_start} pos_end={pos_end}");
                             for c in pos_start..pos_end {
                                 let chunk_bands = waveform.bands[c];
 
@@ -151,9 +207,6 @@ impl<'a> DeckWidget<'a> {
                             [summed_lo, summed_mi, summed_hi]
                         })
                         .collect();
-                    println!(
-                        "waveform_width_px={waveform_width_px} waveform_len={waveform_len} max_s={dbg_max_s} len_waveform_chunk_as_samples={len_one_bar_in_samples}"
-                    );
                     result
                 }
                 WaveformMode::Zoom => {
@@ -286,7 +339,6 @@ impl<'a> DeckWidget<'a> {
 
 impl egui::Widget for DeckWidget<'_> {
     fn ui(mut self, ui: &mut egui::Ui) -> egui::Response {
-        // println!("decksize = {size}");
         ui.vertical(|ui| {
             for deck_index in 0..4 {
                 ui.container(None, DECK_HEIGHT, |ui| {

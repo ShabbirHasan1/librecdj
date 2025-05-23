@@ -1661,6 +1661,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gui"
+version = "0.4.0"
+dependencies = [
+ "eframe",
+ "egui_extras",
+ "egui_flex",
+ "libbackend",
+ "once_cell",
+ "rtrb",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4925,20 +4939,6 @@ dependencies = [
  "static_assertions",
  "zbus_names",
  "zvariant",
-]
-
-[[package]]
-name = "zdecks"
-version = "0.4.0"
-dependencies = [
- "eframe",
- "egui_extras",
- "egui_flex",
- "libbackend",
- "once_cell",
- "rtrb",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

@@ -12,7 +12,7 @@ members = [
 	"crates/libmetadata",
 	"crates/libbackend",
 	"crates/libscratchengine",
-	"crates/zdecks"
+	"crates/gui"
 ]
 
 [profile.dev]

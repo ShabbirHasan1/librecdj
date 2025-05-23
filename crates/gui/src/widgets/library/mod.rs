@@ -1,29 +1,16 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use eframe::egui::{self, Color32, CornerRadius, InnerResponse, Label, TextWrapMode, Ui, Vec2};
+use eframe::egui::{
+    self, pos2, Color32, CornerRadius, InnerResponse, Shape, Stroke, TextWrapMode, Ui, Vec2,
+};
 
+use crate::colors::{deck_color, COLOR_LIBRARY_BACKGROUND};
 use crate::egui_extension::LibreCDJUI;
 
 const LIBRARY_PADDING_LEFT: f32 = 10.0;
 const LIBRARY_COLUMN_SPACING: f32 = 28.0;
 const LIBRARY_MIN_ITEM_HEIGHT: f32 = 20.0;
-
-const COLOR_LIBRARY_BACKGROUND: Color32 = Color32::WHITE;
-const COLOR_DECK_A: Color32 = Color32::LIGHT_BLUE;
-const COLOR_DECK_B: Color32 = Color32::LIGHT_GREEN;
-const COLOR_DECK_C: Color32 = Color32::LIGHT_YELLOW;
-const COLOR_DECK_D: Color32 = Color32::LIGHT_RED;
-
-pub fn selected_deck_to_color(deck: usize) -> Color32 {
-    match deck {
-        0 => COLOR_DECK_A,
-        1 => COLOR_DECK_B,
-        2 => COLOR_DECK_C,
-        3 => COLOR_DECK_D,
-        _ => COLOR_DECK_A,
-    }
-}
 
 pub static SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS: LazyLock<Arc<AtomicU16>> =
     LazyLock::new(|| Arc::new(AtomicU16::new(0)));
@@ -34,6 +21,8 @@ pub struct LibraryWidget<'a> {
 }
 
 use libbackend::backend::Backend;
+
+use super::decks::WIDTH_INDICATOR;
 impl<'a> LibraryWidget<'a> {
     pub fn new(backend: &'a Backend) -> Self {
         Self {
@@ -48,41 +37,54 @@ impl egui::Widget for LibraryWidget<'_> {
         let available_size = ui.available_size();
         ui.style_no_spacing();
 
-        ui.container(None, None, |ui| {
-            let height = available_size.y;
-            let width = available_size.x;
-
-            ui.painter().rect_filled(
-                ui.available_rect(),
-                CornerRadius::default(),
-                COLOR_LIBRARY_BACKGROUND,
-            );
-
-            // Draw library path
-            ui.add_horizontal_full_space(Vec2::new(width, 40.0), |ui| {
-                ui.label(self.library_state.path.to_string_lossy().to_string())
-            });
-            let height = height - 40.0;
-            let count_fitting_items = (height / LIBRARY_MIN_ITEM_HEIGHT).floor() as usize;
-            SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS.store(
-                TryInto::<u16>::try_into(count_fitting_items).expect("U16 to small") + 1,
-                Ordering::Relaxed,
-            );
-
-            let virtual_list_range = {
-                let half_fitting_items = count_fitting_items / 2;
-                let selected = self.library_state.selected as i64;
-                let start = selected - half_fitting_items as i64;
-                let end = selected - 1 + half_fitting_items as i64;
-                (start, end)
-            };
-            let real_item_height = height / (count_fitting_items as f32);
-
-            for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
-                ui.add_horizontal_full_space(Vec2::new(width, real_item_height), |ui| {
-                    self.item(ui, library_item_index);
+        ui.horizontal(|ui| {
+            ui.container(WIDTH_INDICATOR, available_size.y, |ui| {
+                let painter = ui.painter();
+                let line_start = pos2(ui.cursor().min.x + WIDTH_INDICATOR / 2., ui.cursor().min.y);
+                let line_end = pos2(line_start.x, line_start.y + ui.available_height());
+                painter.add(Shape::LineSegment {
+                    points: [line_start, line_end],
+                    stroke: Stroke::new(1.5, Color32::BLACK),
                 });
-            }
+            });
+            ui.container(None, None, |ui| {
+                ui.vertical(|ui| {
+                    let height = available_size.y;
+                    let width = available_size.x;
+
+                    ui.painter().rect_filled(
+                        ui.available_rect(),
+                        CornerRadius::default(),
+                        COLOR_LIBRARY_BACKGROUND,
+                    );
+
+                    // Draw library path
+                    ui.add_horizontal_full_space(Vec2::new(width, 40.0), |ui| {
+                        ui.label(self.library_state.path.to_string_lossy().to_string())
+                    });
+                    let height = height - 40.0;
+                    let count_fitting_items = (height / LIBRARY_MIN_ITEM_HEIGHT).floor() as usize;
+                    SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS.store(
+                        TryInto::<u16>::try_into(count_fitting_items).expect("U16 to small") + 1,
+                        Ordering::Relaxed,
+                    );
+
+                    let virtual_list_range = {
+                        let half_fitting_items = count_fitting_items / 2;
+                        let selected = self.library_state.selected as i64;
+                        let start = selected - half_fitting_items as i64;
+                        let end = selected - 1 + half_fitting_items as i64;
+                        (start, end)
+                    };
+                    let real_item_height = height / (count_fitting_items as f32);
+
+                    for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
+                        ui.add_horizontal_full_space(Vec2::new(width, real_item_height), |ui| {
+                            self.item(ui, library_item_index);
+                        });
+                    }
+                });
+            });
         })
         .response
     }
@@ -125,7 +127,7 @@ impl LibraryWidget<'_> {
                 available_rect,
                 CornerRadius::default(),
                 if is_selected {
-                    selected_deck_to_color(self.selected_deck)
+                    deck_color(self.selected_deck)
                 } else {
                     COLOR_LIBRARY_BACKGROUND
                 },
