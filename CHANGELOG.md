@@ -7,6 +7,7 @@
 - library: fix sections being cut off
 - library: fix normal files being rendered in only one column
 - waveform: fix overview
+- Add deck indicator
 
 ## v0.4.0 -- 12.05.2025
 - Some refactorings on libbackend::library (see #49)

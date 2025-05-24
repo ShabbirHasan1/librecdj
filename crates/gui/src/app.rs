@@ -107,6 +107,7 @@ impl eframe::App for App {
                             &self.backend.state.decks,
                             &self.backend.state.positions,
                             &self.backend.state.waveform_mode,
+                            &self.backend.state.selected_deck_index,
                         ));
                     });
                     ui.container(None, None, |ui| {

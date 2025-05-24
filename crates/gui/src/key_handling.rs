@@ -2,7 +2,7 @@ use eframe::egui;
 use libbackend::keyboardbindings::{
     key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
 };
-use tracing::debug;
+use tracing::{debug, trace};
 
 use crate::app::App;
 
@@ -31,13 +31,13 @@ pub fn on_raw_input_hook(app: &mut App, _ctx: &egui::Context, raw_input: &mut eg
                 },
             );
 
-            println!("{lcdj_key_event:?}");
+            trace!("lcdj_key_event={lcdj_key_event:?}");
             app.backend.on_key(lcdj_key_event);
         }
     }
 }
 pub fn convert_egui_key_to_lcdj_key_code(key: &egui::Key) -> Option<LCDJKeyCode> {
-    println!("xxx {key:?}");
+    trace!("key={key:?}");
     Some(match key {
         egui::Key::ArrowDown => LCDJKeyCode::Down,
         egui::Key::ArrowLeft => LCDJKeyCode::Left,
