@@ -60,8 +60,7 @@ impl<'a> DeckWidget<'a> {
         let available_height = ui.available_height();
         let available_width = ui.available_width();
 
-        let WIDTH_WAVEFORM = available_width * 0.5;
-        let WIDTH_INFO = available_width - WIDTH_WAVEFORM;
+        let WIDTH_INFO = 300.0;
         let LETTER_CENTER_POS_FACTOR = 0.5;
         let LETTER_RECT_PADDING = 4.0;
 
@@ -86,7 +85,7 @@ impl<'a> DeckWidget<'a> {
 
                 let deck_letter_galley = ui.fonts(|fonts| {
                     fonts.layout_job(LayoutJob::simple(
-                        "A".into(),
+                        deck_letter(deck_index).into(),
                         FontId::default(),
                         *COLOR_TEXT,
                         ui.available_width(),
@@ -118,6 +117,7 @@ impl<'a> DeckWidget<'a> {
                 )));
             });
             ui.with_layout(Layout::top_down(egui::Align::Min), |mut ui| {
+                ui.set_width(WIDTH_INFO);
                 // Artist & Title
                 let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
                     "DISCHARGED ".to_string()
@@ -446,4 +446,13 @@ pub fn format_beat_position_and_beat_size(beat_position: BeatPosition, beat_size
         beat_position.bar(4.0),
         beat_size
     )
+}
+
+pub fn deck_letter(deck_index: usize) -> char {
+    match deck_index {
+        1 => 'B',
+        2 => 'C',
+        3 => 'D',
+        0 | _ => 'A',
+    }
 }
