@@ -1,7 +1,7 @@
 use eframe::{
     egui::{
         self, pos2, text::LayoutJob, vec2, Align, Color32, CornerRadius, FontId, FontSelection,
-        Layout, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2,
+        Layout, Pos2, Rect, RichText, Sense, Shape, Stroke,
     },
     epaint::{self, TextShape},
 };
@@ -27,6 +27,8 @@ pub struct DeckWidget<'a> {
 const DECK_HEIGHT: f32 = 100.0;
 const PLAYHEAD_MARGIN_TOP_BOTTOM: f32 = 10.0;
 pub const WIDTH_INDICATOR: f32 = 20.;
+const WIDTH_INFO: f32 = 300.0;
+const LETTER_RECT_PADDING: f32 = 4.0;
 
 static WAVEFORM_TRESHOLDS: Lazy<Vec<f32>> = Lazy::new(|| {
     [0.0; 128]
@@ -58,11 +60,6 @@ impl<'a> DeckWidget<'a> {
         let metadata = &deck.metadata;
 
         let available_height = ui.available_height();
-        let available_width = ui.available_width();
-
-        let WIDTH_INFO = 300.0;
-        let LETTER_CENTER_POS_FACTOR = 0.5;
-        let LETTER_RECT_PADDING = 4.0;
 
         // ui.fill(None, None, Color32::RED);
         // ui.label(format!("{:?}", self.decks[deck_index].metadata))
@@ -92,10 +89,8 @@ impl<'a> DeckWidget<'a> {
                     ))
                 });
                 // let letter_box
-                let letter_rect_center_pos = pos2(
-                    line_start.x,
-                    line_start.y + available_height * LETTER_CENTER_POS_FACTOR,
-                );
+                let letter_rect_center_pos =
+                    pos2(line_start.x, line_start.y + ui.row_height() / 2.);
                 let letter_rect = Rect::from_center_size(
                     letter_rect_center_pos.clone(),
                     vec2(
@@ -180,7 +175,6 @@ impl<'a> DeckWidget<'a> {
                 WaveformMode::Overview => {
                     let len_one_bar_in_samples: usize = waveform_len / count_bars;
 
-                    let mut dbg_max_s = 0;
                     let result = vec![0.0; count_bars]
                         .iter()
                         .enumerate()
@@ -191,7 +185,7 @@ impl<'a> DeckWidget<'a> {
 
                             // // Average x samples to be one bar
                             let pos_start = len_one_bar_in_samples * i;
-                            let pos_end = (len_one_bar_in_samples * (i + 1));
+                            let pos_end = len_one_bar_in_samples * (i + 1);
                             for c in pos_start..pos_end {
                                 let chunk_bands = waveform.bands[c];
 
