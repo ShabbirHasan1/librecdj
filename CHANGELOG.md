@@ -6,8 +6,11 @@
 - Implement popups
 - library: fix sections being cut off
 - library: fix normal files being rendered in only one column
-- waveform: fix overview
+- fix waveform overview
 - Add deck indicator
+
+### libbackend
+- keybindings: Fix in en_US that Shift + m and Shift + n were not working properly
 
 ## v0.4.0 -- 12.05.2025
 - Some refactorings on libbackend::library (see #49)
