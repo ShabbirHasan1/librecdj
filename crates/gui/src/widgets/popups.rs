@@ -1,8 +1,21 @@
-use eframe::egui::{self, Color32, Frame, RichText, Stroke, TextWrapMode, Ui};
-use libbackend::state::{virtual_list::VirtualList, PopupState};
+use eframe::{
+    egui::{
+        self,
+        text::{CCursor, LayoutJob},
+        text_selection::{self, text_cursor_state::cursor_rect},
+        Align2, Color32, FontId, Frame, RichText, Shape, Stroke, TextBuffer, TextEdit,
+        TextWrapMode, Ui,
+    },
+    epaint::{text::cursor::Cursor, TextShape},
+};
+use libbackend::state::{
+    edit_metadata::{EditMetadataState, MetadataKey, MetadataStateItem},
+    virtual_list::VirtualList,
+    PopupState,
+};
 
 use crate::{
-    colors::{COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT_LIGHT},
+    colors::{COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT, COLOR_TEXT_LIGHT},
     egui_extension::LibreCDJUI,
 };
 
@@ -22,6 +35,7 @@ tx! {
     MAIN: "Main",
     JUMP_TO_SECTION: "Jump to section",
     MOVE_TO_SECTION: "Move to section",
+    EDIT_METADATA: "Edit Metadata",
     QUIT: "Quit",
     CANCEL: "Cancel",
     ESC: "ESC"
@@ -34,11 +48,11 @@ const PADDING: f32 = 20.0;
 const ITEM_HEIGHT_FACTOR: f32 = 2.0;
 
 pub struct Popup<'a> {
-    popup_state: &'a PopupState,
+    popup_state: &'a mut PopupState,
 }
 
 impl<'a> Popup<'a> {
-    pub fn new(popup_state: &'a PopupState) -> Self {
+    pub fn new(popup_state: &'a mut PopupState) -> Self {
         Self { popup_state }
     }
 
@@ -84,10 +98,12 @@ impl<'a> Popup<'a> {
 }
 
 impl egui::Widget for Popup<'_> {
-    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+    fn ui(mut self, ui: &mut egui::Ui) -> egui::Response {
         let row_height = ui.row_height();
+
+        const COUNT_ITEMS: f32 = 7.;
         #[allow(non_snake_case)]
-        let MAX_INNER_HEIGHT: f32 = row_height * ITEM_HEIGHT_FACTOR * 6.;
+        let MAX_INNER_HEIGHT: f32 = row_height * ITEM_HEIGHT_FACTOR * COUNT_ITEMS;
         #[allow(non_snake_case)]
         let MAX_HEIGHT: f32 = MAX_INNER_HEIGHT + TITLE_HEIGHT + 2. * INNER_MARGIN;
 
@@ -128,6 +144,7 @@ impl egui::Widget for Popup<'_> {
                                                 PopupState::JumpToM3USection(_) => {
                                                     tx::JUMP_TO_SECTION
                                                 }
+                                                PopupState::EditMetadata(_) => tx::EDIT_METADATA,
                                             };
                                             ui.label(menu_name);
                                         },
@@ -143,7 +160,7 @@ impl egui::Widget for Popup<'_> {
                         ..Default::default()
                     }
                     .show(ui, |ui| {
-                        ui.container(None, None, |ui| match self.popup_state {
+                        ui.container(None, None, |ui| match &mut self.popup_state {
                             PopupState::AddToPlaylist(add_to_playlist_state) => {
                                 Popup::draw_vlist(ui, &add_to_playlist_state.vlist, |item| {
                                     item.name.to_string()
@@ -156,7 +173,7 @@ impl egui::Widget for Popup<'_> {
                                 ));
                             }
                             PopupState::MainMenu(_main_menu_state) => {
-                                let item_height = ui.available_height() / 6.;
+                                let item_height = ui.available_height() / COUNT_ITEMS;
                                 let mut draw_menu_item =
                                     |key_combo: &str, label: &str, background_color: Color32| {
                                         ui.horizontal(|ui| {
@@ -187,6 +204,7 @@ impl egui::Widget for Popup<'_> {
                                 draw_menu_item("d", tx::DELETE_PLAYLIST_ITEM, *COLOR_ROW_B);
                                 draw_menu_item("j", tx::JUMP_TO_SECTION, *COLOR_ROW_A);
                                 draw_menu_item("m", tx::MOVE_TO_SECTION, *COLOR_ROW_B);
+                                draw_menu_item("e", tx::EDIT_METADATA, *COLOR_ROW_A);
                                 draw_menu_item("q", tx::QUIT, *COLOR_ROW_A);
                                 draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_B);
                             }
@@ -199,6 +217,82 @@ impl egui::Widget for Popup<'_> {
                                 Popup::draw_vlist(ui, &jump_to_section_state.vlist, |item| {
                                     item.0.to_string()
                                 });
+                            }
+                            PopupState::EditMetadata(ref mut edit_metadata_state) => {
+                                fn add_metadata_item<'t>(
+                                    ui: &mut Ui,
+                                    edit_metadata_state: &EditMetadataState,
+                                    key: &MetadataKey,
+                                ) {
+                                    let row_height = ui.row_height();
+                                    let available_width = ui.available_width();
+                                    ui.horizontal(|ui| {
+                                        let label = match key {
+                                            MetadataKey::Artist => "artist",
+                                            MetadataKey::Title => "title",
+                                            MetadataKey::Bpm => "bpm",
+                                            MetadataKey::Key => "key",
+                                            MetadataKey::Comment => "comment",
+                                            MetadataKey::Mood => "mood",
+                                        };
+                                        ui.container(
+                                            available_width * 0.33,
+                                            ui.row_height() * 2.,
+                                            |ui| {
+                                                ui.label(label);
+                                            },
+                                        );
+                                        ui.container(
+                                            available_width * 0.66,
+                                            row_height * 2.,
+                                            |ui| {
+                                                let item =
+                                                    edit_metadata_state.items.get(key).unwrap();
+
+                                                let painter = ui.painter();
+                                                let galley = ui.fonts(|fonts| {
+                                                    fonts.layout_job(LayoutJob::simple(
+                                                        item.value.to_string(),
+                                                        FontId::default(),
+                                                        *COLOR_TEXT,
+                                                        ui.available_width(),
+                                                    ))
+                                                });
+                                                if &edit_metadata_state.focus == key {
+                                                    let galley_pos = Align2::LEFT_TOP
+                                                        .align_size_within_rect(
+                                                            galley.size(),
+                                                            ui.available_rect(),
+                                                        )
+                                                        .min;
+                                                    let cursor = galley
+                                                        .from_ccursor(CCursor::new(item.cursor));
+                                                    let primary_cursor_rect =
+                                                        cursor_rect(&galley, &cursor, row_height)
+                                                            .translate(galley_pos.to_vec2());
+                                                    text_selection::visuals::paint_text_cursor(
+                                                        ui,
+                                                        &painter,
+                                                        primary_cursor_rect,
+                                                        0.0,
+                                                    );
+                                                }
+                                                painter.add(Shape::Text(TextShape::new(
+                                                    ui.cursor().min,
+                                                    galley,
+                                                    Color32::WHITE,
+                                                )));
+                                            },
+                                        );
+                                    });
+                                }
+
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Artist);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Title);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Bpm);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Key);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Comment);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Mood);
                             }
                         });
                     });

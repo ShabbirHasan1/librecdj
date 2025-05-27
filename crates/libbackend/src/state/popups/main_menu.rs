@@ -63,6 +63,19 @@ impl PopupTrait for MainMenuState {
                     );
                     return PopupResult::Close;
                 }
+                LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('e')) => {
+                    let selected_library_item =
+                        &backend.state.library.items[backend.state.library.selected];
+
+                    let library_item_path = match selected_library_item {
+                        LibraryItem::Dir(_) => return PopupResult::Continue,
+                        LibraryItem::File { path, .. } => path,
+                        LibraryItem::Section { name: _ } => return PopupResult::Continue,
+                    };
+                    backend.state.popup = PopupState::open_edit_metadata(&library_item_path);
+                    return PopupResult::Close;
+                }
+
                 _ => (),
             }
         }

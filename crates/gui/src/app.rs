@@ -114,7 +114,7 @@ impl eframe::App for App {
                         ui.add(LibraryWidget::new(&self.backend));
                     });
 
-                    if let Some(popup_state) = &self.backend.state.popup {
+                    if let Some(ref mut popup_state) = &mut self.backend.state.popup {
                         ui.add(Popup::new(popup_state));
                     }
 

@@ -1,14 +1,23 @@
 pub mod add_to_playlist;
 pub mod delete_playlist_item;
+pub mod edit_metadata;
 pub mod jump_to_secion;
 pub mod main_menu;
 pub mod move_to_section;
 
-use std::{cell::RefCell, env, path::Path, time::SystemTime};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    env,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 pub use add_to_playlist::AddToPlaylistState;
 pub use delete_playlist_item::DeletePlaylistItemState;
+use edit_metadata::{EditMetadataState, MetadataKey, MetadataStateItem};
 pub use jump_to_secion::JumpToSectionState;
+use libmetadata::read_metadata;
 pub use main_menu::MainMenuState;
 pub use move_to_section::MoveToSectionState;
 
@@ -27,6 +36,7 @@ pub enum PopupState {
     MainMenu(MainMenuState),
     MoveToM3USection(MoveToSectionState),
     JumpToM3USection(JumpToSectionState),
+    EditMetadata(EditMetadataState),
 }
 
 impl PopupState {
@@ -103,6 +113,10 @@ impl PopupState {
             vlist: VirtualList::new(0, items),
         }))
     }
+
+    pub fn open_edit_metadata(file_path: &str) -> Option<Self> {
+        Some(Self::EditMetadata(EditMetadataState::new(file_path)))
+    }
 }
 
 impl PopupTrait for PopupState {
@@ -113,6 +127,7 @@ impl PopupTrait for PopupState {
             PopupState::JumpToM3USection(jmp) => jmp.on_interaction(backend, event),
             PopupState::AddToPlaylist(atp) => atp.on_interaction(backend, event),
             PopupState::MoveToM3USection(mtms) => mtms.on_interaction(backend, event),
+            PopupState::EditMetadata(ems) => ems.on_interaction(backend, event),
         }
     }
 }
@@ -123,7 +138,7 @@ pub enum PopupResult {
 }
 
 pub trait PopupTrait {
-    fn on_interaction(&mut self, backend: &mut Backend, event: &LCDJKeyEvent) -> PopupResult {
+    fn on_interaction(&mut self, backend: &mut Backend, key: &LCDJKeyEvent) -> PopupResult {
         debug!("PopupTrait default impl");
         PopupResult::Continue
     }

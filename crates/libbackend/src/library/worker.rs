@@ -1,4 +1,4 @@
-use libmetadata::read_metadata;
+use libmetadata::{read_metadata, write_metadata};
 use std::{
     fs::File,
     io::{BufRead, BufReader},
@@ -202,6 +202,12 @@ impl LibraryWorker {
                 } else {
                     (refresh_folder(&self.state.path), vec![])
                 }
+            }
+            LibraryCommand::WriteMetadata { path, metadata } => {
+                if let Err(err) = write_metadata(&path, &metadata) {
+                    error!("Failed writing metadata to path={}. err={err:?}", path);
+                }
+                self.command(LibraryCommand::Refresh);
             }
         }
         let current_state = self.state.clone();
