@@ -164,10 +164,16 @@ impl PopupTrait for EditMetadataState {
             LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
                 return PopupResult::Close;
             }
-            LCDJKeyCombination::Single(LCDJKeyCode::Tab) if key.is_press() => {
+            LCDJKeyCombination::Single(LCDJKeyCode::Tab)
+            | LCDJKeyCombination::Single(LCDJKeyCode::Down)
+                if key.is_press() =>
+            {
                 self.focus = self.focus.shift(1);
             }
-            LCDJKeyCombination::Shift(LCDJKeyCode::Tab) if key.is_press() => {
+            LCDJKeyCombination::Shift(LCDJKeyCode::Tab)
+            | LCDJKeyCombination::Single(LCDJKeyCode::Up)
+                if key.is_press() =>
+            {
                 self.focus = self.focus.shift(-1);
             }
             LCDJKeyCombination::Single(LCDJKeyCode::Left) if key.is_press() => {

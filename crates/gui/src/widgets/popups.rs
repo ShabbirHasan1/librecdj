@@ -1,9 +1,9 @@
 use eframe::{
     egui::{
         self,
-        text::{CCursor, LayoutJob},
+        text::{CCursor, LayoutJob, LayoutSection, TextWrapping},
         text_selection::{self, text_cursor_state::cursor_rect},
-        Align2, Color32, FontId, Frame, RichText, Shape, Stroke, TextBuffer, TextEdit,
+        Align2, Color32, FontId, Frame, RichText, Shape, Stroke, TextBuffer, TextEdit, TextFormat,
         TextWrapMode, Ui,
     },
     epaint::{text::cursor::Cursor, TextShape},
@@ -38,7 +38,13 @@ tx! {
     EDIT_METADATA: "Edit Metadata",
     QUIT: "Quit",
     CANCEL: "Cancel",
-    ESC: "ESC"
+    ESC: "ESC",
+    ARTIST: "Artist",
+    TITLE: "Title",
+    BPM: "BPM",
+    KEY: "Key",
+    MOOD: "Mood",
+    COMMENT: "Comment"
 }
 
 const MAX_WIDTH: f32 = 300.0;
@@ -224,66 +230,91 @@ impl egui::Widget for Popup<'_> {
                                     edit_metadata_state: &EditMetadataState,
                                     key: &MetadataKey,
                                 ) {
-                                    let row_height = ui.row_height();
-                                    let available_width = ui.available_width();
-                                    ui.horizontal(|ui| {
-                                        let label = match key {
-                                            MetadataKey::Artist => "artist",
-                                            MetadataKey::Title => "title",
-                                            MetadataKey::Bpm => "bpm",
-                                            MetadataKey::Key => "key",
-                                            MetadataKey::Comment => "comment",
-                                            MetadataKey::Mood => "mood",
-                                        };
-                                        ui.container(
-                                            available_width * 0.33,
-                                            ui.row_height() * 2.,
-                                            |ui| {
-                                                ui.label(label);
-                                            },
-                                        );
-                                        ui.container(
-                                            available_width * 0.66,
-                                            row_height * 2.,
-                                            |ui| {
-                                                let item =
-                                                    edit_metadata_state.items.get(key).unwrap();
+                                    egui::Frame {
+                                        inner_margin: INNER_MARGIN.into(),
+                                        ..Default::default()
+                                    }
+                                    .show(ui, |ui| {
+                                        let row_height = ui.row_height();
+                                        let available_width = ui.available_width();
+                                        ui.horizontal(|ui| {
+                                            let label = match key {
+                                                MetadataKey::Artist => tx::ARTIST,
+                                                MetadataKey::Title => tx::TITLE,
+                                                MetadataKey::Bpm => tx::BPM,
+                                                MetadataKey::Key => tx::KEY,
+                                                MetadataKey::Comment => tx::COMMENT,
+                                                MetadataKey::Mood => tx::MOOD,
+                                            };
+                                            ui.container(
+                                                available_width * 0.33,
+                                                ui.row_height() * 2.,
+                                                |ui| {
+                                                    ui.label(label);
+                                                },
+                                            );
+                                            ui.container(
+                                                available_width * 0.66,
+                                                row_height * 2.,
+                                                |ui| {
+                                                    ui.vertical(|ui| {
+                                                            let item =
+                                                                edit_metadata_state.items.get(key).unwrap();
 
-                                                let painter = ui.painter();
-                                                let galley = ui.fonts(|fonts| {
-                                                    fonts.layout_job(LayoutJob::simple(
-                                                        item.value.to_string(),
-                                                        FontId::default(),
-                                                        *COLOR_TEXT,
-                                                        ui.available_width(),
-                                                    ))
-                                                });
-                                                if &edit_metadata_state.focus == key {
-                                                    let galley_pos = Align2::LEFT_TOP
-                                                        .align_size_within_rect(
-                                                            galley.size(),
-                                                            ui.available_rect(),
-                                                        )
-                                                        .min;
-                                                    let cursor = galley
-                                                        .from_ccursor(CCursor::new(item.cursor));
-                                                    let primary_cursor_rect =
-                                                        cursor_rect(&galley, &cursor, row_height)
-                                                            .translate(galley_pos.to_vec2());
-                                                    text_selection::visuals::paint_text_cursor(
-                                                        ui,
-                                                        &painter,
-                                                        primary_cursor_rect,
-                                                        0.0,
-                                                    );
+                                                            let text = item.value.clone();
+                                                            let painter = ui.painter();
+                                                            let galley = ui.fonts(|fonts| {
+                                                                fonts.layout_job(LayoutJob {
+                                                                    sections: vec![LayoutSection {
+                                                                        leading_space: 0.0,
+                                                                        byte_range: 0..text.len(),
+                                                                        format: TextFormat::simple(
+                                                                            FontId::default(),
+                                                                            *COLOR_TEXT,
+                                                                        ),
+                                                                    }],
+                                                                    text,
+                                                                    wrap: TextWrapping {
+                                                                        max_width: ui.available_width(),
+                                                                        max_rows: 1,
+                                                                        overflow_character: Some('…'),
+                                                                        break_anywhere: true,
+                                                                        ..Default::default()
+                                                                    },
+                                                                    break_on_newline: true,
+                                                                    ..Default::default()
+                                                                })
+                                                            });
+                                                            if &edit_metadata_state.focus == key {
+                                                                let galley_pos = Align2::LEFT_CENTER
+                                                                    .align_size_within_rect(
+                                                                        galley.size(),
+                                                                        ui.available_rect(),
+                                                                    )
+                                                                    .min;
+                                                                let cursor = galley.from_ccursor(
+                                                                    CCursor::new(item.cursor),
+                                                                );
+                                                                let primary_cursor_rect = cursor_rect(
+                                                                    &galley, &cursor, row_height,
+                                                                )
+                                                                .translate(galley_pos.to_vec2());
+                                                                text_selection::visuals::paint_text_cursor(
+                                                                    ui,
+                                                                    &painter,
+                                                                    primary_cursor_rect,
+                                                                    0.0,
+                                                                );
+                                                            }
+                                                            painter.add(Shape::Text(TextShape::new(
+                                                                ui.cursor().min,
+                                                                galley,
+                                                                Color32::WHITE,
+                                                            )));
+                                                    });
                                                 }
-                                                painter.add(Shape::Text(TextShape::new(
-                                                    ui.cursor().min,
-                                                    galley,
-                                                    Color32::WHITE,
-                                                )));
-                                            },
-                                        );
+                                            );
+                                        });
                                     });
                                 }
 
