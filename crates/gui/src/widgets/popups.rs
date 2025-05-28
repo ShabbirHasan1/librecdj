@@ -291,16 +291,24 @@ impl egui::Widget for Popup<'_> {
                                                             );
 
                                                             let cursor_pos = galley.pos_from_cursor(&cursor).min.x;
-                                                            let mut offset_x = 0.0;
                                                             let desired_inner_size = vec2(ui.available_width(), row_height * 2.);
-                                                            let visible_range = offset_x..=offset_x + desired_inner_size.x;
+                                                            let visible_range = 0.0..=desired_inner_size.x;
 
-                                                            if !visible_range.contains(&cursor_pos) {
+                                                            let cursor_scroll_offset = value_width / 2.;
+                                                            let offset_x = if !visible_range.contains(&(cursor_pos + cursor_scroll_offset)) {
+                                                                let max_offset_x = visible_range.end(); 
                                                                 if cursor_pos < *visible_range.start() {
-                                                                    offset_x = cursor_pos;
+                                                                    cursor_pos
                                                                 } else {
-                                                                    offset_x = cursor_pos - desired_inner_size.x;
-                                                                }
+                                                                    cursor_pos - desired_inner_size.x + cursor_scroll_offset
+                                                                }.min(*max_offset_x)
+                                                            } else {0.0};
+                                                            if *key == MetadataKey::Comment {
+                                                                println!("galley_pos={galley_pos:?}");
+                                                                println!("cursor_pos={cursor_pos:?}");
+                                                                println!("visible_range={visible_range:?}");
+                                                                println!("offset_x={offset_x}");
+                                                            
                                                             }
 
                                                             galley_pos -= vec2(offset_x, 0.0);
