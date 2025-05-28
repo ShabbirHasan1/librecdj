@@ -81,6 +81,7 @@ impl<'a> MainScreen<'a> {
                     f.render_widget(Clear, area); //this clears out the background
                     f.render_widget(JumpToSectionPopup { state }, area)
                 }
+                PopupState::EditMetadata(edit_metadata_state) => todo!(),
             };
         }
     }
