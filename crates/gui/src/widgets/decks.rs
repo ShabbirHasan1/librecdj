@@ -1,7 +1,7 @@
 use eframe::{
     egui::{
         self, pos2, text::LayoutJob, vec2, Align, Color32, CornerRadius, FontId, FontSelection,
-        Layout, Pos2, Rect, RichText, Sense, Shape, Stroke,
+        Frame, Layout, Margin, Pos2, Rect, RichText, Sense, Shape, Stroke,
     },
     epaint::{self, TextShape},
 };
@@ -13,7 +13,7 @@ use once_cell::sync::Lazy;
 use tracing::trace;
 
 use crate::{
-    colors::{deck_color, COLOR_TEXT},
+    colors::{deck_color, COLOR_BACKGROUND, COLOR_TEXT},
     egui_extension::LibreCDJUI,
 };
 
@@ -144,7 +144,13 @@ impl<'a> DeckWidget<'a> {
                 ui.label(format!("  {}", metadata.comment.to_owned()));
             });
             ui.add_space(WIDTH_INDICATOR);
-            self.render_waveform(ui, deck_index);
+
+            const WAVEFORM_MARGIN_TOP_BOTTOM: i8 = 10;
+            Frame::new()
+                .inner_margin(Margin::symmetric(0, WAVEFORM_MARGIN_TOP_BOTTOM))
+                .show(ui, |ui| {
+                    self.render_waveform(ui, deck_index);
+                });
         });
     }
 
