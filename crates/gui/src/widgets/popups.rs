@@ -1,19 +1,17 @@
-use std::thread::available_parallelism;
 
-use eframe::{
+use eframe::
     egui::{
-        self, text::{CCursor, LayoutJob, LayoutSection, TextWrapping}, text_selection::{self, text_cursor_state::cursor_rect}, vec2, Align, Align2, Color32, FontId, Frame, RichText, ScrollArea, Shape, Stroke, TextBuffer, TextEdit, TextFormat, TextWrapMode, Ui
-    },
-    epaint::{text::cursor::Cursor, TextShape},
-};
+        self, text::{CCursor, LayoutJob, LayoutSection}, text_selection::{self, text_cursor_state::cursor_rect}, vec2, Align2, Color32, FontId, Frame, RichText, ScrollArea, Stroke, TextFormat, TextWrapMode, Ui
+    }
+;
 use libbackend::state::{
-    edit_metadata::{EditMetadataState, MetadataKey, MetadataStateItem},
+    edit_metadata::{EditMetadataState, MetadataKey},
     virtual_list::VirtualList,
     PopupState,
 };
 
 use crate::{
-    colors::{COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT, COLOR_TEXT_LIGHT},
+    colors::{COLOR_BACKGROUND, COLOR_POPUP_FRAME, COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT, COLOR_TEXT_LIGHT},
     egui_extension::LibreCDJUI,
 };
 
@@ -120,8 +118,8 @@ impl egui::Widget for Popup<'_> {
             .show(ui.ctx(), |ui| {
                 ui.container(Some(MAX_WIDTH), Some(MAX_HEIGHT), |ui| {
                     Frame {
-                        fill: Color32::WHITE,
-                        stroke: Stroke::new(1.0, Color32::BLACK),
+                        fill: *COLOR_BACKGROUND,
+                        stroke: Stroke::new(1.0, *COLOR_POPUP_FRAME),
                         inner_margin: INNER_MARGIN.into(),
                         ..Default::default()
                     }
@@ -159,8 +157,8 @@ impl egui::Widget for Popup<'_> {
                     });
 
                     egui::Frame {
-                        fill: Color32::WHITE,
-                        stroke: Stroke::new(1.0, Color32::BLACK),
+                        fill: *COLOR_BACKGROUND,
+                        stroke: Stroke::new(1.0, *COLOR_POPUP_FRAME),
                         ..Default::default()
                     }
                     .show(ui, |ui| {
@@ -227,17 +225,19 @@ impl egui::Widget for Popup<'_> {
                                     ui: &mut Ui,
                                     edit_metadata_state: &EditMetadataState,
                                     key: &MetadataKey,
+                                    background: Color32
                                 ) {
+                                    let row_height = ui.row_height();
                                     egui::Frame {
                                         inner_margin: INNER_MARGIN.into(),
                                         ..Default::default()
                                     }
                                     .show(ui, |ui| {
-                                        let row_height = ui.row_height();
-                                        let available_width = ui.available_width();
+                                        ui.fill(None, None, background);
+                                        let available_width = ui.available_width() - 2. * INNER_MARGIN;
                                         let label_width = available_width * 0.33;
                                         let value_width = available_width * 0.66;
-                                        let height = ui.row_height() * 2.;
+                                        let height = row_height * 2.;
                                         ui.horizontal(|ui| {
                                             let label = match key {
                                                 MetadataKey::Artist => tx::ARTIST,
@@ -319,12 +319,6 @@ impl egui::Widget for Popup<'_> {
 
 
                                                             if &edit_metadata_state.focus == key {
-                                                                let galley_pos = Align2::LEFT_CENTER
-                                                                    .align_size_within_rect(
-                                                                        galley.size(),
-                                                                        ui.available_rect(),
-                                                                    )
-                                                                    .min;
                                                                 text_selection::visuals::paint_text_cursor(
                                                                     ui,
                                                                     &painter,
@@ -332,7 +326,7 @@ impl egui::Widget for Popup<'_> {
                                                                     0.0,
                                                                 );
                                                             }
-                                                            painter.galley(galley_pos, galley, Color32::BLACK);
+                                                            painter.galley(galley_pos, galley, *COLOR_TEXT);
                                                             ui.scroll_to_rect(primary_cursor_rect, None);
                                                         });    
                                                     });
@@ -343,12 +337,12 @@ impl egui::Widget for Popup<'_> {
                                     });
                                 }
 
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Artist);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Title);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Bpm);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Key);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Comment);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Mood);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Artist, *COLOR_ROW_A);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Title, *COLOR_ROW_B);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Bpm, *COLOR_ROW_A);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Key, *COLOR_ROW_B);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Comment, *COLOR_ROW_A);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Mood, *COLOR_ROW_B);
                             }
                         });
                     });
