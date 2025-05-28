@@ -1,10 +1,8 @@
+use std::thread::available_parallelism;
+
 use eframe::{
     egui::{
-        self,
-        text::{CCursor, LayoutJob, LayoutSection, TextWrapping},
-        text_selection::{self, text_cursor_state::cursor_rect},
-        Align2, Color32, FontId, Frame, RichText, Shape, Stroke, TextBuffer, TextEdit, TextFormat,
-        TextWrapMode, Ui,
+        self, text::{CCursor, LayoutJob, LayoutSection, TextWrapping}, text_selection::{self, text_cursor_state::cursor_rect}, vec2, Align, Align2, Color32, FontId, Frame, RichText, ScrollArea, Shape, Stroke, TextBuffer, TextEdit, TextFormat, TextWrapMode, Ui
     },
     epaint::{text::cursor::Cursor, TextShape},
 };
@@ -257,34 +255,58 @@ impl egui::Widget for Popup<'_> {
                                                 available_width * 0.66,
                                                 row_height * 2.,
                                                 |ui| {
-                                                    ui.vertical(|ui| {
+                                                    ScrollArea::vertical().max_width(available_width * 0.66).id_salt(key).show(ui, |ui|{
+                                                        ui.vertical(|ui| {
                                                             let item =
                                                                 edit_metadata_state.items.get(key).unwrap();
 
                                                             let text = item.value.clone();
-                                                            let painter = ui.painter();
+                                                            let rect = ui.available_rect();
+                                                            let text_clip_rect = rect;
+                                                            let painter = ui.painter_at(text_clip_rect.expand(1.0)); // expand to avoid clipping cursor
                                                             let galley = ui.fonts(|fonts| {
                                                                 fonts.layout_job(LayoutJob {
                                                                     sections: vec![LayoutSection {
                                                                         leading_space: 0.0,
                                                                         byte_range: 0..text.len(),
-                                                                        format: TextFormat::simple(
-                                                                            FontId::default(),
-                                                                            *COLOR_TEXT,
-                                                                        ),
+                                                                        format: TextFormat::simple(FontId::default(), *COLOR_TEXT),
                                                                     }],
                                                                     text,
-                                                                    wrap: TextWrapping {
-                                                                        max_width: ui.available_width(),
-                                                                        max_rows: 1,
-                                                                        overflow_character: Some('…'),
-                                                                        break_anywhere: true,
-                                                                        ..Default::default()
-                                                                    },
-                                                                    break_on_newline: true,
+                                                                    wrap: Default::default(),
+                                                                    break_on_newline: false,
                                                                     ..Default::default()
+                                                                
                                                                 })
                                                             });
+
+                                                            let mut galley_pos = Align2::LEFT_CENTER
+                                                                .align_size_within_rect(galley.size(), rect)
+                                                                .intersect(rect) // limit pos to the response rect area
+                                                                .min;
+                                                            let cursor = galley.from_ccursor(
+                                                                CCursor::new(item.cursor),
+                                                            );
+
+                                                            let cursor_pos = galley.pos_from_cursor(&cursor).min.x;
+                                                            let mut offset_x = 0.0;
+                                                            let desired_inner_size = vec2(ui.available_width(), row_height * 2.);
+                                                            let visible_range = offset_x..=offset_x + desired_inner_size.x;
+
+                                                            if !visible_range.contains(&cursor_pos) {
+                                                                if cursor_pos < *visible_range.start() {
+                                                                    offset_x = cursor_pos;
+                                                                } else {
+                                                                    offset_x = cursor_pos - desired_inner_size.x;
+                                                                }
+                                                            }
+
+                                                            galley_pos -= vec2(offset_x, 0.0);
+                                                            let primary_cursor_rect = cursor_rect(
+                                                                &galley, &cursor, row_height,
+                                                            )
+                                                            .translate(galley_pos.to_vec2());
+
+
                                                             if &edit_metadata_state.focus == key {
                                                                 let galley_pos = Align2::LEFT_CENTER
                                                                     .align_size_within_rect(
@@ -292,13 +314,6 @@ impl egui::Widget for Popup<'_> {
                                                                         ui.available_rect(),
                                                                     )
                                                                     .min;
-                                                                let cursor = galley.from_ccursor(
-                                                                    CCursor::new(item.cursor),
-                                                                );
-                                                                let primary_cursor_rect = cursor_rect(
-                                                                    &galley, &cursor, row_height,
-                                                                )
-                                                                .translate(galley_pos.to_vec2());
                                                                 text_selection::visuals::paint_text_cursor(
                                                                     ui,
                                                                     &painter,
@@ -306,12 +321,11 @@ impl egui::Widget for Popup<'_> {
                                                                     0.0,
                                                                 );
                                                             }
-                                                            painter.add(Shape::Text(TextShape::new(
-                                                                ui.cursor().min,
-                                                                galley,
-                                                                Color32::WHITE,
-                                                            )));
+                                                            painter.galley(galley_pos, galley, Color32::BLACK);
+                                                            ui.scroll_to_rect(primary_cursor_rect, None);
+                                                        });    
                                                     });
+                                                    
                                                 }
                                             );
                                         });
