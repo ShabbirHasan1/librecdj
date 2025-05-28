@@ -235,6 +235,9 @@ impl egui::Widget for Popup<'_> {
                                     .show(ui, |ui| {
                                         let row_height = ui.row_height();
                                         let available_width = ui.available_width();
+                                        let label_width = available_width * 0.33;
+                                        let value_width = available_width * 0.66;
+                                        let height = ui.row_height() * 2.;
                                         ui.horizontal(|ui| {
                                             let label = match key {
                                                 MetadataKey::Artist => tx::ARTIST,
@@ -245,23 +248,23 @@ impl egui::Widget for Popup<'_> {
                                                 MetadataKey::Mood => tx::MOOD,
                                             };
                                             ui.container(
-                                                available_width * 0.33,
-                                                ui.row_height() * 2.,
+                                                label_width,
+                                                height,
                                                 |ui| {
                                                     ui.label(label);
                                                 },
                                             );
                                             ui.container(
-                                                available_width * 0.66,
-                                                row_height * 2.,
+                                                value_width,
+                                                height,
                                                 |ui| {
-                                                    ScrollArea::vertical().max_width(available_width * 0.66).id_salt(key).show(ui, |ui|{
+                                                    let rect = ui.available_rect();
+                                                    ScrollArea::vertical().max_width(value_width).max_height(height).id_salt(key).show(ui, |ui|{
                                                         ui.vertical(|ui| {
                                                             let item =
                                                                 edit_metadata_state.items.get(key).unwrap();
 
                                                             let text = item.value.clone();
-                                                            let rect = ui.available_rect();
                                                             let text_clip_rect = rect;
                                                             let painter = ui.painter_at(text_clip_rect.expand(1.0)); // expand to avoid clipping cursor
                                                             let galley = ui.fonts(|fonts| {

@@ -1,9 +1,6 @@
-use std::{
-    collections::HashMap,
-    ops::{Add, AddAssign, Sub, SubAssign},
-};
+use std::collections::HashMap;
 
-use libmetadata::{read_metadata, write_metadata, Metadata};
+use libmetadata::{read_metadata, Metadata};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, ToPrimitive};
 
@@ -159,6 +156,7 @@ impl PopupTrait for EditMetadataState {
                 .saturating_add(1)
                 .min(focused_item.value.len());
         };
+
         println!("edit_metadata_start key={key:?}");
         match key.combination() {
             LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
@@ -218,8 +216,61 @@ impl PopupTrait for EditMetadataState {
                 });
                 return PopupResult::Close;
             }
+            LCDJKeyCombination::Single(LCDJKeyCode::Home) if key.is_press() => {
+                let focused_item = self.focused_item();
+                focused_item.cursor = 0;
+            }
+            LCDJKeyCombination::Single(LCDJKeyCode::End) if key.is_press() => {
+                let focused_item = self.focused_item();
+                focused_item.cursor = focused_item.value.len();
+            }
+            LCDJKeyCombination::Ctrl(LCDJKeyCode::Right) if key.is_press() => {
+                let focused_item = self.focused_item();
+                focused_item.cursor =
+                    cursor_next_word(&focused_item.value, focused_item.cursor, false);
+            }
+            LCDJKeyCombination::Ctrl(LCDJKeyCode::Left) if key.is_press() => {
+                let focused_item = self.focused_item();
+                focused_item.cursor =
+                    cursor_next_word(&focused_item.value, focused_item.cursor, true);
+            }
             _ => (),
         }
         PopupResult::Continue
     }
+}
+fn cursor_next_word(text: &str, cursor: usize, reverse: bool) -> usize {
+    if cursor == text.len() && !reverse {
+        return cursor;
+    }
+    let mut new_cursor = 0;
+    let mut found_char = false;
+    let chars = text.chars().collect::<Vec<char>>();
+    if reverse {
+        for (pos, ch) in chars
+            .into_iter()
+            .enumerate()
+            .rev()
+            .skip(text.len() - cursor)
+        {
+            if ch == ' ' && found_char == true {
+                break;
+            } else {
+                found_char = true;
+            }
+            new_cursor = pos;
+        }
+    } else {
+        for (pos, ch) in chars.into_iter().enumerate().skip(cursor) {
+            if ch == ' ' && found_char == true {
+                break;
+            } else {
+                found_char = true;
+            }
+            new_cursor = pos;
+        }
+        new_cursor = (new_cursor + 1).min(text.len());
+        println!("new_cursor={new_cursor} text.len()={}", text.len());
+    }
+    new_cursor
 }
