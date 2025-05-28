@@ -18,7 +18,9 @@ colors! {
     COLOR_DECK_A: "#98d8aa",
     COLOR_DECK_B: "#f7d060",
     COLOR_DECK_C: "#c978ff",
-    COLOR_DECK_D: "#ff6d60"
+    COLOR_DECK_D: "#ff6d60",
+    COLOR_BACKGROUND: "#ffffff",
+    COLOR_POPUP_FRAME: "#000000"
 }
 
 pub const COLOR_LIBRARY_BACKGROUND: Color32 = Color32::WHITE;

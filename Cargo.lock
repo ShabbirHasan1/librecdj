@@ -2101,6 +2101,7 @@ version = "0.4.0"
 dependencies = [
  "libkeynotation",
  "lofty 0.20.1",
+ "serde",
 ]
 
 [[package]]

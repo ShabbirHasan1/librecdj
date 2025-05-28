@@ -1,8 +1,17 @@
-use eframe::egui::{self, Color32, Frame, RichText, Stroke, TextWrapMode, Ui};
-use libbackend::state::{virtual_list::VirtualList, PopupState};
+
+use eframe::
+    egui::{
+        self, text::{CCursor, LayoutJob, LayoutSection}, text_selection::{self, text_cursor_state::cursor_rect}, vec2, Align2, Color32, FontId, Frame, RichText, ScrollArea, Stroke, TextFormat, TextWrapMode, Ui
+    }
+;
+use libbackend::state::{
+    edit_metadata::{EditMetadataState, MetadataKey},
+    virtual_list::VirtualList,
+    PopupState,
+};
 
 use crate::{
-    colors::{COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT_LIGHT},
+    colors::{COLOR_BACKGROUND, COLOR_POPUP_FRAME, COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT, COLOR_TEXT_LIGHT},
     egui_extension::LibreCDJUI,
 };
 
@@ -22,9 +31,16 @@ tx! {
     MAIN: "Main",
     JUMP_TO_SECTION: "Jump to section",
     MOVE_TO_SECTION: "Move to section",
+    EDIT_METADATA: "Edit Metadata",
     QUIT: "Quit",
     CANCEL: "Cancel",
-    ESC: "ESC"
+    ESC: "ESC",
+    ARTIST: "Artist",
+    TITLE: "Title",
+    BPM: "BPM",
+    KEY: "Key",
+    MOOD: "Mood",
+    COMMENT: "Comment"
 }
 
 const MAX_WIDTH: f32 = 300.0;
@@ -34,11 +50,11 @@ const PADDING: f32 = 20.0;
 const ITEM_HEIGHT_FACTOR: f32 = 2.0;
 
 pub struct Popup<'a> {
-    popup_state: &'a PopupState,
+    popup_state: &'a mut PopupState,
 }
 
 impl<'a> Popup<'a> {
-    pub fn new(popup_state: &'a PopupState) -> Self {
+    pub fn new(popup_state: &'a mut PopupState) -> Self {
         Self { popup_state }
     }
 
@@ -84,10 +100,12 @@ impl<'a> Popup<'a> {
 }
 
 impl egui::Widget for Popup<'_> {
-    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+    fn ui(mut self, ui: &mut egui::Ui) -> egui::Response {
         let row_height = ui.row_height();
+
+        const COUNT_ITEMS: f32 = 7.;
         #[allow(non_snake_case)]
-        let MAX_INNER_HEIGHT: f32 = row_height * ITEM_HEIGHT_FACTOR * 6.;
+        let MAX_INNER_HEIGHT: f32 = row_height * ITEM_HEIGHT_FACTOR * COUNT_ITEMS;
         #[allow(non_snake_case)]
         let MAX_HEIGHT: f32 = MAX_INNER_HEIGHT + TITLE_HEIGHT + 2. * INNER_MARGIN;
 
@@ -100,8 +118,8 @@ impl egui::Widget for Popup<'_> {
             .show(ui.ctx(), |ui| {
                 ui.container(Some(MAX_WIDTH), Some(MAX_HEIGHT), |ui| {
                     Frame {
-                        fill: Color32::WHITE,
-                        stroke: Stroke::new(1.0, Color32::BLACK),
+                        fill: *COLOR_BACKGROUND,
+                        stroke: Stroke::new(1.0, *COLOR_POPUP_FRAME),
                         inner_margin: INNER_MARGIN.into(),
                         ..Default::default()
                     }
@@ -128,6 +146,7 @@ impl egui::Widget for Popup<'_> {
                                                 PopupState::JumpToM3USection(_) => {
                                                     tx::JUMP_TO_SECTION
                                                 }
+                                                PopupState::EditMetadata(_) => tx::EDIT_METADATA,
                                             };
                                             ui.label(menu_name);
                                         },
@@ -138,12 +157,12 @@ impl egui::Widget for Popup<'_> {
                     });
 
                     egui::Frame {
-                        fill: Color32::WHITE,
-                        stroke: Stroke::new(1.0, Color32::BLACK),
+                        fill: *COLOR_BACKGROUND,
+                        stroke: Stroke::new(1.0, *COLOR_POPUP_FRAME),
                         ..Default::default()
                     }
                     .show(ui, |ui| {
-                        ui.container(None, None, |ui| match self.popup_state {
+                        ui.container(None, None, |ui| match &mut self.popup_state {
                             PopupState::AddToPlaylist(add_to_playlist_state) => {
                                 Popup::draw_vlist(ui, &add_to_playlist_state.vlist, |item| {
                                     item.name.to_string()
@@ -156,7 +175,7 @@ impl egui::Widget for Popup<'_> {
                                 ));
                             }
                             PopupState::MainMenu(_main_menu_state) => {
-                                let item_height = ui.available_height() / 6.;
+                                let item_height = ui.available_height() / COUNT_ITEMS;
                                 let mut draw_menu_item =
                                     |key_combo: &str, label: &str, background_color: Color32| {
                                         ui.horizontal(|ui| {
@@ -187,6 +206,7 @@ impl egui::Widget for Popup<'_> {
                                 draw_menu_item("d", tx::DELETE_PLAYLIST_ITEM, *COLOR_ROW_B);
                                 draw_menu_item("j", tx::JUMP_TO_SECTION, *COLOR_ROW_A);
                                 draw_menu_item("m", tx::MOVE_TO_SECTION, *COLOR_ROW_B);
+                                draw_menu_item("e", tx::EDIT_METADATA, *COLOR_ROW_A);
                                 draw_menu_item("q", tx::QUIT, *COLOR_ROW_A);
                                 draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_B);
                             }
@@ -199,6 +219,130 @@ impl egui::Widget for Popup<'_> {
                                 Popup::draw_vlist(ui, &jump_to_section_state.vlist, |item| {
                                     item.0.to_string()
                                 });
+                            }
+                            PopupState::EditMetadata(ref mut edit_metadata_state) => {
+                                fn add_metadata_item<'t>(
+                                    ui: &mut Ui,
+                                    edit_metadata_state: &EditMetadataState,
+                                    key: &MetadataKey,
+                                    background: Color32
+                                ) {
+                                    let row_height = ui.row_height();
+                                    egui::Frame {
+                                        inner_margin: INNER_MARGIN.into(),
+                                        ..Default::default()
+                                    }
+                                    .show(ui, |ui| {
+                                        ui.fill(None, None, background);
+                                        let available_width = ui.available_width() - 2. * INNER_MARGIN;
+                                        let label_width = available_width * 0.33;
+                                        let value_width = available_width * 0.66;
+                                        let height = row_height * 2.;
+                                        ui.horizontal(|ui| {
+                                            let label = match key {
+                                                MetadataKey::Artist => tx::ARTIST,
+                                                MetadataKey::Title => tx::TITLE,
+                                                MetadataKey::Bpm => tx::BPM,
+                                                MetadataKey::Key => tx::KEY,
+                                                MetadataKey::Comment => tx::COMMENT,
+                                                MetadataKey::Mood => tx::MOOD,
+                                            };
+                                            ui.container(
+                                                label_width,
+                                                height,
+                                                |ui| {
+                                                    ui.label(label);
+                                                },
+                                            );
+                                            ui.container(
+                                                value_width,
+                                                height,
+                                                |ui| {
+                                                    let rect = ui.available_rect();
+                                                    ScrollArea::vertical().max_width(value_width).max_height(height).id_salt(key).show(ui, |ui|{
+                                                        ui.vertical(|ui| {
+                                                            let item =
+                                                                edit_metadata_state.items.get(key).unwrap();
+
+                                                            let text = item.value.clone();
+                                                            let text_clip_rect = rect;
+                                                            let painter = ui.painter_at(text_clip_rect.expand(1.0)); // expand to avoid clipping cursor
+                                                            let galley = ui.fonts(|fonts| {
+                                                                fonts.layout_job(LayoutJob {
+                                                                    sections: vec![LayoutSection {
+                                                                        leading_space: 0.0,
+                                                                        byte_range: 0..text.len(),
+                                                                        format: TextFormat::simple(FontId::default(), *COLOR_TEXT),
+                                                                    }],
+                                                                    text,
+                                                                    wrap: Default::default(),
+                                                                    break_on_newline: false,
+                                                                    ..Default::default()
+                                                                
+                                                                })
+                                                            });
+
+                                                            let mut galley_pos = Align2::LEFT_CENTER
+                                                                .align_size_within_rect(galley.size(), rect)
+                                                                .intersect(rect) // limit pos to the response rect area
+                                                                .min;
+                                                            let cursor = galley.from_ccursor(
+                                                                CCursor::new(item.cursor),
+                                                            );
+
+                                                            let cursor_pos = galley.pos_from_cursor(&cursor).min.x;
+                                                            let desired_inner_size = vec2(ui.available_width(), row_height * 2.);
+                                                            let visible_range = 0.0..=desired_inner_size.x;
+
+                                                            let cursor_scroll_offset = value_width / 2.;
+                                                            let offset_x = if !visible_range.contains(&(cursor_pos + cursor_scroll_offset)) {
+                                                                let max_offset_x = visible_range.end(); 
+                                                                if cursor_pos < *visible_range.start() {
+                                                                    cursor_pos
+                                                                } else {
+                                                                    cursor_pos - desired_inner_size.x + cursor_scroll_offset
+                                                                }.min(*max_offset_x)
+                                                            } else {0.0};
+                                                            if *key == MetadataKey::Comment {
+                                                                println!("galley_pos={galley_pos:?}");
+                                                                println!("cursor_pos={cursor_pos:?}");
+                                                                println!("visible_range={visible_range:?}");
+                                                                println!("offset_x={offset_x}");
+                                                            
+                                                            }
+
+                                                            galley_pos -= vec2(offset_x, 0.0);
+                                                            let primary_cursor_rect = cursor_rect(
+                                                                &galley, &cursor, row_height,
+                                                            )
+                                                            .translate(galley_pos.to_vec2());
+
+
+                                                            if &edit_metadata_state.focus == key {
+                                                                text_selection::visuals::paint_text_cursor(
+                                                                    ui,
+                                                                    &painter,
+                                                                    primary_cursor_rect,
+                                                                    0.0,
+                                                                );
+                                                            }
+                                                            painter.galley(galley_pos, galley, *COLOR_TEXT);
+                                                            ui.scroll_to_rect(primary_cursor_rect, None);
+                                                        });    
+                                                    });
+                                                    
+                                                }
+                                            );
+                                        });
+                                    });
+                                }
+
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Artist, *COLOR_ROW_A);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Title, *COLOR_ROW_B);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Bpm, *COLOR_ROW_A);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Key, *COLOR_ROW_B);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Comment, *COLOR_ROW_A);
+                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Mood, *COLOR_ROW_B);
                             }
                         });
                     });

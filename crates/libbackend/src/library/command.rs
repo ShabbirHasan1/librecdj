@@ -1,3 +1,4 @@
+use libmetadata::Metadata;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -23,4 +24,8 @@ pub enum LibraryCommand {
     },
     MoveItem(Position),
     RemoveItem,
+    WriteMetadata {
+        path: String,
+        metadata: Metadata,
+    },
 }

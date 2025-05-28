@@ -1,5 +1,6 @@
 use libkeynotation::Key;
 use lofty::{config::WriteOptions, error::LoftyError, prelude::*, probe::Probe, tag::Tag};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 pub struct PositiveNonZeroF32(pub f32);
@@ -11,7 +12,7 @@ impl PositiveNonZeroF32 {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct Metadata {
     pub artist: String,
     pub title: String,
