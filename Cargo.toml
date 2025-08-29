@@ -66,7 +66,7 @@ lofty = "0.20.0"
 assert_no_alloc = { version = "1.1", default-features = false, features = [ "warn_release" ] }
 
 # logging
-tracing-subscriber = { version="0.3.16", features=["registry", "env-filter"]}
+tracing-subscriber = { version="0.3.20", features=["registry", "env-filter"]}
 tracing-core = "0.1.30"
 tracing = "0.1.37"
 
